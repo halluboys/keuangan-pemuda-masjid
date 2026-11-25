@@ -26,6 +26,27 @@ typedef FilterLaporan = ({
   int? kegiatan,
 });
 
+class RekapDenda {
+  const RekapDenda({
+    this.awal = 0,
+    this.dibebankan = 0,
+    this.dibayar = 0,
+    this.dihapus = 0,
+  });
+
+  final int awal, dibebankan, dibayar, dihapus;
+
+  int get sisa => awal + dibebankan - dibayar - dihapus;
+
+  Map<String, int> get rincian => {
+    'Sisa dari periode sebelumnya': awal,
+    'Denda dibebankan pada periode ini': dibebankan,
+    'Dibayar pada periode ini': dibayar,
+    'Dihapuskan pada periode ini': dihapus,
+    'Denda belum dibayar pada akhir periode': sisa,
+  };
+}
+
 class DataLaporan {
   const DataLaporan({
     required this.nama,
@@ -43,17 +64,17 @@ class DataLaporan {
     required this.denda,
     required this.pembayaran,
     required this.piutang,
-    required this.sisaDendaAnggota,
+    required Map<int, RekapDenda> rekapDenda,
     required this.sudahDiterima,
     required this.penerimaanLama,
-  });
+  }) : _rekapDenda = rekapDenda;
   final String nama, alamat;
   final Uint8List? logo;
   final FilterLaporan filter;
   final bool resmi;
   final Ringkasan ringkas;
   final int kasAwal, sudahDiterima, penerimaanLama;
-  final Map<int, int> sisaDendaAnggota;
+  final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
       pengeluaran,
@@ -68,6 +89,55 @@ class DataLaporan {
   int get lainnya => jumlah(pemasukan.map((r) => r.n('nominal')));
   int get tercatat => upah + totalDenda + lainnya;
   int get biaya => jumlah(pengeluaran.map((r) => r.n('nominal')));
+
+  RekapDenda rekapDendaAnggota(int id) => _rekapDenda[id] ?? const RekapDenda();
+}
+
+Future<Map<int, RekapDenda>> _muatRekapDenda(
+  AppDatabase store,
+  FilterLaporan f,
+) async {
+  final id = f.buku?.n('id');
+  final waktuMutasi = id == null ? 'x.tanggal' : 'x.periode_id';
+  final waktuDenda = id == null ? 'p.tanggal' : 'd.periode_id';
+  final rows = await store.baca(
+    '''
+    WITH batas(awal, akhir) AS (VALUES (?, ?)),
+    denda_aktif AS (
+      SELECT d.id,d.anggota_id,d.nominal,$waktuDenda waktu
+      FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id
+      WHERE d.status='aktif' AND p.status='final'
+        ${f.pekerjaan == null ? '' : 'AND p.id=?'}
+    ),
+    mutasi AS (
+      SELECT anggota_id,waktu,nominal beban,0 bayar,0 hapus FROM denda_aktif
+      UNION ALL
+      SELECT d.anggota_id,$waktuMutasi,0,x.nominal,0
+      FROM pembayaran_denda x JOIN denda_aktif d ON d.id=x.sumber_id
+      WHERE x.status='aktif'
+      UNION ALL
+      SELECT d.anggota_id,$waktuMutasi,0,0,x.nominal
+      FROM penghapusan_piutang x JOIN denda_aktif d ON d.id=x.sumber_id
+      WHERE x.status='aktif' AND x.jenis='denda'
+    )
+    SELECT anggota_id,
+      SUM(CASE WHEN waktu<awal THEN beban-bayar-hapus ELSE 0 END) saldo_awal,
+      SUM(CASE WHEN waktu>=awal THEN beban ELSE 0 END) dibebankan,
+      SUM(CASE WHEN waktu>=awal THEN bayar ELSE 0 END) dibayar,
+      SUM(CASE WHEN waktu>=awal THEN hapus ELSE 0 END) dihapus
+    FROM mutasi CROSS JOIN batas WHERE waktu<=akhir GROUP BY anggota_id
+    ''',
+    [id ?? f.dari, id ?? f.sampai, ?f.pekerjaan],
+  );
+  return {
+    for (final r in rows)
+      r.n('anggota_id'): RekapDenda(
+        awal: r.n('saldo_awal'),
+        dibebankan: r.n('dibebankan'),
+        dibayar: r.n('dibayar'),
+        dihapus: r.n('dihapus'),
+      ),
+  };
 }
 
 Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
@@ -157,23 +227,6 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
-  final sisaPerDenda = {
-    for (final p in piutang.where((p) => p.s('jenis') == 'denda'))
-      p.n('sumber_id'): p.n('sisa'),
-  };
-  final sisaDendaAnggota = <int, int>{};
-  if (sisaPerDenda.isNotEmpty) {
-    for (final d in await store.baca('SELECT id,anggota_id FROM denda')) {
-      final sisa = sisaPerDenda[d.n('id')];
-      if (sisa != null) {
-        sisaDendaAnggota.update(
-          d.n('anggota_id'),
-          (v) => v + sisa,
-          ifAbsent: () => sisa,
-        );
-      }
-    }
-  }
   final List<Baris> anggota;
   if (resmi) {
     final snapshot = (await store.baca(
@@ -206,7 +259,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     denda: denda,
     pembayaran: pembayaran,
     piutang: piutang,
-    sisaDendaAnggota: sisaDendaAnggota,
+    rekapDenda: await _muatRekapDenda(store, f),
     sudahDiterima:
         uangLain +
         jumlah(

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/database/app_database.dart';
-import '../../core/keuangan/hitung.dart';
 import '../../core/services/data_laporan.dart';
 import '../../core/services/laporan_pdf.dart';
 import '../../core/utils/currency.dart';
@@ -385,9 +384,6 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
           final anggota = jenis == JenisLaporan.anggota;
           final semua = jenis == JenisLaporan.semuaAnggota;
           final kerja = jenis == JenisLaporan.pekerjaan;
-          final denda = data.denda.where(
-            (r) => r.n('anggota_id') == widget.anggota?.n('id'),
-          );
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -458,20 +454,15 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   title: Text(widget.anggota!.s('nama')),
                   subtitle: Text(widget.anggota!.s('kode')),
                 ),
-                ListTile(
-                  title: const Text('Denda dibebankan'),
-                  trailing: Text(
-                    formatRupiah(jumlah(denda.map((r) => r.n('nominal')))),
+                for (final e
+                    in data
+                        .rekapDendaAnggota(widget.anggota!.n('id'))
+                        .rincian
+                        .entries)
+                  ListTile(
+                    title: Text(e.key),
+                    trailing: Text(formatRupiah(e.value)),
                   ),
-                ),
-                ListTile(
-                  title: const Text('Denda belum dibayar'),
-                  trailing: Text(
-                    formatRupiah(
-                      data.sisaDendaAnggota[widget.anggota!.n('id')] ?? 0,
-                    ),
-                  ),
-                ),
               ],
               if (semua)
                 Text('${data.anggota.length} anggota • satu PDF per anggota'),

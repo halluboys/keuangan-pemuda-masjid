@@ -80,7 +80,7 @@ void main() {
       expect(data.ringkas.piutang, 2000000);
       expect(data.piutang.single.s('pihak'), 'Budi');
       expect(data.denda.single.n('dibayar'), 0);
-      expect(data.sisaDendaAnggota[b], 2000000);
+      expect(data.rekapDendaAnggota(b).sisa, 2000000);
       final global = await buatPdfGlobal(data, JenisLaporan.global);
       final anggota = await buatPdfAnggota(
         store,
@@ -111,7 +111,125 @@ void main() {
         data.anggota.singleWhere((r) => r.n('id') == b),
       );
       expect(rekapBudi.bytes, isNotEmpty);
-      expect(sebelumLunas.sisaDendaAnggota[b], 2000000);
+      expect(sebelumLunas.rekapDendaAnggota(b).sisa, 2000000);
+    },
+  );
+
+  test(
+    'rekap denda memisahkan saldo awal, beban, pembayaran, dan penghapusan',
+    () async {
+      final store = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        sekarang: () => DateTime(2026, 10, 10),
+      );
+      addTearDown(() async {
+        await store.close();
+        store.dispose();
+      });
+      final lama = await store.bukaBuku(
+        'Buku lama',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      Future<int> anggota(String nama) => store.simpanAnggota({
+        'nama': nama,
+        'aktif': 1,
+        'tanggal': '2026-10-01',
+      });
+      final ali = await anggota('Ali');
+      final budi = await anggota('Budi');
+      Future<void> catatPekerjaan(String tanggal, int upah) async {
+        await store.simpanPekerjaan(
+          {
+            'nama': 'Macul',
+            'jenis': 'Pertanian',
+            'tanggal': tanggal,
+            'nominal': upah,
+          },
+          {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+          finalkan: true,
+        );
+      }
+
+      await catatPekerjaan('2026-10-02', 2000000);
+      final denda = (await store.baca('SELECT id FROM denda')).single.n('id');
+      await store.terima('denda', denda, '2026-10-03', 300000);
+      await store.tutupBuku(lama, '2026-10-04');
+      await store.terima('denda', denda, '2026-10-04', 200000);
+      final baru = await store.bukaBuku(
+        'Buku baru',
+        '2026-10-04',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      await store.terima(
+        'denda',
+        denda,
+        '2026-10-05',
+        100000,
+        hapus: 'Dibebaskan',
+      );
+
+      Future<Baris> buku(int id) async => (await store.baca(
+        'SELECT * FROM periode_buku WHERE id=?',
+        [id],
+      )).single;
+      Future<DataLaporan> laporan(
+        String dari,
+        String sampai, {
+        Baris? periode,
+      }) => muatLaporan(store, (
+        buku: periode,
+        dari: dari,
+        sampai: sampai,
+        label: 'Oktober',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      void cek(DataLaporan data, List<int> nilai) {
+        final rekap = data.rekapDendaAnggota(budi);
+        expect(rekap.rincian.values.toList(), nilai);
+        expect(
+          rekap.sisa,
+          jumlah(
+            data.piutang
+                .where((p) => p.s('jenis') == 'denda')
+                .map((p) => p.n('sisa')),
+          ),
+        );
+        expect(data.rekapDendaAnggota(ali).sisa, 0);
+      }
+
+      final hanyaDendaLama = await laporan(
+        '2026-10-04',
+        '2026-10-10',
+        periode: await buku(baru),
+      );
+      cek(hanyaDendaLama, [1700000, 0, 200000, 100000, 1400000]);
+
+      await catatPekerjaan('2026-10-06', 500000);
+      await store.terima('denda', denda, '2026-10-07', 400000);
+      cek(await laporan('2026-10-05', '2026-10-08'), [
+        1500000,
+        500000,
+        400000,
+        100000,
+        1500000,
+      ]);
+      await store.tutupBuku(baru, '2026-10-08');
+      await store.terima('denda', denda, '2026-10-09', 100000);
+      cek(
+        await laporan('2026-10-01', '2026-10-04', periode: await buku(lama)),
+        [0, 2000000, 300000, 0, 1700000],
+      );
+      cek(
+        await laporan('2026-10-04', '2026-10-08', periode: await buku(baru)),
+        [1700000, 500000, 600000, 100000, 1500000],
+      );
     },
   );
 }

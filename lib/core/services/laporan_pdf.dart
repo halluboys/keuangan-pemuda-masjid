@@ -192,9 +192,7 @@ Future<BerkasPdf> buatPdfAnggota(
   final pembayaran = data.pembayaran
       .where((r) => r.n('anggota_id') == id)
       .toList();
-  final dibebankan = jumlah(denda.map((d) => d.n('nominal')));
-  final dibayar = jumlah(denda.map((d) => d.n('dibayar')));
-  final dihapus = jumlah(denda.map((d) => d.n('dihapus')));
+  final rekap = data.rekapDendaAnggota(id);
   final riwayat = [
     for (final d in denda)
       [
@@ -226,18 +224,11 @@ Future<BerkasPdf> buatPdfAnggota(
         ],
       ),
       pw.SizedBox(height: 6),
-      pw.Text(
-        'Denda dibebankan: ${_uang(dibebankan)} • Dibayar: ${_uang(dibayar)}',
-        style: const pw.TextStyle(fontSize: 10),
-      ),
-      if (dihapus > 0)
-        pw.Text(
-          'Dihapuskan: ${_uang(dihapus)}',
-          style: const pw.TextStyle(fontSize: 10),
-        ),
-      pw.Text(
-        'Denda belum dibayar: ${_uang(data.sisaDendaAnggota[id] ?? 0)}',
-        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
+      _tabel(
+        ['Ringkasan denda', 'Nominal'],
+        [
+          for (final e in rekap.rincian.entries) [e.key, _uang(e.value)],
+        ],
       ),
       _judul('Riwayat pekerjaan dan kehadiran'),
       _tabel(
@@ -499,7 +490,16 @@ Future<BerkasPdf> buatPdfGlobal(
         '${data.anggota.where((a) => a.n('aktif') == 1).length} aktif • ${data.anggota.where((a) => a.n('aktif') == 0).length} nonaktif',
       ),
       _tabel(
-        ['ID', 'Nama', 'Denda', 'Dibayar', 'Dihapus', 'Sisa', 'Status'],
+        [
+          'ID',
+          'Nama',
+          'Sisa sebelumnya',
+          'Denda baru',
+          'Dibayar',
+          'Dihapus',
+          'Sisa akhir',
+          'Status',
+        ],
         [for (final a in data.anggota) _rekapAnggota(data, a)],
       ),
     ]);
@@ -529,19 +529,21 @@ Future<BerkasPdf> buatPdfGlobal(
 }
 
 List<String> _rekapAnggota(DataLaporan data, Baris a) {
-  final rows = data.denda.where((d) => d.n('anggota_id') == a.n('id'));
-  final nominal = jumlah(rows.map((d) => d.n('nominal')));
-  final bayar = jumlah(rows.map((d) => d.n('dibayar')));
-  final hapus = jumlah(rows.map((d) => d.n('dihapus')));
-  final sisa = data.sisaDendaAnggota[a.n('id')] ?? 0;
+  final rekap = data.rekapDendaAnggota(a.n('id'));
   return [
     a.s('kode'),
     a.s('nama'),
-    _uang(nominal),
-    _uang(bayar),
-    _uang(hapus),
-    _uang(sisa),
-    if (sisa > 0) 'Belum' else if (hapus > 0) 'Diselesaikan' else 'Lunas',
+    _uang(rekap.awal),
+    _uang(rekap.dibebankan),
+    _uang(rekap.dibayar),
+    _uang(rekap.dihapus),
+    _uang(rekap.sisa),
+    if (rekap.sisa > 0)
+      'Belum'
+    else if (rekap.dihapus > 0)
+      'Diselesaikan'
+    else
+      'Lunas',
   ];
 }
 
