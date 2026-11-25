@@ -20,17 +20,71 @@ class CadanganLokal {
   });
   final AppDatabase store;
   final Future<Directory> Function() folderAplikasi;
+  static const batasSalinanImpor = 3;
 
   Future<File> file(JenisCadanganLokal jenis) async =>
       File(p.join((await folderAplikasi()).path, 'cadangan', jenis.nama));
 
-  Future<File> simpan(JenisCadanganLokal jenis) async {
+  Future<List<File>> daftar(JenisCadanganLokal jenis) async {
     final tujuan = await file(jenis);
+    if (!await tujuan.parent.exists()) return [];
+    final awalan = '${p.basenameWithoutExtension(jenis.nama)}_';
+    final hasil = <(File, DateTime)>[];
+    await for (final entri in tujuan.parent.list(followLinks: false)) {
+      if (entri is! File) continue;
+      final nama = p.basename(entri.path);
+      if (nama == jenis.nama ||
+          (jenis == JenisCadanganLokal.sebelumImpor &&
+              nama.startsWith(awalan) &&
+              nama.endsWith('.db'))) {
+        hasil.add((entri, await entri.lastModified()));
+      }
+    }
+    hasil.sort((a, b) {
+      final waktu = b.$2.compareTo(a.$2);
+      return waktu == 0 ? b.$1.path.compareTo(a.$1.path) : waktu;
+    });
+    return [for (final (f, _) in hasil) f];
+  }
+
+  Future<File> simpan(JenisCadanganLokal jenis, {String? sumberImpor}) async {
+    var tujuan = await file(jenis);
     await tujuan.parent.create(recursive: true);
     final sementara = await tujuan.parent.createTemp('salin-');
     try {
       final asal = p.join(sementara.path, jenis.nama);
       await store.cadangkan(asal);
+      if (jenis == JenisCadanganLokal.sebelumImpor) {
+        final waktu = DateTime.now().toUtc().microsecondsSinceEpoch;
+        final acak = p.basename(sementara.path).substring('salin-'.length);
+        tujuan = File(
+          p.join(
+            tujuan.parent.path,
+            '${p.basenameWithoutExtension(jenis.nama)}_${waktu}_$acak.db',
+          ),
+        );
+        await tujuan.create(exclusive: true);
+        try {
+          await File(asal).rename(tujuan.path);
+        } catch (_) {
+          await tujuan.delete();
+          rethrow;
+        }
+        final simpan = {
+          p.normalize(p.absolute(tujuan.path)),
+          if (sumberImpor != null) p.normalize(p.absolute(sumberImpor)),
+        };
+        final salinan = await daftar(jenis);
+        final dipertahankan = salinan
+            .where((f) => simpan.contains(p.normalize(p.absolute(f.path))))
+            .length;
+        var sisa = batasSalinanImpor - dipertahankan;
+        for (final f in salinan) {
+          if (simpan.contains(p.normalize(p.absolute(f.path)))) continue;
+          if (sisa-- <= 0) await f.delete();
+        }
+        return tujuan;
+      }
       return await File(asal).rename(tujuan.path);
     } finally {
       await sementara.delete(recursive: true);

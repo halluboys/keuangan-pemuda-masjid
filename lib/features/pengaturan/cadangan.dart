@@ -109,7 +109,8 @@ class _CadanganState extends State<Cadangan> {
                 'tetapi salinannya akan disimpan otomatis sebelum impor. PIN tidak berubah.',
             tombol: 'Impor dan ganti data',
           ),
-      cadangkanSebelum: () => lokal.simpan(JenisCadanganLokal.sebelumImpor),
+      cadangkanSebelum: () =>
+          lokal.simpan(JenisCadanganLokal.sebelumImpor, sumberImpor: path),
     );
     if (berhasil && mounted) kabar(context, 'Cadangan berhasil diimpor.');
   }
@@ -117,8 +118,9 @@ class _CadanganState extends State<Cadangan> {
   Future<List<(JenisCadanganLokal, File)>> salinanLokal() async {
     final hasil = <(JenisCadanganLokal, File)>[];
     for (final jenis in JenisCadanganLokal.values) {
-      final file = await lokal.file(jenis);
-      if (await file.exists()) hasil.add((jenis, file));
+      for (final file in await lokal.daftar(jenis)) {
+        hasil.add((jenis, file));
+      }
     }
     return hasil;
   }
@@ -195,9 +197,12 @@ class _CadanganState extends State<Cadangan> {
                           ? 'Pulihkan salinan tutup buku'
                           : 'Pulihkan salinan sebelum impor',
                     ),
+                    subtitle: Text(p.basename(file.path)),
                     onTap: sibuk
                         ? null
-                        : () => jalankan(() => impor(file.path, jenis.nama)),
+                        : () => jalankan(
+                            () => impor(file.path, p.basename(file.path)),
+                          ),
                   ),
               ],
             ),

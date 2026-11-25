@@ -62,7 +62,6 @@ void main() {
         await lokal.simpan(JenisCadanganLokal.sebelumImpor);
       }
 
-      final salinan = await lokal.file(JenisCadanganLokal.sebelumImpor);
       await expectLater(
         db.pulihkan(
           rusak.path,
@@ -83,7 +82,7 @@ void main() {
         ),
         isFalse,
       );
-      expect(await salinan.exists(), isFalse);
+      expect(await lokal.daftar(JenisCadanganLokal.sebelumImpor), isEmpty);
       Future<List<String>> nama() async => [
         for (final r in await db.baca('SELECT nama FROM anggota ORDER BY id'))
           r.s('nama'),
@@ -107,7 +106,22 @@ void main() {
         isTrue,
       );
       expect(await nama(), ['Anggota dari cadangan']);
-      expect(await salinan.exists(), isTrue);
+      final salinan = (await lokal.daftar(
+        JenisCadanganLokal.sebelumImpor,
+      )).single;
+      final isiSalinan = await salinan.readAsBytes();
+      for (var i = 0; i < CadanganLokal.batasSalinanImpor; i++) {
+        final baru = await lokal.simpan(
+          JenisCadanganLokal.sebelumImpor,
+          sumberImpor: salinan.path,
+        );
+        expect(baru.path, isNot(salinan.path));
+      }
+      expect(
+        await lokal.daftar(JenisCadanganLokal.sebelumImpor),
+        hasLength(CadanganLokal.batasSalinanImpor),
+      );
+      expect(await salinan.readAsBytes(), isiSalinan);
       await db.pulihkan(salinan.path);
       expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
     },
