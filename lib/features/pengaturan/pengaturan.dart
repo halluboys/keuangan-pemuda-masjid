@@ -1,0 +1,762 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../core/database/app_database.dart';
+import '../../core/keuangan/hitung.dart';
+import '../../core/security/pin_aplikasi.dart';
+import '../../core/utils/currency.dart';
+import '../komponen.dart';
+import '../kunci_aplikasi.dart';
+import '../laporan/laporan.dart';
+
+Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
+  source: ImageSource.gallery,
+  maxWidth: 1400,
+  maxHeight: 1400,
+  imageQuality: 75,
+))?.readAsBytes();
+
+class Penyiapan extends StatelessWidget {
+  const Penyiapan({
+    super.key,
+    required this.store,
+    required this.organisasiAda,
+  });
+  final AppDatabase store;
+  final bool organisasiAda;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pengaturan awal')),
+    body: ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Icon(
+          Icons.engineering,
+          size: 72,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+        Text(
+          'Pemuda Masjid',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Siapkan nama organisasi dan buka buku pertama untuk mulai mencatat keuangan.',
+        ),
+        const SizedBox(height: 20),
+        ListTile(
+          leading: const CircleAvatar(child: Text('1')),
+          title: const Text('Profil organisasi'),
+          trailing: Icon(
+            organisasiAda ? Icons.check_circle_outline : Icons.chevron_right,
+          ),
+          onTap: () => bukaHalaman(context, FormOrganisasi(store: store)),
+        ),
+        ListTile(
+          leading: const CircleAvatar(child: Text('2')),
+          title: const Text('Buka buku pertama'),
+          trailing: const Icon(Icons.chevron_right),
+          enabled: organisasiAda,
+          onTap: organisasiAda
+              ? () => bukaHalaman(context, FormBuku(store: store))
+              : null,
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.restore),
+          label: const Text('Pulihkan cadangan'),
+          onPressed: () => pulihkanData(context, store),
+        ),
+      ],
+    ),
+  );
+}
+
+class FormOrganisasi extends StatefulWidget {
+  const FormOrganisasi({super.key, required this.store, this.awal});
+  final AppDatabase store;
+  final Baris? awal;
+
+  @override
+  State<FormOrganisasi> createState() => _FormOrganisasiState();
+}
+
+class _FormOrganisasiState extends State<FormOrganisasi> {
+  late final data = (jsonDecode(widget.awal?.s('nilai') ?? '{}') as Map)
+      .cast<String, Object?>();
+  late String nama = data.s('nama').isEmpty ? 'Pemuda Masjid' : data.s('nama');
+  late String alamat = data.s('alamat');
+  late Uint8List? foto = widget.awal?['foto'] as Uint8List?;
+
+  @override
+  Widget build(BuildContext context) => HalamanForm(
+    judul: 'Profil organisasi',
+    isi: (context) => Column(
+      children: [
+        if (foto != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              foto!,
+              width: 100,
+              height: 100,
+              fit: BoxFit.cover,
+            ),
+          ),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.image_outlined),
+          label: const Text('Pilih logo'),
+          onPressed: () async {
+            try {
+              final baru = await ambilFoto();
+              if (baru != null && mounted) setState(() => foto = baru);
+            } catch (e) {
+              if (context.mounted) kabar(context, pesanError(e));
+            }
+          },
+        ),
+        if (foto != null)
+          TextButton(
+            onPressed: () => setState(() => foto = null),
+            child: const Text('Lepas logo'),
+          ),
+        kolom('Nama organisasi / masjid', nama, (v) => nama = v, wajib: true),
+        kolom('Alamat masjid (opsional)', alamat, (v) => alamat = v, baris: 2),
+      ],
+    ),
+    simpan: (_) async {
+      await widget.store.simpanOrganisasi(nama, alamat, foto);
+      return true;
+    },
+  );
+}
+
+class FormBuku extends StatefulWidget {
+  const FormBuku({super.key, required this.store});
+  final AppDatabase store;
+
+  @override
+  State<FormBuku> createState() => _FormBukuState();
+}
+
+class _FormBukuState extends State<FormBuku> {
+  @override
+  Widget build(BuildContext context) => DataView(
+    store: widget.store,
+    muat: () async => (
+      await widget.store.baca('SELECT * FROM dana ORDER BY id'),
+      (await widget.store.baca(
+        'SELECT * FROM periode_buku ORDER BY id DESC LIMIT 1',
+      )).firstOrNull,
+      await widget.store.baca(
+        'SELECT * FROM persentase_periode WHERE periode_id=(SELECT MAX(id) FROM periode_buku)',
+      ),
+    ),
+    builder: (context, data) => _IsiBuku(
+      store: widget.store,
+      dana: data.$1,
+      sebelumnya: data.$2,
+      poinLama: data.$3,
+    ),
+  );
+}
+
+class _IsiBuku extends StatefulWidget {
+  const _IsiBuku({
+    required this.store,
+    required this.dana,
+    this.sebelumnya,
+    required this.poinLama,
+  });
+  final AppDatabase store;
+  final List<Baris> dana;
+  final Baris? sebelumnya;
+  final List<Baris> poinLama;
+
+  @override
+  State<_IsiBuku> createState() => _IsiBukuState();
+}
+
+class _IsiBukuState extends State<_IsiBuku> {
+  String nama = '';
+  late String tanggal = widget.store.hariIni;
+  late final namaDana = {for (final d in widget.dana) d.n('id'): d.s('nama')};
+  late final awal = {
+    ...danaBawaan,
+    for (final d in widget.poinLama) d.n('dana_id'): d.n('basis_poin'),
+  };
+  late final poin = {...awal};
+
+  String _teksPoin(int n) => n % 100 == 0
+      ? '${n ~/ 100}'
+      : '${n ~/ 100},${(n % 100).toString().padLeft(2, '0')}';
+
+  int _bacaPoin(String s) {
+    if (!RegExp(r'^\d{1,3}([,.]\d{1,2})?$').hasMatch(s)) return -1;
+    final a = s.replaceAll('.', ',').split(',');
+    final n =
+        int.parse(a.first) * 100 +
+        (a.length == 2 ? int.parse(a.last.padRight(2, '0')) : 0);
+    return n <= 10000 ? n : -1;
+  }
+
+  @override
+  Widget build(BuildContext context) => HalamanForm(
+    judul: 'Buka buku',
+    label: 'Buka buku',
+    bolehSimpan: () =>
+        poin.values.every((v) => v >= 0) && jumlah(poin.values) == 10000,
+    isi: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        kolom(
+          'Nama periode',
+          nama,
+          (v) => nama = v,
+          wajib: true,
+          hint: 'Contoh: Januari–Desember 2026',
+        ),
+        pilihTanggal(
+          context,
+          'Tanggal buka',
+          tanggal,
+          (v) => setState(() => tanggal = v),
+          min: widget.sebelumnya?.s('tanggal_tutup'),
+          max: widget.store.hariIni,
+        ),
+        const Text(
+          'Persentase dikunci hingga buku ditutup dan harus berjumlah 100%.',
+        ),
+        const SizedBox(height: 12),
+        for (final d in widget.dana) ...[
+          kolom(
+            'Nama dana ${d.n('id')}',
+            d.s('nama'),
+            (v) => namaDana[d.n('id')] = v,
+            wajib: true,
+          ),
+          kolom(
+            'Persentase dana ${d.n('id')} (%)',
+            _teksPoin(awal[d.n('id')]!),
+            (v) => poin[d.n('id')] = _bacaPoin(v),
+            wajib: true,
+          ),
+        ],
+        Text(
+          'Total: ${poin.values.any((v) => v < 0) ? 'belum sah' : '${_teksPoin(jumlah(poin.values))}%'}',
+        ),
+      ],
+    ),
+    simpan: (_) async {
+      await widget.store.bukaBuku(nama, tanggal, poin, namaDana);
+      return true;
+    },
+  );
+}
+
+class Pengaturan extends StatelessWidget {
+  const Pengaturan({super.key, required this.store, this.pin});
+  final AppDatabase store;
+  final PinAplikasi? pin;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Pengaturan')),
+    body: DataView(
+      store: store,
+      muat: () async =>
+          (await store.baca('SELECT * FROM pengaturan WHERE kunci=?', [
+            'organisasi',
+          ])).firstOrNull ??
+          <String, Object?>{},
+      builder: (context, profil) => ListView(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.mosque_outlined),
+            title: const Text('Profil organisasi'),
+            onTap: () => bukaHalaman(
+              context,
+              FormOrganisasi(
+                store: store,
+                awal: profil.isEmpty ? null : profil,
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.menu_book_outlined),
+            title: const Text('Periode buku, dana dan persentase'),
+            onTap: () => bukaHalaman(context, PeriodeBuku(store: store)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('Kategori pengeluaran'),
+            onTap: () =>
+                bukaHalaman(context, KategoriPengeluaran(store: store)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: const Text('Riwayat perubahan'),
+            onTap: () => bukaHalaman(context, Audit(store: store)),
+          ),
+          if (pin case final p?)
+            ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('Kunci PIN'),
+              onTap: () => bukaHalaman(context, PengaturanPin(pin: p)),
+            ),
+          ListTile(
+            leading: const Icon(Icons.backup_outlined),
+            title: const Text('Cadangkan data'),
+            onTap: () => cadangkanData(context, store),
+          ),
+          ListTile(
+            leading: const Icon(Icons.restore),
+            title: const Text('Pulihkan cadangan'),
+            onTap: () => pulihkanData(context, store),
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('Tentang aplikasi'),
+            onTap: () => showAboutDialog(
+              context: context,
+              applicationName: 'Pemuda Masjid',
+              applicationVersion: '1.0.0',
+              applicationIcon: const Icon(Icons.engineering),
+              children: [
+                const Text(
+                  'Pembukuan organisasi. Data tersimpan di perangkat ini.',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class PeriodeBuku extends StatelessWidget {
+  const PeriodeBuku({super.key, required this.store});
+  final AppDatabase store;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Periode buku')),
+    body: DataView(
+      store: store,
+      muat: () => store.baca('SELECT * FROM periode_buku ORDER BY id DESC'),
+      builder: (context, buku) => ListView(
+        children: [
+          if (buku.isEmpty || buku.first.s('tanggal_tutup').isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Buka buku baru'),
+              onTap: () => bukaHalaman(context, FormBuku(store: store)),
+            ),
+          for (final b in buku)
+            ListTile(
+              leading: Icon(
+                b.s('tanggal_tutup').isEmpty
+                    ? Icons.menu_book
+                    : Icons.book_outlined,
+              ),
+              title: Text(b.s('nama')),
+              subtitle: Text(
+                '${tanggalTeks(b.s('tanggal_buka'))} • ${b.s('tanggal_tutup').isEmpty ? 'Masih terbuka' : tanggalTeks(b.s('tanggal_tutup'))}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  bukaHalaman(context, HasilBuku(store: store, buku: b)),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class HasilBuku extends StatelessWidget {
+  const HasilBuku({super.key, required this.store, required this.buku});
+  final AppDatabase store;
+  final Baris buku;
+
+  @override
+  Widget build(BuildContext context) => DataView(
+    store: store,
+    muat: () async {
+      final id = buku.n('id');
+      final b = (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+        id,
+      ])).single;
+      return (
+        b,
+        await store.ringkasan(id),
+        await store.baca(
+          'SELECT * FROM persentase_periode WHERE periode_id=? ORDER BY dana_id',
+          [id],
+        ),
+        await store.piutang(
+          periode: id,
+          resmi: b.s('tanggal_tutup').isNotEmpty,
+        ),
+      );
+    },
+    builder: (context, data) {
+      final (b, r, dana, piutang) = data;
+      final tutup = b.s('tanggal_tutup').isNotEmpty;
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(tutup ? 'Hasil tutup buku' : 'Pratinjau tutup buku'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(b.s('nama'), style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              tutup
+                  ? 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}'
+                  : 'Perkiraan hingga buku ditutup',
+            ),
+            for (final d in dana)
+              Card(
+                child: ListTile(
+                  title: Text(d.s('nama')),
+                  subtitle: Text(
+                    'Alokasi ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)} • Pengeluaran ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
+                  ),
+                  trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
+                ),
+              ),
+            ListTile(
+              title: const Text('Pemasukan tercatat'),
+              trailing: Text(formatRupiah(r.tercatat)),
+            ),
+            ListTile(
+              title: const Text('Uang kas nyata'),
+              trailing: Text(formatRupiah(r.kas)),
+            ),
+            ListTile(
+              title: const Text('Belum diterima'),
+              trailing: Text(formatRupiah(r.piutang)),
+            ),
+            for (final p in piutang)
+              ListTile(
+                title: Text(p.s('pihak')),
+                subtitle: Text(
+                  '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'} • ${p.s('nama')}',
+                ),
+                trailing: Text(formatRupiah(p.n('sisa'))),
+              ),
+            if (tutup)
+              FilledButton.icon(
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Buat PDF hasil tutup buku'),
+                onPressed: () => bukaHalaman(
+                  context,
+                  Scaffold(
+                    appBar: AppBar(title: const Text('PDF hasil tutup buku')),
+                    body: Laporan(store: store, buku: [b]),
+                  ),
+                ),
+              )
+            else
+              FilledButton.icon(
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Tutup buku'),
+                onPressed: !r.seimbang
+                    ? null
+                    : () {
+                        var tanggal = store.hariIni;
+                        bukaHalaman(
+                          context,
+                          HalamanForm(
+                            judul: 'Tutup buku',
+                            label: 'Kunci dan tutup buku',
+                            isi: (context) => StatefulBuilder(
+                              builder: (context, ubah) => Column(
+                                children: [
+                                  const Text(
+                                    'Hasil resmi tidak akan berubah. Piutang tetap bisa dibayar sesudah penutupan.',
+                                  ),
+                                  pilihTanggal(
+                                    context,
+                                    'Tanggal tutup',
+                                    tanggal,
+                                    (v) => ubah(() => tanggal = v),
+                                    min: b.s('tanggal_buka'),
+                                    max: store.hariIni,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            simpan: (_) async {
+                              await store.tutupBuku(b.n('id'), tanggal);
+                              return true;
+                            },
+                          ),
+                        );
+                      },
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class KategoriPengeluaran extends StatelessWidget {
+  const KategoriPengeluaran({super.key, required this.store});
+  final AppDatabase store;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Kategori pengeluaran')),
+    body: DataView(
+      store: store,
+      muat: () async => (
+        await store.baca(
+          'SELECT k.*,d.nama dana FROM kategori_pengeluaran k JOIN dana d ON d.id=k.dana_id ORDER BY k.nama',
+        ),
+        await store.baca('SELECT * FROM dana ORDER BY id'),
+      ),
+      builder: (context, data) => ListView(
+        children: [
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: const Text('Tambah kategori'),
+            onTap: () => tambahKategori(context, store, data.$2),
+          ),
+          for (final k in data.$1)
+            ListTile(title: Text(k.s('nama')), subtitle: Text(k.s('dana'))),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> tambahKategori(
+  BuildContext context,
+  AppDatabase store,
+  List<Baris> dana,
+) async {
+  String nama = '';
+  var danaId = danaKas;
+  await bukaHalaman(
+    context,
+    HalamanForm(
+      judul: 'Tambah kategori',
+      isi: (_) => Column(
+        children: [
+          kolom('Nama kategori', '', (v) => nama = v, wajib: true),
+          pilih('Sumber dana bawaan', danaId, {
+            for (final d in dana) d.n('id'): d.s('nama'),
+          }, (v) => danaId = v ?? danaKas),
+        ],
+      ),
+      simpan: (_) async {
+        await store.simpanKategori(nama, danaId);
+        return true;
+      },
+    ),
+  );
+}
+
+class Audit extends StatefulWidget {
+  const Audit({super.key, required this.store});
+  final AppDatabase store;
+  @override
+  State<Audit> createState() => _AuditState();
+}
+
+const labelTabel = {
+  'anggota': 'Anggota',
+  'periode_buku': 'Periode buku',
+  'pekerjaan': 'Pekerjaan',
+  'denda': 'Denda',
+  'penerimaan_upah': 'Penerimaan upah',
+  'pembayaran_denda': 'Pembayaran denda',
+  'pengeluaran': 'Pengeluaran',
+  'pemasukan_lain': 'Pemasukan lain',
+  'pemindahan_dana': 'Pindah dana',
+  'penghapusan_piutang': 'Penghapusan piutang',
+};
+
+class _AuditState extends State<Audit> {
+  String _tabel = '';
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Riwayat perubahan')),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: pilih('Jenis data', _tabel, {
+            '': 'Semua jenis',
+            ...labelTabel,
+          }, (v) => setState(() => _tabel = v ?? '')),
+        ),
+        Expanded(
+          child: DataView(
+            store: widget.store,
+            muat: () => widget.store.baca(
+              "SELECT * FROM log_audit WHERE (?='' OR tabel=?) ORDER BY id DESC",
+              [_tabel, _tabel],
+            ),
+            builder: (context, data) => data.isEmpty
+                ? daftarKosong('Belum ada perubahan.')
+                : ListView.builder(
+                    itemCount: data.length,
+                    itemBuilder: (context, i) {
+                      final r = data[i];
+                      return ListTile(
+                        title: Text(
+                          '${labelTabel[r.s('tabel')] ?? 'Data'} #${r.n('data_id')} • ${r.s('aksi').replaceAll('_', ' ')}',
+                        ),
+                        subtitle: Text(
+                          '${tanggalTeks(r.s('waktu'))}${r.s('alasan').isEmpty ? '' : ' • ${r.s('alasan')}'}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Rincian perubahan'),
+                            content: SingleChildScrollView(
+                              child: SelectableText(
+                                'Alasan: ${r.s('alasan').isEmpty ? '—' : r.s('alasan')}\n\nSebelum:\n${r.s('data_lama')}\n\nSesudah:\n${r.s('data_baru')}',
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context),
+                                child: const Text('Tutup'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> cadangkanData(BuildContext context, AppDatabase store) async {
+  final setuju = await konfirmasi(
+    context,
+    'Cadangkan data',
+    'Cadangan berisi data keuangan dan anggota. Simpan di tempat yang hanya bisa diakses pengurus.',
+    tombol: 'Simpan cadangan',
+  );
+  if (!setuju || !context.mounted) return;
+  try {
+    final dir = await (await getTemporaryDirectory()).createTemp(
+      'cadangan-pemuda-',
+    );
+    final nama = 'Cadangan_Pemuda_Masjid_${store.hariIni}.db';
+    final file = File('${dir.path}/$nama');
+    await store.cadangkan(file.path);
+    if (!context.mounted) return;
+    final path = await FilePicker.platform.saveFile(
+      fileName: nama,
+      bytes: await file.readAsBytes(),
+    );
+    if (path != null && context.mounted) {
+      kabar(context, 'Cadangan berhasil disimpan.');
+    }
+  } catch (e) {
+    if (context.mounted) kabar(context, pesanError(e));
+  }
+}
+
+Future<void> pulihkanData(BuildContext context, AppDatabase store) async {
+  final setuju = await konfirmasi(
+    context,
+    'Pulihkan cadangan',
+    'Semua isi pembukuan saat ini akan diganti. PIN perangkat tidak ikut berubah.',
+    tombol: 'Pilih cadangan',
+  );
+  if (!setuju || !context.mounted) return;
+  try {
+    final pilihan = await FilePicker.platform.pickFiles(type: FileType.any);
+    final path = pilihan?.files.single.path;
+    if (path == null) return;
+    await store.pulihkan(path);
+    if (context.mounted) kabar(context, 'Cadangan berhasil dipulihkan.');
+  } catch (e) {
+    if (context.mounted) kabar(context, pesanError(e));
+  }
+}
+
+class PengaturanPin extends StatefulWidget {
+  const PengaturanPin({super.key, required this.pin});
+  final PinAplikasi pin;
+  @override
+  State<PengaturanPin> createState() => _PengaturanPinState();
+}
+
+class _PengaturanPinState extends State<PengaturanPin> {
+  final lama = TextEditingController();
+  final baru = TextEditingController();
+  final ulang = TextEditingController();
+
+  @override
+  void dispose() {
+    lama.dispose();
+    baru.dispose();
+    ulang.dispose();
+    super.dispose();
+  }
+
+  Future<void> _periksa() async {
+    if (!widget.pin.aktif) return;
+    final hasil = await widget.pin.cobaBuka(lama.text);
+    if (hasil != HasilBukaPin.cocok) {
+      throw StateError(
+        hasil == HasilBukaPin.tunggu
+            ? 'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.'
+            : 'PIN saat ini tidak cocok.',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => HalamanForm(
+    judul: 'Kunci PIN',
+    isi: (_) => Column(
+      children: [
+        const Text(
+          'Gunakan PIN 6 angka untuk mengunci aplikasi saat dibuka kembali.',
+        ),
+        if (widget.pin.aktif) KolomPin(controller: lama, label: 'PIN saat ini'),
+        KolomPin(controller: baru, label: 'PIN baru'),
+        KolomPin(controller: ulang, label: 'Ulangi PIN baru'),
+      ],
+    ),
+    simpan: (_) async {
+      await _periksa();
+      if (baru.text != ulang.text) {
+        throw StateError('Kedua PIN baru harus sama.');
+      }
+      await widget.pin.simpan(baru.text);
+      return true;
+    },
+    labelKedua: 'Nonaktifkan PIN',
+    aksiKedua: widget.pin.aktif
+        ? (_) async {
+            await _periksa();
+            await widget.pin.hapus();
+            return true;
+          }
+        : null,
+  );
+}
