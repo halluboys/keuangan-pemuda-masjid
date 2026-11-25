@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
@@ -145,12 +146,15 @@ void main() {
     final nama = find.text('Kerja bakti');
     await tunggu(tester, () => nama.evaluate().isNotEmpty);
     expect(find.textContaining('Pemberi kerja: Pak Hasan'), findsOneWidget);
+    expect(find.text('Berjalan'), findsOneWidget);
+    expect(find.text('Draf'), findsNothing);
     await tester.tap(nama);
     final tambah = find.text('Tambah hari kerja');
     await tunggu(tester, () => tambah.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
     expect(find.text('Berjalan'), findsOneWidget);
+    expect(find.text('Draf'), findsNothing);
     expect(
       find.text(
         'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
@@ -941,6 +945,79 @@ void main() {
     final simpan = find.widgetWithText(FilledButton, 'Buka buku');
     expect(tester.widget<FilledButton>(simpan).onPressed, isNull);
   });
+
+  testWidgets(
+    'label navigasi tetap utuh satu baris pada 360 dp dan teks 130%',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      await tester.runAsync(() async {
+        await (FontLoader('Plus Jakarta Sans')..addFont(
+              rootBundle.load(
+                'assets/fonts/plus_jakarta_sans/PlusJakartaSans-SemiBold.ttf',
+              ),
+            ))
+            .load();
+        await store.simpanOrganisasi('Pemuda Masjid', '', null);
+        await store.bukaBuku(
+          'Buku pertama',
+          store.hariIni,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+      });
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () => find.byType(NavigationBar).evaluate().isNotEmpty,
+      );
+      for (final label in [
+        'Beranda',
+        'Anggota',
+        'Pekerjaan',
+        'Kas',
+        'Laporan',
+      ]) {
+        final teks = find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+        final paragraf = tester.renderObject<RenderParagraph>(teks);
+        final kotak = paragraf
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: label.length),
+            )
+            .single;
+        final tujuan = find.ancestor(
+          of: teks,
+          matching: find.byType(NavigationDestination),
+        );
+        final batas = tester.getRect(tujuan);
+        expect(
+          paragraf.localToGlobal(kotak.toRect().topLeft).dx,
+          greaterThanOrEqualTo(batas.left),
+        );
+        expect(
+          paragraf.localToGlobal(kotak.toRect().bottomRight).dx,
+          lessThanOrEqualTo(batas.right),
+        );
+        expect(
+          paragraf.getBoxesForSelection(
+            TextSelection(
+              baseOffset: label.length - 1,
+              extentOffset: label.length,
+            ),
+          ),
+          hasLength(1),
+        );
+      }
+    },
+  );
 
   testWidgets(
     'kembali menutup formulir, lalu membuka Beranda dari tab Anggota',

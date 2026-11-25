@@ -67,34 +67,39 @@ class _BerandaState extends State<Beranda> {
             4 => Laporan(store: db, buku: buku),
             _ => Dasbor(store: db, buku: buku.first),
           },
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            labelTextStyle: WidgetStatePropertyAll(
-              Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 11),
+          bottomNavigationBar: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: MediaQuery.sizeOf(context).width <= 360
+                ? 1.1
+                : double.infinity,
+            child: NavigationBar(
+              selectedIndex: _tab,
+              labelTextStyle: WidgetStatePropertyAll(
+                Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 11),
+              ),
+              onDestinationSelected: (v) => setState(() => _tab = v),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_rounded),
+                  label: 'Beranda',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.groups_rounded),
+                  label: 'Anggota',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.engineering_rounded),
+                  label: 'Pekerjaan',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.account_balance_wallet_rounded),
+                  label: 'Kas',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.description_rounded),
+                  label: 'Laporan',
+                ),
+              ],
             ),
-            onDestinationSelected: (v) => setState(() => _tab = v),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_rounded),
-                label: 'Beranda',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.groups_rounded),
-                label: 'Anggota',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.engineering_rounded),
-                label: 'Pekerjaan',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.account_balance_wallet_rounded),
-                label: 'Kas',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.description_rounded),
-                label: 'Laporan',
-              ),
-            ],
           ),
         ),
       );
