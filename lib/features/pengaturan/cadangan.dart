@@ -65,7 +65,27 @@ class _CadanganState extends State<Cadangan> {
           XFile(file.path, mimeType: 'application/octet-stream'),
         ], subject: 'Cadangan Pemuda Masjid');
         dibagikan = hasil.status != ShareResultStatus.dismissed;
-        if (hasil.status != ShareResultStatus.success) return;
+        if (!dibagikan || !mounted) return;
+        final tersimpan = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Sudah tersimpan di Drive/WhatsApp?'),
+            content: const Text(
+              'Pilih Ya hanya jika file sudah tersimpan atau terkirim ke tujuan.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Belum'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Ya'),
+              ),
+            ],
+          ),
+        );
+        if (tersimpan != true) return;
       } else {
         final hasil = await FilePicker.platform.saveFile(
           fileName: nama,
@@ -81,7 +101,7 @@ class _CadanganState extends State<Cadangan> {
       kabar(
         context,
         bagikan
-            ? 'File diteruskan. Periksa apakah file sudah tersimpan di tujuan.'
+            ? 'Cadangan di luar HP dicatat.'
             : 'Cadangan berhasil disimpan. Salin juga ke luar HP.',
       );
     } finally {
