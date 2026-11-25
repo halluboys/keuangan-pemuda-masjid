@@ -187,9 +187,16 @@ class RiwayatDana extends StatelessWidget {
           JOIN persentase_periode f ON f.periode_id=x.periode_id AND f.dana_id=x.dari
           JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke
           WHERE x.periode_id=? AND (x.dari=? OR x.ke=?) AND x.status='aktif'
+          UNION ALL SELECT p.id,'Pinjaman · ' || p.nama,p.tanggal,-p.nominal,
+            'pinjaman','','','',''
+          FROM pinjaman p WHERE p.periode_id=? AND p.dana_id=? AND p.status='aktif'
+          UNION ALL SELECT x.id,'Pengembalian · ' || p.nama,x.tanggal,x.nominal,
+            'pengembalian_pinjaman','','','',''
+          FROM pengembalian_pinjaman x JOIN pinjaman p ON p.id=x.pinjaman_id
+          WHERE x.periode_id=? AND p.dana_id=? AND x.status='aktif'
           ORDER BY tanggal DESC,id DESC
         ''',
-          [id, danaId, danaId, id, danaId, danaId],
+          [id, danaId, danaId, id, danaId, danaId, id, danaId, id, danaId],
         ),
       ),
       builder: (context, data) {
@@ -211,13 +218,11 @@ class RiwayatDana extends StatelessWidget {
               ),
             const Divider(),
             Text(
-              'Riwayat pengeluaran dan pindah dana',
+              'Riwayat penggunaan dana',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (rows.isEmpty)
-              const KartuBaris(
-                title: Text('Belum ada pengeluaran atau pindah dana.'),
-              ),
+              const KartuBaris(title: Text('Belum ada penggunaan dana.')),
             for (final r in rows)
               KartuBaris(
                 aksen: warnaArus(r.s('tabel')),

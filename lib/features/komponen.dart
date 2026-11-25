@@ -316,6 +316,7 @@ enum WarnaKartu {
   pengeluaran(Icons.north_east_rounded, Color(WarnaKeuangan.pengeluaran)),
   upah(Icons.request_quote_rounded, Color(WarnaKeuangan.upah)),
   denda(Icons.pending_actions_rounded, Color(WarnaKeuangan.denda)),
+  pinjaman(Icons.handshake_outlined, Color(WarnaKeuangan.pinjaman)),
   anggota(Icons.groups_rounded, Color(0xFF356B75));
 
   const WarnaKartu(this.ikon, this.warna);
@@ -328,8 +329,25 @@ WarnaKartu warnaArus(String tabel) => switch (tabel) {
   'pekerjaan' || 'penerimaan_upah' => WarnaKartu.upah,
   'denda' || 'pembayaran_denda' => WarnaKartu.denda,
   'pemasukan_lain' => WarnaKartu.pemasukan,
+  'pinjaman' => WarnaKartu.pinjaman,
+  'pengembalian_pinjaman' => WarnaKartu.pemasukan,
   _ => WarnaKartu.kas,
 };
+
+WarnaKartu warnaPiutang(String jenis) => switch (jenis) {
+  'upah' => WarnaKartu.upah,
+  'denda' => WarnaKartu.denda,
+  _ => WarnaKartu.pinjaman,
+};
+
+Widget nilaiDenganPanah(String nilai) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    Flexible(child: Text(nilai, textAlign: TextAlign.end)),
+    const SizedBox(width: 4),
+    const Icon(Icons.chevron_right_rounded, size: 19),
+  ],
+);
 
 class KartuBaris extends StatelessWidget {
   const KartuBaris({

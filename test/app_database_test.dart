@@ -30,6 +30,128 @@ void main() {
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
 
+  test(
+    'pinjaman tetap menjadi piutang dan cicilan kembali ke dana asal',
+    () async {
+      final pertama = await db.bukaBuku(
+        'Pertama',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {danaKas: 700000},
+      );
+      final pinjaman = await db.catatPinjaman(
+        periode: pertama,
+        nama: 'Rina',
+        dana: danaKas,
+        tanggal: '2026-10-02',
+        nominal: 300000,
+        catatan: 'Keperluan mendesak',
+      );
+      final pinjam = await db.ringkasan(pertama);
+      expect(
+        (pinjam.kas, pinjam.dana[danaKas]!.saldo, pinjam.piutang),
+        (400000, 400000, 300000),
+      );
+      expect((pinjam.tercatat, pinjam.diterima, pinjam.pengeluaran), (0, 0, 0));
+      expect(pinjam.seimbang, isTrue);
+      expect((await db.piutang()).single.s('jenis'), 'pinjaman');
+
+      await db.tutupBuku(pertama, '2026-10-03');
+      final kedua = await db.bukaBuku('Kedua', '2026-10-04', {
+        danaKegiatan: 5000,
+        danaSosial: 5000,
+      }, namaDanaBawaan);
+      expect((await db.ringkasan(kedua)).piutangPinjaman, 300000);
+      final cicilan = await db.cicilPinjaman(pinjaman, '2026-10-05', 100000);
+      final dicicil = await db.ringkasan(kedua);
+      expect(
+        (dicicil.kas, dicicil.dana[danaKas]!.saldo, dicicil.piutang),
+        (500000, 500000, 200000),
+      );
+      expect(
+        (dicicil.tercatat, dicicil.diterimaLama, dicicil.pengeluaran),
+        (0, 0, 0),
+      );
+      expect(dicicil.seimbang, isTrue);
+      expect(
+        (await db.piutang(periode: pertama, resmi: true)).single.n('sisa'),
+        300000,
+      );
+      expect((await db.piutangPada('2026-10-04')).single.n('sisa'), 300000);
+      expect((await db.piutangPada('2026-10-05')).single.n('sisa'), 200000);
+      expect((await db.mutasiKas(pertama)).last.n('perubahan'), -300000);
+      expect((await db.mutasiKas(kedua)).single.n('perubahan'), 100000);
+      await expectLater(
+        db.cicilPinjaman(pinjaman, hari, 200001),
+        throwsStateError,
+      );
+      await expectLater(
+        db.batalkan('pengembalian_pinjaman', cicilan, ''),
+        throwsStateError,
+      );
+      await db.batalkan(
+        'pengembalian_pinjaman',
+        cicilan,
+        'Cicilan salah catat',
+      );
+      expect((await db.ringkasan(kedua)).kas, 400000);
+      expect((await db.piutang()).single.n('sisa'), 300000);
+      await db.cicilPinjaman(pinjaman, hari, 300000);
+      expect(await db.piutang(), isEmpty);
+      expect((await db.ringkasan(kedua)).dana[danaKas]!.saldo, 700000);
+
+      final peminjam = await anggota('Ahmad');
+      final baru = await db.catatPinjaman(
+        periode: kedua,
+        nama: '',
+        anggota: peminjam,
+        dana: danaKas,
+        tanggal: hari,
+        nominal: 50000,
+        catatan: '',
+      );
+      expect((await db.daftarPinjaman(id: baru)).single.s('nama'), 'Ahmad');
+      final pembayaran = await db.cicilPinjaman(baru, hari, 10000);
+      await expectLater(
+        db.batalkan('pinjaman', baru, 'Koreksi'),
+        throwsStateError,
+      );
+      await db.batalkan('pengembalian_pinjaman', pembayaran, 'Koreksi cicilan');
+      await db.batalkan('pinjaman', baru, 'Koreksi pinjaman');
+      expect((await db.ringkasan(kedua)).kas, 700000);
+      final audit = (await db.baca(
+        "SELECT * FROM log_audit WHERE tabel='pinjaman' AND aksi='batal'",
+      )).single;
+      expect(audit.s('alasan'), 'Koreksi pinjaman');
+      expect((jsonDecode(audit.s('data_lama')) as Map)['status'], 'aktif');
+      expect((jsonDecode(audit.s('data_baru')) as Map)['status'], 'batal');
+
+      final dir = await Directory.systemTemp.createTemp('pinjaman-test-');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/pinjaman.db';
+      await db.cadangkan(path);
+      final pulih = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+      );
+      addTearDown(() async {
+        await pulih.close();
+        pulih.dispose();
+      });
+      expect(await pulih.pulihkan(path), isTrue);
+      expect((await pulih.ringkasan(kedua)).kas, 700000);
+      expect(
+        (await pulih.daftarPinjaman(id: pinjaman)).single.n('dibayar'),
+        300000,
+      );
+      expect(
+        (await pulih.daftarPinjaman(id: baru)).single.s('status'),
+        'batal',
+      );
+    },
+  );
+
   test('saldo awal menambah kas dan dana tanpa menjadi pemasukan', () async {
     final pertama = await db.bukaBuku(
       'Pertama',
@@ -197,6 +319,8 @@ void main() {
       final raw = await databaseFactoryFfi.openDatabase(lama);
       await raw.execute('DROP TABLE rincian_saldo_awal');
       await raw.execute('DROP TABLE saldo_awal');
+      await raw.execute('DROP TABLE pengembalian_pinjaman');
+      await raw.execute('DROP TABLE pinjaman');
       await raw.setVersion(4);
       await raw.close();
       final migrasi = AppDatabase(factory: databaseFactoryFfi, path: lama);
@@ -237,6 +361,8 @@ void main() {
     final lama = await databaseFactoryFfi.openDatabase(path);
     await lama.execute('DROP TABLE rincian_saldo_awal');
     await lama.execute('DROP TABLE saldo_awal');
+    await lama.execute('DROP TABLE pengembalian_pinjaman');
+    await lama.execute('DROP TABLE pinjaman');
     await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
     for (final kolom in [
       'nama_pekerjaan',

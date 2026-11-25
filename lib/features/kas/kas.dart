@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/database/app_database.dart';
 import '../../core/keuangan/hitung.dart';
 import '../../core/utils/currency.dart';
+import '../../core/utils/identitas_anggota.dart';
 import '../../core/utils/rincian_denda.dart';
 import '../../core/utils/whole_amount_input_formatter.dart';
 import '../anggota/anggota.dart';
@@ -12,10 +13,13 @@ import '../komponen.dart';
 import '../laporan/laporan.dart';
 import '../pengaturan/pengaturan.dart';
 
+part 'pinjaman.dart';
+
 const _bagian = {
   'pengeluaran': 'Pengeluaran',
   'denda': 'Denda',
   'piutang': 'Piutang',
+  'pinjaman': 'Pinjaman',
   'pemasukan_lain': 'Pemasukan lain',
   'pemindahan_dana': 'Pindah dana',
   'kegiatan': 'Kegiatan',
@@ -58,9 +62,15 @@ class _KasState extends State<Kas> {
       (b) => b.n('id') == _periode,
       orElse: () => widget.buku.first,
     );
+    final bukuForm = bagian == 'pinjaman' ? widget.buku.first : buku;
     final bisaTambah =
-        buku.s('tanggal_tutup').isEmpty &&
-        ['pengeluaran', 'pemasukan_lain', 'pemindahan_dana'].contains(bagian);
+        bukuForm.s('tanggal_tutup').isEmpty &&
+        [
+          'pengeluaran',
+          'pemasukan_lain',
+          'pemindahan_dana',
+          'pinjaman',
+        ].contains(bagian);
     return Scaffold(
       floatingActionButton: bisaTambah
           ? FloatingActionButton(
@@ -68,7 +78,9 @@ class _KasState extends State<Kas> {
               child: const Icon(Icons.add_rounded),
               onPressed: () => bukaHalaman(
                 context,
-                FormKas(store: db, buku: buku, tabel: bagian),
+                bagian == 'pinjaman'
+                    ? FormPinjaman(store: db, buku: bukuForm)
+                    : FormKas(store: db, buku: bukuForm, tabel: bagian),
               ),
             )
           : null,
@@ -144,6 +156,7 @@ class _KasState extends State<Kas> {
             child: switch (bagian) {
               'denda' => DaftarDenda(store: db),
               'piutang' => DaftarPiutang(store: db),
+              'pinjaman' => DaftarPinjaman(store: db),
               'kegiatan' => DaftarKegiatan(store: db, buku: widget.buku),
               _ => DaftarArus(
                 key: ValueKey(bagian),
@@ -190,12 +203,13 @@ class DaftarPiutang extends StatelessWidget {
               ),
               for (final r in data)
                 KartuBaris(
-                  aksen: r.s('jenis') == 'upah'
-                      ? WarnaKartu.upah
-                      : WarnaKartu.denda,
+                  aksen: warnaPiutang(r.s('jenis')),
                   title: Text(r.s('pihak')),
                   subtitle: KeteranganBaris([
-                    "${r.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${r.s('nama')}",
+                    if (r.s('jenis') == 'pinjaman')
+                      'Pinjaman · ${tanggalTeks(r.s('tanggal'))}'
+                    else
+                      "${r.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${r.s('nama')}",
                     if (r.s('jenis') == 'denda') ...[
                       pemberiDenda(r),
                       _hariDenda(r),
@@ -206,11 +220,13 @@ class DaftarPiutang extends StatelessWidget {
                   trailing: Text(formatRupiah(r.n('sisa'))),
                   onTap: () => bukaHalaman(
                     context,
-                    DetailPiutang(
-                      store: store,
-                      jenis: r.s('jenis'),
-                      id: r.n('sumber_id'),
-                    ),
+                    r.s('jenis') == 'pinjaman'
+                        ? DetailPinjaman(store: store, id: r.n('sumber_id'))
+                        : DetailPiutang(
+                            store: store,
+                            jenis: r.s('jenis'),
+                            id: r.n('sumber_id'),
+                          ),
                   ),
                 ),
             ],
@@ -723,6 +739,7 @@ class DetailArus extends StatelessWidget {
     'penerimaan_upah' => 'Penerimaan upah',
     'pembayaran_denda' => 'Pembayaran denda',
     'saldo_awal' => 'Saldo lama',
+    'pengembalian_pinjaman' => 'Pengembalian pinjaman',
     _ => _bagian[tabel]!,
   };
 
@@ -755,6 +772,13 @@ class DetailArus extends StatelessWidget {
     ''',
       'pemasukan_lain' => 'SELECT * FROM pemasukan_lain WHERE id=?',
       'saldo_awal' => 'SELECT * FROM saldo_awal WHERE id=?',
+      'pengembalian_pinjaman' =>
+        '''
+        SELECT x.*,p.nama,d.nama dana FROM pengembalian_pinjaman x
+        JOIN pinjaman p ON p.id=x.pinjaman_id
+        JOIN persentase_periode d ON d.periode_id=x.periode_id AND d.dana_id=p.dana_id
+        WHERE x.id=?
+        ''',
       _ => throw ArgumentError.value(tabel),
     },
     [id],
@@ -772,7 +796,11 @@ class DetailArus extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => tabel == 'pinjaman'
+      ? DetailPinjaman(store: store, id: id)
+      : _bangunRincian(context);
+
+  Widget _bangunRincian(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(_judul)),
     body: DataView(
       store: store,
@@ -893,6 +921,14 @@ class DetailArus extends StatelessWidget {
                   ),
                 ),
                 child: const Text('Lihat piutang terkait'),
+              ),
+            if (tabel == 'pengembalian_pinjaman')
+              OutlinedButton(
+                onPressed: () => bukaHalaman(
+                  context,
+                  DetailPinjaman(store: store, id: r.n('pinjaman_id')),
+                ),
+                child: const Text('Lihat pinjaman terkait'),
               ),
             if (bisaBatal) ...[
               const SizedBox(height: 16),

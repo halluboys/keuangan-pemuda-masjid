@@ -180,14 +180,6 @@ class Dasbor extends StatelessWidget {
         labelPiutang[jenis]!,
         DaftarPiutang(store: store, periode: buku.n('id'), jenis: jenis),
       );
-      Widget nilaiDenganPanah(String nilai) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: Text(nilai, textAlign: TextAlign.end)),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, size: 19),
-        ],
-      );
       final organisasi = (jsonDecode(profil.s('nilai')) as Map)
           .cast<String, Object?>();
       return ListView(
@@ -270,6 +262,12 @@ class Dasbor extends StatelessWidget {
               formatRupiah(data.piutang['denda']!),
               WarnaKartu.denda,
               () => bukaPiutang('denda'),
+            ),
+            (
+              labelPiutang['pinjaman']!,
+              formatRupiah(data.piutang['pinjaman'] ?? 0),
+              WarnaKartu.pinjaman,
+              () => bukaPiutang('pinjaman'),
             ),
             (
               'Total pengeluaran',

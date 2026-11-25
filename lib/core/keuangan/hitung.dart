@@ -83,11 +83,17 @@ typedef SaldoDana = ({
   int masuk,
   int keluar,
   int penghapusan,
+  int pinjaman,
+  int pengembalian,
   int saldo,
 });
 
 int saldoDariBukuTertutup(SaldoDana dana) =>
-    dana.awal - dana.pengeluaran - dana.keluar - dana.penghapusan;
+    dana.awal -
+    dana.pengeluaran -
+    dana.keluar -
+    dana.penghapusan -
+    dana.pinjaman;
 
 typedef Ringkasan = ({
   int tercatat,
@@ -95,6 +101,9 @@ typedef Ringkasan = ({
   int diterimaLama,
   int kas,
   int piutang,
+  int piutangPinjaman,
+  int pinjaman,
+  int pengembalian,
   int pengeluaran,
   Map<int, SaldoDana> dana,
   bool seimbang,
@@ -106,12 +115,15 @@ Ringkasan hitungBuku({
   required Map<int, int> persentase,
   int kasAwal = 0,
   int piutangAwal = 0,
+  int piutangPinjamanAwal = 0,
   int diterimaLama = 0,
   Map<int, int> saldoAwal = const {},
   Map<int, int> pengeluaran = const {},
   Map<int, int> pindahMasuk = const {},
   Map<int, int> pindahKeluar = const {},
   Map<int, int> penghapusan = const {},
+  Map<int, int> pinjaman = const {},
+  Map<int, int> pengembalian = const {},
 }) {
   final alokasi = alokasiDana(tercatat, persentase);
   final dana = <int, SaldoDana>{};
@@ -122,6 +134,8 @@ Ringkasan hitungBuku({
     ...pindahMasuk.keys,
     ...pindahKeluar.keys,
     ...penghapusan.keys,
+    ...pinjaman.keys,
+    ...pengembalian.keys,
   }) {
     final awal = saldoAwal[id] ?? 0;
     final biaya = pengeluaran[id] ?? 0;
@@ -129,6 +143,8 @@ Ringkasan hitungBuku({
     final keluar = pindahKeluar[id] ?? 0;
     final hapus = penghapusan[id] ?? 0;
     final bagian = alokasi[id] ?? 0;
+    final keluarPinjaman = pinjaman[id] ?? 0;
+    final kembali = pengembalian[id] ?? 0;
     dana[id] = (
       awal: awal,
       alokasi: bagian,
@@ -136,25 +152,46 @@ Ringkasan hitungBuku({
       masuk: masuk,
       keluar: keluar,
       penghapusan: hapus,
-      saldo: awal + bagian - biaya + masuk - keluar - hapus,
+      pinjaman: keluarPinjaman,
+      pengembalian: kembali,
+      saldo:
+          awal +
+          bagian -
+          biaya +
+          masuk -
+          keluar -
+          hapus -
+          keluarPinjaman +
+          kembali,
     );
   }
   final biaya = jumlah(pengeluaran.values);
-  final kas = kasAwal + diterima + diterimaLama - biaya;
+  final pinjamanBaru = jumlah(pinjaman.values);
+  final kembali = jumlah(pengembalian.values);
+  final piutangPinjaman = piutangPinjamanAwal + pinjamanBaru - kembali;
+  final kas =
+      kasAwal + diterima + diterimaLama - biaya - pinjamanBaru + kembali;
   final piutang =
       piutangAwal +
       tercatat -
       diterima -
       diterimaLama -
-      jumlah(penghapusan.values);
+      jumlah(penghapusan.values) +
+      pinjamanBaru -
+      kembali;
   return (
     tercatat: tercatat,
     diterima: diterima,
     diterimaLama: diterimaLama,
     kas: kas,
     piutang: piutang,
+    piutangPinjaman: piutangPinjaman,
+    pinjaman: pinjamanBaru,
+    pengembalian: kembali,
     pengeluaran: biaya,
     dana: Map.unmodifiable(dana),
-    seimbang: jumlah(dana.values.map((d) => d.saldo)) == kas + piutang,
+    seimbang:
+        jumlah(dana.values.map((d) => d.saldo)) + piutangPinjaman ==
+        kas + piutang,
   );
 }
