@@ -520,7 +520,11 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
 
   Widget _tabelSaldoDana(BuildContext context, DataLaporan data) {
     final tema = Theme.of(context);
-    TableRow baris(List<String> sel, {bool tebal = false}) => TableRow(
+    TableRow baris(
+      List<String> sel, {
+      bool tebal = false,
+      bool judul = false,
+    }) => TableRow(
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: tema.colorScheme.outlineVariant),
@@ -530,12 +534,23 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
         for (final (i, teks) in sel.indexed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-            child: Text(
-              teks,
-              textAlign: i == 0 ? TextAlign.start : TextAlign.end,
-              style: tema.textTheme.bodySmall?.copyWith(
-                fontWeight: tebal ? FontWeight.w700 : null,
-              ),
+            child: Builder(
+              builder: (context) {
+                final isi = Text(
+                  teks,
+                  textAlign: i == 0 ? TextAlign.start : TextAlign.end,
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    fontWeight: tebal ? FontWeight.w700 : null,
+                  ),
+                );
+                return i == 0 || judul
+                    ? isi
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: isi,
+                      );
+              },
             ),
           ),
       ],
@@ -546,7 +561,11 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
         columnWidths: const {0: FlexColumnWidth(1.5)},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
-          baris(['Dana', 'Saldo lama', 'Masuk', 'Keluar', 'Sisa'], tebal: true),
+          baris(
+            ['Dana', 'Saldo lama', 'Masuk', 'Keluar', 'Sisa'],
+            tebal: true,
+            judul: true,
+          ),
           for (final (i, r) in data.rekapSaldoDana.indexed)
             baris([
               r.nama,
