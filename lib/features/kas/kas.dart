@@ -27,27 +27,26 @@ String statusBayar(int nominal, int dibayar, int dihapus) {
 }
 
 class Kas extends StatefulWidget {
-  const Kas({
-    super.key,
-    required this.store,
-    required this.buku,
-    required this.aktif,
-  });
+  const Kas({super.key, required this.store, required this.buku});
   final AppDatabase store;
   final List<Baris> buku;
-  final bool aktif;
   @override
   State<Kas> createState() => _KasState();
 }
 
 class _KasState extends State<Kas> {
   String bagian = 'pengeluaran';
+  int? _periode;
   AppDatabase get db => widget.store;
 
   @override
   Widget build(BuildContext context) {
+    final buku = widget.buku.firstWhere(
+      (b) => b.n('id') == _periode,
+      orElse: () => widget.buku.first,
+    );
     final bisaTambah =
-        widget.aktif &&
+        buku.s('tanggal_tutup').isEmpty &&
         ['pengeluaran', 'pemasukan_lain', 'pemindahan_dana'].contains(bagian);
     return Scaffold(
       floatingActionButton: bisaTambah
@@ -56,7 +55,7 @@ class _KasState extends State<Kas> {
               child: const Icon(Icons.add),
               onPressed: () => bukaHalaman(
                 context,
-                FormKas(store: db, buku: widget.buku.first, tabel: bagian),
+                FormKas(store: db, buku: buku, tabel: bagian),
               ),
             )
           : null,
@@ -73,7 +72,10 @@ class _KasState extends State<Kas> {
                     child: ChoiceChip(
                       label: Text(e.value),
                       selected: bagian == e.key,
-                      onSelected: (_) => setState(() => bagian = e.key),
+                      onSelected: (_) => setState(() {
+                        if (bagian != e.key) _periode = null;
+                        bagian = e.key;
+                      }),
                     ),
                   ),
               ],
@@ -89,6 +91,8 @@ class _KasState extends State<Kas> {
                 store: db,
                 tabel: bagian,
                 buku: widget.buku,
+                periode: buku,
+                pilihPeriode: (v) => setState(() => _periode = v),
               ),
             },
           ),
@@ -438,16 +442,19 @@ class DaftarArus extends StatefulWidget {
     required this.store,
     required this.tabel,
     required this.buku,
+    required this.periode,
+    required this.pilihPeriode,
   });
   final AppDatabase store;
   final String tabel;
   final List<Baris> buku;
+  final Baris periode;
+  final ValueChanged<int?> pilihPeriode;
   @override
   State<DaftarArus> createState() => _DaftarArusState();
 }
 
 class _DaftarArusState extends State<DaftarArus> {
-  int? _periode;
   int? _dana;
   int? _kategori;
   String? _mulai;
@@ -455,13 +462,11 @@ class _DaftarArusState extends State<DaftarArus> {
 
   @override
   Widget build(BuildContext context) {
-    final id = _periode ?? widget.buku.first.n('id');
+    final id = widget.periode.n('id');
     final t = widget.tabel;
     final pengeluaran = t == 'pengeluaran';
     final pindah = t == 'pemindahan_dana';
-    final terbuka = widget.buku.any(
-      (b) => b.n('id') == id && b.s('tanggal_tutup').isEmpty,
-    );
+    final terbuka = widget.periode.s('tanggal_tutup').isEmpty;
     return DataView(
       store: widget.store,
       muat: () async => (
@@ -506,11 +511,11 @@ class _DaftarArusState extends State<DaftarArus> {
               'Periode buku',
               id,
               {for (final b in widget.buku) b.n('id'): b.s('nama')},
-              (v) => setState(() {
-                _periode = v;
+              (v) {
                 _mulai = null;
                 _akhir = null;
-              }),
+                widget.pilihPeriode(v);
+              },
             ),
             if (pengeluaran)
               ExpansionTile(

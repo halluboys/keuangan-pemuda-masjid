@@ -37,7 +37,6 @@ class _BerandaState extends State<Beranda> {
       if (profil.isEmpty || buku.isEmpty) {
         return Penyiapan(store: db, organisasiAda: profil.isNotEmpty);
       }
-      final aktif = buku.first.s('tanggal_tutup').isEmpty;
       return Scaffold(
         appBar: AppBar(
           title: Text(
@@ -58,7 +57,7 @@ class _BerandaState extends State<Beranda> {
         body: switch (_tab) {
           1 => DaftarAnggota(store: db),
           2 => DaftarPekerjaan(store: db, buku: buku),
-          3 => Kas(store: db, buku: buku, aktif: aktif),
+          3 => Kas(store: db, buku: buku),
           4 => Laporan(store: db, buku: buku),
           _ => Dasbor(store: db, buku: buku.first),
         },

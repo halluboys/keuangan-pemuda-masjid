@@ -34,6 +34,45 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('tombol tambah kas tidak tampil saat melihat buku lama', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      final lama = await store.bukaBuku(
+        'Buku lama',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      await store.tutupBuku(lama, store.hariIni);
+      await store.bukaBuku(
+        'Buku aktif',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(tester, () => find.text('Kas').evaluate().isNotEmpty);
+    await tester.tap(find.text('Kas'));
+    final buku = find.text('Buku aktif');
+    await tunggu(tester, () => buku.evaluate().isNotEmpty);
+    final tambah = find.byTooltip('Tambah pengeluaran');
+    expect(tambah, findsOneWidget);
+    await tester.tap(buku);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Buku lama').last);
+    await tester.pumpAndSettle();
+    await tunggu(
+      tester,
+      () =>
+          find.text('Buku lama').evaluate().isNotEmpty &&
+          find.text('Belum ada transaksi yang sesuai.').evaluate().isNotEmpty,
+    );
+    expect(tambah, findsNothing);
+  });
+
   testWidgets('penyiapan meminta organisasi dahulu dan validasi persentase', (
     tester,
   ) async {
