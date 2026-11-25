@@ -8,6 +8,19 @@ String _statusPinjaman(Baris p) => p.s('status') == 'batal'
         _ => 'Dicicil',
       };
 
+Map<int, String> _identitasPeminjam(List<Baris> anggota) {
+  String nama(Baris a) => a.s('nama').trim().toLowerCase();
+  final jumlah = <String, int>{};
+  for (final a in anggota) {
+    jumlah.update(nama(a), (n) => n + 1, ifAbsent: () => 1);
+  }
+  final rincian = rincianPemilihAnggota(anggota);
+  return {
+    for (final a in anggota)
+      if (jumlah[nama(a)]! > 1) a.n('id'): rincian[a.n('id')]!,
+  };
+}
+
 class DaftarPinjaman extends StatelessWidget {
   const DaftarPinjaman({super.key, required this.store});
   final AppDatabase store;
@@ -84,15 +97,7 @@ class _FormPinjamanState extends State<FormPinjaman> {
         );
       }
       final (daftarDana, daftarAnggota) = snapshot.requireData;
-      final namaAnggota = <String, int>{};
-      for (final a in daftarAnggota) {
-        namaAnggota.update(
-          a.s('nama').toLowerCase(),
-          (n) => n + 1,
-          ifAbsent: () => 1,
-        );
-      }
-      final rincian = rincianPemilihAnggota(daftarAnggota);
+      final rincian = _identitasPeminjam(daftarAnggota);
       return HalamanForm(
         judul: 'Catat pinjaman',
         isi: (context) => BagianForm(
@@ -102,7 +107,7 @@ class _FormPinjamanState extends State<FormPinjaman> {
               pilih('Peminjam', anggota, {
                 0: 'Ketik nama peminjam',
                 for (final a in daftarAnggota)
-                  a.n('id'): namaAnggota[a.s('nama').toLowerCase()]! > 1
+                  a.n('id'): rincian.containsKey(a.n('id'))
                       ? "${rincian[a.n('id')]} · ${a.s('nama')}"
                       : a.s('nama'),
               }, (v) => setState(() => anggota = v ?? 0)),
@@ -181,10 +186,15 @@ class DetailPinjaman extends StatelessWidget {
             [id],
           ),
           await store.awalCicilan(p.s('tanggal')),
+          p['anggota_id'] == null
+              ? null
+              : _identitasPeminjam(await muatIdentitasAnggota(store))[p.n(
+                  'anggota_id',
+                )],
         );
       },
       builder: (context, data) {
-        final (p, buku, cicilan, awalCicilan) = data;
+        final (p, buku, cicilan, awalCicilan, identitas) = data;
         final batal = p.s('status') == 'batal';
         final sisa = p.n('nominal') - p.n('dibayar');
         final warna = Theme.of(context).colorScheme;
@@ -201,6 +211,8 @@ class DetailPinjaman extends StatelessWidget {
               trailing: TandaStatus(_statusPinjaman(p)),
             ),
             BagianForm('Rincian pinjaman', [
+              if (identitas != null)
+                _NilaiDetail('Identitas anggota', identitas),
               _NilaiDetail('Tanggal', tanggalTeks(p.s('tanggal'))),
               _NilaiDetail('Sumber dana', p.s('dana')),
               if (p.s('catatan').isNotEmpty)

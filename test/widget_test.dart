@@ -1167,6 +1167,11 @@ void main() {
         'tanggal': store.hariIni,
         'aktif': 1,
       });
+      await store.simpanAnggota({
+        'nama': 'Ahmad',
+        'tanggal': store.hariIni,
+        'aktif': 1,
+      });
       return store.bukuAktif();
     }))!;
     await tester.pumpWidget(
@@ -1180,7 +1185,7 @@ void main() {
     await tunggu(tester, () => find.text('Sumber dana').evaluate().isNotEmpty);
     await tester.tap(find.byType(DropdownButtonFormField<int>).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ahmad').last);
+    await tester.tap(find.text('Anggota #2 · Ahmad').last);
     await tester.pumpAndSettle();
     expect(find.text('Nama peminjam'), findsNothing);
     await tester.enterText(
@@ -1208,6 +1213,7 @@ void main() {
       tester,
       () => find.text('Catat cicilan').evaluate().isNotEmpty,
     );
+    expect(find.text('Anggota #2'), findsOneWidget);
     await tester.tap(find.text('Catat cicilan'));
     await tester.pumpAndSettle();
     await tester.enterText(
