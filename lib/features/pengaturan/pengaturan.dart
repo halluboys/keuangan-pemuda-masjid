@@ -11,6 +11,7 @@ import '../../core/security/pin_aplikasi.dart';
 import '../../core/services/cadangan_lokal.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency.dart';
+import '../../core/utils/whole_amount_input_formatter.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
@@ -45,7 +46,7 @@ class Penyiapan extends StatelessWidget {
           color: Theme.of(context).colorScheme.primary,
         ),
         Text(
-          'Pemuda Masjid',
+          'KasKita',
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.headlineMedium,
         ),
@@ -197,6 +198,7 @@ class _IsiBukuState extends State<_IsiBuku> {
       if (d.n('terkunci') != 0) d.n('dana_id'),
   };
   int _idBaru = -1;
+  final saldo = _IsianSaldoAwal();
 
   int get _total => jumlah(poin.values);
 
@@ -218,6 +220,7 @@ class _IsiBukuState extends State<_IsiBuku> {
   Widget build(BuildContext context) => HalamanForm(
     judul: 'Buka buku',
     label: 'Buka buku',
+    aksiTetap: true,
     bolehSimpan: () => _total == 10000,
     isi: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,7 +260,7 @@ class _IsiBukuState extends State<_IsiBuku> {
                         child: kolom(
                           'Nama dana ${index + 1}',
                           namaDana[id]!,
-                          (v) => namaDana[id] = v,
+                          (v) => setState(() => namaDana[id] = v),
                           wajib: true,
                         ),
                       ),
@@ -270,6 +273,7 @@ class _IsiBukuState extends State<_IsiBuku> {
                                 poin.remove(id);
                                 namaDana.remove(id);
                                 terkunci.remove(id);
+                                saldo.perDana.remove(id);
                               }),
                       ),
                     ],
@@ -314,6 +318,7 @@ class _IsiBukuState extends State<_IsiBuku> {
           label: const Text('Tambah dana'),
         ),
         Text('Total: ${_teksPoin(_total)}%'),
+        saldo.form(namaDana, setState),
       ],
     ),
     simpan: (_) async {
@@ -323,6 +328,125 @@ class _IsiBukuState extends State<_IsiBuku> {
         poin,
         namaDana,
         terkunci: terkunci,
+        saldoAwal: saldo.nominal,
+        saldoAwalPerDana: saldo.pembagian,
+      );
+      return true;
+    },
+  );
+}
+
+class _IsianSaldoAwal {
+  _IsianSaldoAwal({this.nominal = 0, Map<int, int>? bagian})
+    : manual = bagian != null,
+      perDana = {...?bagian};
+
+  int nominal;
+  bool manual;
+  final Map<int, int> perDana;
+  Map<int, int>? get pembagian => manual && nominal > 0 ? perDana : null;
+
+  Widget form(
+    Map<int, String> dana,
+    StateSetter ubah, {
+    bool wajib = false,
+  }) => BagianForm('Saldo awal', [
+    const Text(
+      'Catat kas dari luar aplikasi. Saldo ini tidak dihitung sebagai pemasukan baru.',
+    ),
+    const SizedBox(height: 12),
+    _kolomSaldo(
+      'Total saldo awal',
+      nominal,
+      (v) => ubah(() => nominal = v),
+      wajib: wajib,
+    ),
+    if (nominal > 0 || wajib) ...[
+      pilih<bool>('Cara membagi saldo awal', manual, const {
+        false: 'Ikuti persentase dana',
+        true: 'Isi per dana',
+      }, (v) => ubah(() => manual = v ?? false)),
+      if (manual) ...[
+        for (final (i, e) in dana.entries.indexed)
+          _kolomSaldo(
+            'Saldo awal — ${e.value.isEmpty ? 'Dana ${i + 1}' : e.value}',
+            perDana[e.key] ?? 0,
+            (v) => ubah(() => perDana[e.key] = v),
+            key: ValueKey(('saldo-awal', e.key)),
+          ),
+        Text('Total per dana: ${formatRupiah(jumlah(perDana.values))}'),
+      ],
+    ],
+  ]);
+}
+
+Widget _kolomSaldo(
+  String label,
+  int nilai,
+  ValueChanged<int> ubah, {
+  bool wajib = false,
+  Key? key,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: TextFormField(
+    key: key,
+    initialValue: nilai == 0 ? '' : formatRupiahInput(nilai),
+    keyboardType: TextInputType.number,
+    inputFormatters: const [WholeAmountInputFormatter()],
+    decoration: InputDecoration(labelText: label, prefixText: 'Rp '),
+    onChanged: (teks) => ubah(parseWholeAmountInput(teks) ?? 0),
+    validator: (teks) {
+      if (!wajib && (teks ?? '').isEmpty) return null;
+      final angka = parseWholeAmountInput(teks ?? '');
+      return angka == null || angka < 0 || (wajib && angka == 0)
+          ? (wajib
+                ? 'Isi saldo awal lebih dari nol.'
+                : 'Isi nominal Rupiah yang valid.')
+          : null;
+    },
+  ),
+);
+
+class _KoreksiSaldoAwal extends StatefulWidget {
+  const _KoreksiSaldoAwal(this.store, this.saldo, this.dana, this.bagian);
+  final AppDatabase store;
+  final Baris saldo;
+  final Map<int, String> dana;
+  final Map<int, int> bagian;
+
+  @override
+  State<_KoreksiSaldoAwal> createState() => _KoreksiSaldoAwalState();
+}
+
+class _KoreksiSaldoAwalState extends State<_KoreksiSaldoAwal> {
+  late final isian = _IsianSaldoAwal(
+    nominal: widget.saldo.n('nominal'),
+    bagian: widget.bagian,
+  );
+  String alasan = '';
+
+  @override
+  Widget build(BuildContext context) => HalamanForm(
+    judul: 'Koreksi saldo awal',
+    label: 'Simpan koreksi',
+    isi: (_) => Column(
+      children: [
+        isian.form(widget.dana, setState, wajib: true),
+        kolom(
+          'Alasan koreksi',
+          alasan,
+          (v) => alasan = v,
+          wajib: true,
+          baris: 2,
+        ),
+      ],
+    ),
+    simpan: (_) async {
+      await widget.store.koreksiSaldoAwal(
+        widget.saldo.n('id'),
+        isian.nominal,
+        alasan,
+        perDana: isian.pembagian,
       );
       return true;
     },
@@ -413,7 +537,7 @@ class Pengaturan extends StatelessWidget {
             title: const Text('Tentang aplikasi'),
             onTap: () => showAboutDialog(
               context: context,
-              applicationName: 'Pemuda Masjid',
+              applicationName: 'KasKita',
               applicationVersion: '1.0.0',
               applicationIcon: const Icon(Icons.engineering_rounded),
               children: [
@@ -495,6 +619,8 @@ class HasilBuku extends StatelessWidget {
           periode: id,
           resmi: b.s('tanggal_tutup').isNotEmpty,
         ),
+        await store.saldoAwalAktif(id),
+        await store.saldoAwalDana(id),
         b.s('tanggal_tutup').isNotEmpty
             ? const <Baris>[]
             : await store.baca(
@@ -504,7 +630,7 @@ class HasilBuku extends StatelessWidget {
       );
     },
     builder: (context, data) {
-      final (b, r, dana, piutang, berjalan) = data;
+      final (b, r, dana, piutang, saldoAwal, saldoAwalDana, berjalan) = data;
       final tutup = b.s('tanggal_tutup').isNotEmpty;
       return Scaffold(
         appBar: AppBar(
@@ -556,6 +682,37 @@ class HasilBuku extends StatelessWidget {
               title: const Text('Uang kas nyata'),
               trailing: Text(formatRupiah(r.kas)),
             ),
+            if (saldoAwal != null)
+              BagianForm('Saldo awal', [
+                Text(formatRupiah(saldoAwal.n('nominal'))),
+                for (final d in dana)
+                  if (saldoAwalDana.containsKey(d.n('dana_id')))
+                    Text(
+                      '${d.s('nama')}: ${formatRupiah(saldoAwalDana[d.n('dana_id')]!)}',
+                    ),
+                if (!tutup) ...[
+                  TextButton(
+                    onPressed: () => bukaHalaman(
+                      context,
+                      _KoreksiSaldoAwal(store, saldoAwal, {
+                        for (final d in dana)
+                          if (d.n('alokasi_aktif') == 1)
+                            d.n('dana_id'): d.s('nama'),
+                      }, saldoAwalDana),
+                    ),
+                    child: const Text('Koreksi saldo awal'),
+                  ),
+                  TextButton(
+                    onPressed: () => batalkan(
+                      context,
+                      store,
+                      'saldo_awal',
+                      saldoAwal.n('id'),
+                    ),
+                    child: const Text('Batalkan saldo awal'),
+                  ),
+                ],
+              ]),
             for (final e in rekapPiutang(piutang).entries)
               KartuBaris(
                 title: Text(labelPiutang[e.key]!),
@@ -712,6 +869,7 @@ const labelTabel = {
   'pembayaran_denda': 'Pembayaran denda',
   'pengeluaran': 'Pengeluaran',
   'pemasukan_lain': 'Pemasukan lain',
+  'saldo_awal': 'Saldo awal',
   'pemindahan_dana': 'Pindah dana',
   'penghapusan_piutang': 'Penghapusan piutang',
 };

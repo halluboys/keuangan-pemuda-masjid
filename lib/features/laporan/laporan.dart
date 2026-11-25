@@ -409,6 +409,12 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     : 'Sementara — periode belum ditutup',
               ),
               if (global) ...[
+                if (data.saldoAwal > 0)
+                  KartuBaris(
+                    title: const Text('Saldo awal'),
+                    subtitle: const Text('Kas dari luar aplikasi'),
+                    trailing: Text(formatRupiah(data.saldoAwal)),
+                  ),
                 KartuBaris(
                   title: const Text('Pemasukan tercatat'),
                   trailing: Text(formatRupiah(data.tercatat)),
@@ -422,13 +428,34 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     title: Text(labelPiutang[e.key]!),
                     trailing: Text(formatRupiah(e.value)),
                   ),
-                for (final d in data.dana)
-                  KartuBaris(
-                    title: Text(d.s('nama')),
-                    trailing: Text(
-                      formatRupiah(data.ringkas.dana[d.n('dana_id')]!.saldo),
-                    ),
+                BagianForm('Rekap saldo dana', [
+                  const Text(
+                    'Awal gabungan = saldo bawaan buku sebelumnya + saldo awal dari luar aplikasi.',
                   ),
+                  if (data.filter.buku == null)
+                    const Text(
+                      'Rekap merujuk pada buku terakhir di akhir rentang.',
+                    ),
+                  for (final (nama, saldo) in [
+                    for (final d in data.dana)
+                      (d.s('nama'), data.ringkas.dana[d.n('dana_id')]!),
+                    ('Total dana', data.totalDana),
+                  ])
+                    KartuBaris(
+                      title: Text(nama),
+                      subtitle: KeteranganBaris([
+                        'Awal gabungan: ${formatRupiah(saldo.awal)}',
+                        'Alokasi pemasukan: ${formatRupiah(saldo.alokasi)}',
+                        'Pengeluaran: ${formatRupiah(saldo.pengeluaran)}',
+                        'Pindah bersih: ${formatRupiah(saldo.masuk - saldo.keluar)}',
+                        if (saldo.penghapusan > 0)
+                          'Piutang dihapus: ${formatRupiah(saldo.penghapusan)}',
+                      ]),
+                      trailing: Text(
+                        'Saldo akhir: ${formatRupiah(saldo.saldo)}',
+                      ),
+                    ),
+                ]),
                 for (final r in data.piutang)
                   KartuBaris(
                     title: Text(r.s('pihak')),

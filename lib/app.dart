@@ -41,7 +41,7 @@ class _PemudaMasjidAppState extends State<PemudaMasjidApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Pemuda Masjid',
+    title: 'KasKita',
     debugShowCheckedModeBanner: false,
     locale: const Locale('id', 'ID'),
     supportedLocales: const [Locale('id', 'ID')],

@@ -199,7 +199,7 @@ class _KunciAplikasiState extends State<KunciAplikasi>
                   const Icon(Icons.lock_rounded, size: 44),
                   const SizedBox(height: 16),
                   Text(
-                    'Buka Pemuda Masjid',
+                    'Buka KasKita',
                     style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center,
                   ),

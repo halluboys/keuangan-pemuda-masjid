@@ -56,6 +56,7 @@ class DataLaporan {
     required this.resmi,
     required this.ringkas,
     required this.kasAwal,
+    required this.saldoAwal,
     required this.dana,
     required this.pekerjaan,
     required this.hariKerja,
@@ -74,7 +75,7 @@ class DataLaporan {
   final FilterLaporan filter;
   final bool resmi;
   final Ringkasan ringkas;
-  final int kasAwal, sudahDiterima, penerimaanLama;
+  final int kasAwal, saldoAwal, sudahDiterima, penerimaanLama;
   final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
@@ -87,6 +88,19 @@ class DataLaporan {
       piutang;
 
   int get upahPekerjaan => jumlah(pekerjaan.map((r) => r.n('nominal')));
+  SaldoDana get totalDana {
+    final dana = ringkas.dana.values;
+    return (
+      awal: jumlah(dana.map((d) => d.awal)),
+      alokasi: jumlah(dana.map((d) => d.alokasi)),
+      pengeluaran: jumlah(dana.map((d) => d.pengeluaran)),
+      masuk: jumlah(dana.map((d) => d.masuk)),
+      keluar: jumlah(dana.map((d) => d.keluar)),
+      penghapusan: jumlah(dana.map((d) => d.penghapusan)),
+      saldo: jumlah(dana.map((d) => d.saldo)),
+    );
+  }
+
   int get upah => jumlah(
     pekerjaan
         .where(
@@ -258,6 +272,10 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     ORDER BY dana_id""",
     [id ?? f.sampai],
   );
+  final saldoAwal = (await store.baca(
+    "SELECT COALESCE(SUM(x.nominal),0) total FROM saldo_awal x WHERE x.status='aktif' AND $batas",
+    arg,
+  )).single.n('total');
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
@@ -285,6 +303,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     resmi: resmi,
     ringkas: ringkas,
     kasAwal: kasSebelum,
+    saldoAwal: saldoAwal,
     dana: dana,
     pekerjaan: kerja,
     hariKerja: hariKerja,

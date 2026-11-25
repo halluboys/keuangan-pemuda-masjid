@@ -46,6 +46,35 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('buka buku dapat membagi saldo awal per dana', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: FormBuku(store: store)));
+    Finder kolom(String teks) => find.widgetWithText(TextFormField, teks);
+    await tunggu(tester, () => kolom('Nama periode').evaluate().isNotEmpty);
+    await tester.enterText(kolom('Nama periode'), 'Buku saldo lama');
+    final saldo = kolom('Total saldo awal');
+    await tester.ensureVisible(saldo);
+    await tester.enterText(saldo, '300000');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final mode = find.byType(DropdownButtonFormField<bool>);
+    await tester.ensureVisible(mode);
+    await tester.pumpAndSettle();
+    await tester.tap(mode);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Isi per dana').last);
+    await tester.pumpAndSettle();
+    for (final (id, nominal) in [(1, '200000'), (3, '100000')]) {
+      final dana = kolom('Saldo awal — ${namaDanaBawaan[id]}');
+      await tester.ensureVisible(dana);
+      await tester.enterText(dana, nominal);
+      await tester.pumpAndSettle();
+    }
+    expect(
+      find.text('Total per dana: ${formatRupiah(300000)}'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('tutup buku menautkan pekerjaan berjalan dengan nama lengkap', (
     tester,
   ) async {

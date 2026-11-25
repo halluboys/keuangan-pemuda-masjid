@@ -28,9 +28,106 @@ void main() {
   Future<int> buka() => db.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
+
+  test('saldo awal menambah kas dan dana tanpa menjadi pemasukan', () async {
+    final pertama = await db.bukaBuku(
+      'Pertama',
+      '2026-10-01',
+      danaBawaan,
+      namaDanaBawaan,
+      saldoAwal: 101,
+    );
+    final awal = await db.ringkasan(pertama);
+    expect(awal.kas, 101);
+    expect((awal.tercatat, awal.diterima, awal.piutang), (0, 0, 0));
+    expect(awal.seimbang, isTrue);
+    expect(await db.saldoAwalDana(pertama), {1: 40, 2: 30, 3: 31});
+    expect((await db.saldoPada('2026-09-30')).kas, 0);
+    expect((await db.mutasiKas(pertama)).single.s('jenis'), 'Saldo awal');
+    await db.tutupBuku(pertama, '2026-10-03');
+    expect((await db.ringkasan(pertama)).dana[3]!.alokasi, 0);
+
+    final kedua = await db.bukaBuku(
+      'Kedua',
+      '2026-10-04',
+      {...danaBawaan, -1: 0},
+      {...namaDanaBawaan, -1: 'Peralatan'},
+      saldoAwal: 90,
+      saldoAwalPerDana: {2: 20, -1: 70},
+    );
+    final danaBaru = (await db.danaPeriode(
+      kedua,
+    )).singleWhere((d) => d.s('nama') == 'Peralatan').n('id');
+    final gabung = await db.ringkasan(kedua);
+    expect(gabung.kas, 191);
+    expect(gabung.dana[2]!.awal, 50);
+    expect(gabung.dana[danaBaru]!.awal, 70);
+    expect(gabung.seimbang, isTrue);
+
+    final lama = (await db.saldoAwalAktif(kedua))!.n('id');
+    await expectLater(db.koreksiSaldoAwal(lama, 80, ''), throwsStateError);
+    await expectLater(
+      db.koreksiSaldoAwal(lama, 80, 'Rekonsiliasi', perDana: {2: 79}),
+      throwsStateError,
+    );
+    expect((await db.saldoAwalAktif(kedua))!.n('id'), lama);
+    await db.koreksiSaldoAwal(lama, 80, 'Rekonsiliasi', perDana: {2: 80});
+    expect((await db.ringkasan(kedua)).kas, 181);
+    final baru = (await db.saldoAwalAktif(kedua))!.n('id');
+    await db.batalkan('saldo_awal', baru, 'Kas tidak diterima');
+    expect((await db.ringkasan(kedua)).kas, 101);
+    expect(await db.saldoAwalAktif(kedua), isNull);
+    expect(
+      (await db.baca(
+        "SELECT alasan FROM log_audit WHERE tabel='saldo_awal' AND aksi='batal' ORDER BY id",
+      )).map((r) => r.s('alasan')),
+      ['Rekonsiliasi', 'Kas tidak diterima'],
+    );
+  });
+
+  test(
+    'cadangan menyimpan saldo awal dan migrasi v4 memakai saldo kosong',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('saldo-awal-test-');
+      addTearDown(() => dir.delete(recursive: true));
+      final id = await buka();
+      final lama = '${dir.path}/v4.db';
+      await db.cadangkan(lama);
+      final raw = await databaseFactoryFfi.openDatabase(lama);
+      await raw.execute('DROP TABLE rincian_saldo_awal');
+      await raw.execute('DROP TABLE saldo_awal');
+      await raw.setVersion(4);
+      await raw.close();
+      final migrasi = AppDatabase(factory: databaseFactoryFfi, path: lama);
+      try {
+        expect(await migrasi.saldoAwalAktif(id), isNull);
+        expect((await migrasi.ringkasan(id)).kas, 0);
+      } finally {
+        await migrasi.close();
+        migrasi.dispose();
+      }
+      await db.tutupBuku(id, hari);
+      final kedua = await db.bukaBuku(
+        'Kedua',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwal: 100,
+      );
+      final backup = '${dir.path}/baru.db';
+      await db.cadangkan(backup);
+      await db.pulihkan(lama);
+      expect(await db.saldoAwalAktif(id), isNull);
+      await db.pulihkan(backup);
+      expect((await db.ringkasan(kedua)).kas, 100);
+      expect(await db.saldoAwalDana(kedua), {1: 40, 2: 30, 3: 30});
+    },
+  );
   Future<Database> buatCadanganV2(String path) async {
     await db.cadangkan(path);
     final lama = await databaseFactoryFfi.openDatabase(path);
+    await lama.execute('DROP TABLE rincian_saldo_awal');
+    await lama.execute('DROP TABLE saldo_awal');
     await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
     for (final kolom in [
       'nama_pekerjaan',

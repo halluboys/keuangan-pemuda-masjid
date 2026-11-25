@@ -477,6 +477,8 @@ Future<BerkasPdf> buatPdfGlobal(
         ['Uraian', 'Nominal'],
         [
           _barisKategori('Saldo kas awal', data.kasAwal, WarnaKeuangan.kas),
+          if (data.saldoAwal > 0)
+            _barisKategori('Saldo awal', data.saldoAwal, WarnaKeuangan.kas),
           _barisKategori(
             'Pemasukan tercatat (dasar alokasi)',
             data.tercatat,
@@ -517,7 +519,11 @@ Future<BerkasPdf> buatPdfGlobal(
           _barisKategori('Uang kas nyata akhir', r.kas, WarnaKeuangan.kas),
         ],
       ),
-      _judul(berkala ? 'Pembagian dana' : 'Saldo dana pada akhir rentang'),
+      _judul('Rekap saldo dana'),
+      pw.Text(
+        'Awal gabungan = saldo bawaan buku sebelumnya + saldo awal dari luar aplikasi.',
+        style: const pw.TextStyle(fontSize: 8),
+      ),
       if (!berkala)
         pw.Text(
           'Persentase dan alokasi di bawah merujuk pada buku terakhir di akhir rentang, bukan pembagian ulang atas rentang ini.',
@@ -527,12 +533,12 @@ Future<BerkasPdf> buatPdfGlobal(
         [
           'Dana',
           '%',
-          'Awal',
-          'Alokasi',
+          'Awal gabungan',
+          'Alokasi pemasukan',
           'Keluar',
           'Pindah bersih',
           'Piutang dihapus',
-          'Sisa',
+          'Saldo akhir',
         ],
         [
           for (final d in data.dana)
@@ -551,6 +557,16 @@ Future<BerkasPdf> buatPdfGlobal(
               _uang(r.dana[d.n('dana_id')]!.penghapusan),
               _uang(r.dana[d.n('dana_id')]!.saldo),
             ],
+          [
+            'Total',
+            '',
+            _uang(data.totalDana.awal),
+            _uang(data.totalDana.alokasi),
+            _uang(data.totalDana.pengeluaran),
+            _uang(data.totalDana.masuk - data.totalDana.keluar),
+            _uang(data.totalDana.penghapusan),
+            _uang(data.totalDana.saldo),
+          ],
         ],
       ),
       if (r.tercatat > 0 && data.dana.isNotEmpty) _grafikDana(data),
@@ -705,5 +721,5 @@ Future<void> bagikanPdf(List<BerkasPdf> pdf) async {
     await file.writeAsBytes(berkas.bytes);
     files.add(XFile(file.path, mimeType: 'application/pdf'));
   }
-  await Share.shareXFiles(files, text: 'Laporan Pemuda Masjid');
+  await Share.shareXFiles(files, text: 'Laporan KasKita');
 }

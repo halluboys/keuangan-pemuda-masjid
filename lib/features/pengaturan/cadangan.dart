@@ -62,7 +62,7 @@ class _CadanganState extends State<Cadangan> {
       if (bagikan) {
         final hasil = await Share.shareXFiles([
           XFile(file.path, mimeType: 'application/octet-stream'),
-        ], subject: 'Cadangan Pemuda Masjid');
+        ], subject: 'Cadangan KasKita');
         if (hasil.status == ShareResultStatus.dismissed || !mounted) return;
         final tersimpan = await showDialog<bool>(
           context: context,

@@ -18,6 +18,21 @@ const skemaPesertaPekerjaan = '''CREATE TABLE peserta_pekerjaan(
 const indeksDendaAktif = '''CREATE UNIQUE INDEX satu_denda_aktif
     ON denda(pekerjaan_id,tanggal,anggota_id) WHERE status='aktif' ''';
 
+const skemaSaldoAwal = [
+  '''CREATE TABLE saldo_awal(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
+    periode_id INTEGER NOT NULL REFERENCES periode_buku, tanggal TEXT NOT NULL,
+    nominal INTEGER NOT NULL CHECK(nominal>0), status TEXT NOT NULL DEFAULT 'aktif',
+    created_at TEXT NOT NULL, dibatalkan_at TEXT, alasan_batal TEXT,
+    UNIQUE(id,periode_id))''',
+  '''CREATE UNIQUE INDEX satu_saldo_awal_aktif
+    ON saldo_awal(periode_id) WHERE status='aktif' ''',
+  '''CREATE TABLE rincian_saldo_awal(saldo_awal_id INTEGER NOT NULL,
+    periode_id INTEGER NOT NULL, dana_id INTEGER NOT NULL,
+    nominal INTEGER NOT NULL CHECK(nominal>0), PRIMARY KEY(saldo_awal_id,dana_id),
+    FOREIGN KEY(saldo_awal_id,periode_id) REFERENCES saldo_awal(id,periode_id),
+    FOREIGN KEY(periode_id,dana_id) REFERENCES persentase_periode(periode_id,dana_id))''',
+];
+
 const skema = [
   '''CREATE TABLE pengaturan(kunci TEXT PRIMARY KEY, nilai TEXT, foto BLOB)''',
   '''CREATE TABLE dana(id INTEGER PRIMARY KEY, nama TEXT NOT NULL)''',
