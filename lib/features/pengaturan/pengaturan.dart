@@ -17,6 +17,7 @@ import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
 import '../pekerjaan/pekerjaan.dart' show DetailPekerjaan, statusPekerjaan;
 import 'cadangan.dart';
+import 'pangkas_foto.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
   source: ImageSource.gallery,
@@ -124,6 +125,13 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
   late String alamat = data.s('alamat');
   late Uint8List? foto = widget.awal?['foto'] as Uint8List?;
 
+  Future<void> _sesuaikan(Uint8List sumber) async {
+    final baru = await Navigator.of(context).push<Uint8List>(
+      MaterialPageRoute(builder: (_) => PangkasFoto(foto: sumber)),
+    );
+    if (baru != null && mounted) setState(() => foto = baru);
+  }
+
   @override
   Widget build(BuildContext context) => HalamanForm(
     judul: 'Profil organisasi',
@@ -143,12 +151,17 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
                   onPressed: () async {
                     try {
                       final baru = await ambilFoto();
-                      if (baru != null && mounted) setState(() => foto = baru);
+                      if (baru != null && mounted) await _sesuaikan(baru);
                     } catch (e) {
                       if (context.mounted) kabar(context, pesanError(e));
                     }
                   },
                 ),
+                if (foto != null)
+                  TextButton(
+                    onPressed: () => _sesuaikan(foto!),
+                    child: const Text('Sesuaikan foto'),
+                  ),
                 if (foto != null)
                   TextButton(
                     onPressed: () => setState(() => foto = null),
@@ -835,7 +848,9 @@ class HasilBuku extends StatelessWidget {
               KartuBaris(
                 title: Text(p.s('pihak')),
                 subtitle: Text(
-                  '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${p.s('nama')}',
+                  p.s('jenis') == 'pinjaman'
+                      ? 'Pinjaman'
+                      : '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${p.s('nama')}',
                 ),
                 trailing: Text(formatRupiah(p.n('sisa'))),
               ),
@@ -985,6 +1000,8 @@ const labelTabel = {
   'saldo_awal': 'Saldo lama',
   'pemindahan_dana': 'Pindah dana',
   'penghapusan_piutang': 'Penghapusan piutang',
+  'pinjaman': 'Pinjaman diberikan',
+  'pengembalian_pinjaman': 'Pengembalian pinjaman',
 };
 
 class _AuditState extends State<Audit> {
@@ -1033,6 +1050,9 @@ class _AuditState extends State<Audit> {
       'diterima_lama': 'Penerimaan dari buku sebelumnya',
       'kas': 'Uang kas nyata',
       'piutang': 'Piutang',
+      'piutang_pinjaman': 'Pinjaman belum kembali',
+      'pinjaman': 'Pinjaman diberikan',
+      'pengembalian': 'Pengembalian pinjaman',
       'pengeluaran': 'Pengeluaran',
     };
     final relasi = {
@@ -1044,6 +1064,7 @@ class _AuditState extends State<Audit> {
       'dana_id': ('Dana', 'dana'),
       'dari': ('Dari dana', 'dana'),
       'ke': ('Ke dana', 'dana'),
+      'pinjaman_id': ('Peminjam', 'pinjaman'),
       if (tabel == 'penerimaan_upah' || data['jenis'] == 'upah')
         'sumber_id': ('Pekerjaan', 'pekerjaan'),
     };
@@ -1128,11 +1149,11 @@ class _AuditState extends State<Audit> {
               if (value['awal'] case final int awal)
                 'Saldo awal: ${formatRupiah(awal)}',
               if (value.containsKey('alokasi') || value.containsKey('masuk'))
-                'Masuk: ${formatRupiah(value.n('alokasi') + value.n('masuk'))}',
+                'Masuk: ${formatRupiah(value.n('alokasi') + value.n('masuk') + value.n('pengembalian'))}',
               if (value.containsKey('pengeluaran') ||
                   value.containsKey('keluar') ||
                   value.containsKey('penghapusan'))
-                'Keluar: ${formatRupiah(value.n('pengeluaran') + value.n('keluar') + value.n('penghapusan'))}',
+                'Keluar: ${formatRupiah(value.n('pengeluaran') + value.n('keluar') + value.n('penghapusan') + value.n('pinjaman'))}',
               if (value['saldo'] case final int saldo)
                 'Sisa: ${formatRupiah(saldo)}',
             ],
@@ -1189,6 +1210,7 @@ class _AuditState extends State<Audit> {
                 UNION ALL SELECT 'kegiatan', id, nama FROM kegiatan
                 UNION ALL SELECT 'periode_buku', id, nama FROM periode_buku
                 UNION ALL SELECT 'dana', id, nama FROM dana
+                UNION ALL SELECT 'pinjaman', id, nama FROM pinjaman
               '''),
               await widget.store.baca(
                 'SELECT periode_id, dana_id, nama FROM persentase_periode',
@@ -1228,6 +1250,7 @@ class _AuditState extends State<Audit> {
                   final judul = [
                     baru.s('nama'),
                     lama.s('nama'),
+                    nama[('pinjaman', baru.n('pinjaman_id'))] ?? '',
                     nama[(tabel, r.n('data_id'))] ?? '',
                   ].firstWhere((teks) => teks.isNotEmpty, orElse: () => jenis);
                   return KartuBaris(

@@ -99,6 +99,23 @@ const skema = [
     data_id INTEGER NOT NULL, aksi TEXT NOT NULL, data_lama TEXT, data_baru TEXT, alasan TEXT)''',
 ];
 
+const skemaPinjaman = [
+  '''CREATE TABLE pinjaman(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
+    periode_id INTEGER NOT NULL REFERENCES periode_buku,
+    anggota_id INTEGER REFERENCES anggota, nama TEXT NOT NULL,
+    dana_id INTEGER NOT NULL REFERENCES dana, tanggal TEXT NOT NULL,
+    nominal INTEGER NOT NULL CHECK(nominal>0), catatan TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'aktif', created_at TEXT NOT NULL,
+    dibatalkan_at TEXT, alasan_batal TEXT)''',
+  '''CREATE TABLE pengembalian_pinjaman(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
+    periode_id INTEGER REFERENCES periode_buku,
+    pinjaman_id INTEGER NOT NULL REFERENCES pinjaman, tanggal TEXT NOT NULL,
+    nominal INTEGER NOT NULL CHECK(nominal>0),
+    status TEXT NOT NULL DEFAULT 'aktif', created_at TEXT NOT NULL,
+    dibatalkan_at TEXT, alasan_batal TEXT)''',
+  'CREATE INDEX pengembalian_per_pinjaman ON pengembalian_pinjaman(pinjaman_id)',
+];
+
 const namaDanaBawaan = {
   1: 'Dana Kegiatan & Liburan',
   2: 'Dana Sosial',

@@ -26,6 +26,7 @@ Map<String, int> rekapPiutang(Iterable<Baris> piutang) {
 const labelPiutang = {
   'upah': 'Piutang pemberi kerja',
   'denda': 'Piutang anggota',
+  'pinjaman': 'Pinjaman belum kembali',
 };
 
 const namaPekerjaanDenda =
@@ -49,7 +50,7 @@ class AppDatabase extends ChangeNotifier {
   final String? _path;
   final DateTime Function() _sekarang;
   Future<Database>? _connection;
-  static const versi = 5;
+  static const versi = 7;
   static const _kolomVersiDenda =
       'ALTER TABLE pekerjaan ADD COLUMN versi_denda INTEGER NOT NULL DEFAULT 1 CHECK(versi_denda IN (1,2))';
   static const _versiDendaDariCatatan = '''
@@ -96,6 +97,8 @@ class AppDatabase extends ChangeNotifier {
     'pemindahan_dana',
     'penghapusan_piutang',
     'saldo_awal',
+    'pinjaman',
+    'pengembalian_pinjaman',
   };
 
   Future<Database> get _db => _connection ??= _buka();
@@ -114,7 +117,7 @@ class AppDatabase extends ChangeNotifier {
       },
       onOpen: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
-        for (final sql in [...skema, ...skemaSaldoAwal]) {
+        for (final sql in [...skema, ...skemaSaldoAwal, ...skemaPinjaman]) {
           await db.execute(sql);
         }
         await db.execute(_kolomVersiDenda);
@@ -193,6 +196,21 @@ class AppDatabase extends ChangeNotifier {
           for (final sql in skemaSaldoAwal) {
             await db.execute(sql);
           }
+        }
+        if (lama < 6) {
+          for (final sql in skemaPinjaman) {
+            await db.execute(sql);
+          }
+        } else if (lama < 7) {
+          await db.execute(
+            'ALTER TABLE pengembalian_pinjaman RENAME TO pengembalian_pinjaman_lama',
+          );
+          await db.execute(skemaPinjaman[1]);
+          await db.execute(
+            'INSERT INTO pengembalian_pinjaman SELECT * FROM pengembalian_pinjaman_lama',
+          );
+          await db.execute('DROP TABLE pengembalian_pinjaman_lama');
+          await db.execute(skemaPinjaman[2]);
         }
       },
     ),
@@ -427,7 +445,11 @@ class AppDatabase extends ChangeNotifier {
         'alokasi_aktif': 0,
       });
     }
-    for (final tabel in ['penerimaan_upah', 'pembayaran_denda']) {
+    for (final tabel in [
+      'penerimaan_upah',
+      'pembayaran_denda',
+      'pengembalian_pinjaman',
+    ]) {
       await db.update(tabel, {'periode_id': id}, where: 'periode_id IS NULL');
     }
     await _audit(
@@ -962,8 +984,114 @@ class AppDatabase extends ChangeNotifier {
       }
       await _batalDendaPekerjaan(db, id, alasan);
     }
+    if (tabel == 'pinjaman' && await _pengembalianPinjaman(db, id) > 0) {
+      throw StateError('Batalkan cicilan terkait terlebih dahulu.');
+    }
     await _tandaiBatal(db, tabel, lama, alasan);
   });
+
+  Future<int> catatPinjaman({
+    required int periode,
+    required String nama,
+    int? anggota,
+    required int dana,
+    required String tanggal,
+    required int nominal,
+    required String catatan,
+  }) => _ubah((db) async {
+    final buku = await _buku(db, periode);
+    _tanggal(tanggal, awal: buku.s('tanggal_buka'));
+    _nominal(nominal);
+    await _cekSumberDana(db, periode, dana, nominal);
+    return _transaksiBaru(db, 'pinjaman', {
+      'periode_id': periode,
+      'anggota_id': anggota,
+      'nama': _isi(
+        anggota == null
+            ? nama
+            : (await _baris(db, 'anggota', anggota)).s('nama'),
+        'Nama peminjam',
+      ),
+      'dana_id': dana,
+      'tanggal': tanggal,
+      'nominal': nominal,
+      'catatan': catatan.trim(),
+    });
+  });
+
+  Future<int> _pengembalianPinjaman(DatabaseExecutor db, int id) => _sum(
+    db,
+    "SELECT COALESCE(SUM(nominal),0) FROM pengembalian_pinjaman WHERE pinjaman_id=? AND status='aktif'",
+    [id],
+  );
+
+  Future<int> cicilPinjaman(int id, String tanggal, int nominal) => _ubah((
+    db,
+  ) async {
+    final buku = await bukuAktif(db);
+    final pinjaman = await _baris(db, 'pinjaman', id);
+    if (pinjaman.s('status') != 'aktif') {
+      throw StateError('Pinjaman tidak aktif.');
+    }
+    _tanggal(tanggal, awal: await _awalCicilan(db, pinjaman.s('tanggal')));
+    _nominal(nominal);
+    if (nominal > pinjaman.n('nominal') - await _pengembalianPinjaman(db, id)) {
+      throw StateError('Nominal melebihi sisa pinjaman.');
+    }
+    return _transaksiBaru(db, 'pengembalian_pinjaman', {
+      'periode_id': buku?['id'],
+      'pinjaman_id': id,
+      'tanggal': tanggal,
+      'nominal': nominal,
+    });
+  });
+
+  Future<String> awalCicilan(String tanggalPinjaman) async =>
+      _awalCicilan(await _db, tanggalPinjaman);
+
+  Future<String> _awalCicilan(
+    DatabaseExecutor db,
+    String tanggalPinjaman,
+  ) async {
+    final tanggalBuku =
+        (await db.rawQuery(
+          'SELECT COALESCE(tanggal_tutup,tanggal_buka) tanggal FROM periode_buku ORDER BY id DESC LIMIT 1',
+        )).firstOrNull?.s('tanggal') ??
+        '';
+    return tanggalBuku.compareTo(tanggalPinjaman) > 0
+        ? tanggalBuku
+        : tanggalPinjaman;
+  }
+
+  Future<List<Baris>> daftarPinjaman({int? id}) => baca(
+    '''
+    SELECT p.*,d.nama dana,COALESCE((
+      SELECT SUM(x.nominal) FROM pengembalian_pinjaman x
+      WHERE x.pinjaman_id=p.id AND x.status='aktif'
+    ),0) dibayar
+    FROM pinjaman p JOIN persentase_periode d
+      ON d.periode_id=p.periode_id AND d.dana_id=p.dana_id
+    ${id == null ? '' : 'WHERE p.id=?'} ORDER BY p.tanggal DESC,p.id DESC
+    ''',
+    [if (id != null) id],
+  );
+
+  Future<({int diberikan, int kembali})> mutasiPinjaman(
+    String dari,
+    String sampai, {
+    int? periode,
+  }) async {
+    final db = await _db;
+    Future<int> total(String tabel) => _sum(
+      db,
+      "SELECT COALESCE(SUM(nominal),0) FROM $tabel WHERE tanggal BETWEEN ? AND ? AND status='aktif'${periode == null ? '' : ' AND periode_id=?'}",
+      [dari, sampai, if (periode != null) periode],
+    );
+    return (
+      diberikan: await total('pinjaman'),
+      kembali: await total('pengembalian_pinjaman'),
+    );
+  }
 
   Future<int> simpanKategori(String nama, int dana) => _ubah(
     (db) async => db.insert('kategori_pengeluaran', {
@@ -975,16 +1103,6 @@ class AppDatabase extends ChangeNotifier {
   Future<List<Baris>> danaPeriode(int id) => baca(
     'SELECT dana_id id,* FROM persentase_periode WHERE periode_id=? ORDER BY alokasi_aktif DESC,dana_id',
     [id],
-  );
-
-  Future<List<Baris>> arusBulanan(int periode) => baca(
-    '''SELECT bulan,SUM(masuk) masuk,SUM(keluar) keluar FROM (
-      SELECT substr(tanggal,1,7) bulan,nominal masuk,0 keluar FROM pekerjaan WHERE periode_id=? AND status='final'
-      UNION ALL SELECT substr(tanggal,1,7),nominal,0 FROM denda WHERE periode_id=? AND status='aktif'
-      UNION ALL SELECT substr(tanggal,1,7),nominal,0 FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-      UNION ALL SELECT substr(tanggal,1,7),0,nominal FROM pengeluaran WHERE periode_id=? AND status='aktif'
-    ) GROUP BY bulan ORDER BY bulan DESC LIMIT 6''',
-    [periode, periode, periode, periode],
   );
 
   Future<void> cekPenggunaanDana(
@@ -1124,8 +1242,10 @@ class AppDatabase extends ChangeNotifier {
     if (resmi && periode != null) {
       return db.rawQuery(
         '''
-        SELECT s.*,d.tanggal,d.nominal,$_rincianHariDenda FROM piutang_tutup_buku s
+        SELECT s.*,COALESCE(d.tanggal,p.tanggal) tanggal,
+          COALESCE(d.nominal,p.nominal) nominal,$_rincianHariDenda FROM piutang_tutup_buku s
         LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
+        LEFT JOIN pinjaman p ON s.jenis='pinjaman' AND p.id=s.sumber_id
         WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
         ''',
         [periode],
@@ -1195,6 +1315,35 @@ class AppDatabase extends ChangeNotifier {
         }
       }
     }
+    final batasCicilan = hingga != null
+        ? ' AND x.tanggal<=?'
+        : periode != null
+        ? ' AND (x.periode_id<=? OR ($_jedaBuku))'
+        : '';
+    final batasPinjaman = hingga != null
+        ? ' AND p.tanggal<=?'
+        : periode != null
+        ? ' AND p.periode_id<=?'
+        : '';
+    final batas = hingga ?? periode;
+    hasil.addAll(
+      await db.rawQuery(
+        '''
+      SELECT 'pinjaman' jenis,p.id sumber_id,p.nama pihak,'Pinjaman' nama,
+        p.tanggal,p.nominal,p.nominal-COALESCE((
+          SELECT SUM(x.nominal) FROM pengembalian_pinjaman x
+          WHERE x.pinjaman_id=p.id AND x.status='aktif'$batasCicilan
+        ),0) sisa
+      FROM pinjaman p WHERE p.status='aktif'$batasPinjaman AND sisa>0
+      ORDER BY p.tanggal,p.id
+      ''',
+        [
+          if (batas != null) batas,
+          if (hingga == null && periode != null) periode,
+          if (batas != null) batas,
+        ],
+      ),
+    );
     return hasil;
   }
 
@@ -1222,8 +1371,9 @@ class AppDatabase extends ChangeNotifier {
   Future<int> kasSetelahTutup(int periode) async => (await baca(
     '''SELECT COALESCE(SUM(nominal),0) total FROM (
     SELECT nominal FROM penerimaan_upah x WHERE $_jedaBuku AND status='aktif'
-    UNION ALL SELECT nominal FROM pembayaran_denda x WHERE $_jedaBuku AND status='aktif')''',
-    [periode, periode],
+    UNION ALL SELECT nominal FROM pembayaran_denda x WHERE $_jedaBuku AND status='aktif'
+    UNION ALL SELECT nominal FROM pengembalian_pinjaman x WHERE $_jedaBuku AND status='aktif')''',
+    [periode, periode, periode],
   )).single.n('total');
 
   Future<int> kasAwalBuku(Baris buku, Ringkasan ringkas) async {
@@ -1232,14 +1382,17 @@ class AppDatabase extends ChangeNotifier {
     final penerimaan = (await baca(
       '''SELECT COALESCE(SUM(nominal),0) total FROM (
       SELECT nominal FROM penerimaan_upah WHERE periode_id=? AND tanggal<? AND status='aktif'
-      UNION ALL SELECT nominal FROM pembayaran_denda WHERE periode_id=? AND tanggal<? AND status='aktif')''',
-      [id, tanggal, id, tanggal],
+      UNION ALL SELECT nominal FROM pembayaran_denda WHERE periode_id=? AND tanggal<? AND status='aktif'
+      UNION ALL SELECT nominal FROM pengembalian_pinjaman WHERE periode_id=? AND tanggal<? AND status='aktif')''',
+      [id, tanggal, id, tanggal, id, tanggal],
     )).single.n('total');
     return ringkas.kas -
         ((await saldoAwalAktif(id))?.n('nominal') ?? 0) -
         ringkas.diterima -
         ringkas.diterimaLama +
         ringkas.pengeluaran +
+        ringkas.pinjaman -
+        ringkas.pengembalian +
         penerimaan;
   }
 
@@ -1265,8 +1418,15 @@ class AppDatabase extends ChangeNotifier {
     JOIN persentase_periode f ON f.periode_id=x.periode_id AND f.dana_id=x.dari
     JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke
     WHERE x.periode_id=? AND x.status='aktif'
+    UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,
+      'Pinjaman diberikan',nama,'pinjaman'
+    FROM pinjaman WHERE periode_id=? AND status='aktif'
+    UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal,
+      'Pengembalian pinjaman',p.nama,'pengembalian_pinjaman'
+    FROM pengembalian_pinjaman x JOIN pinjaman p ON p.id=x.pinjaman_id
+    WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     ORDER BY tanggal,created_at,jenis,id
-    ''', List.filled(8, periode));
+    ''', List.filled(11, periode));
 
   Future<Ringkasan?> _snapshot(DatabaseExecutor db, int id) async {
     final baris = (await db.query(
@@ -1286,6 +1446,8 @@ class AppDatabase extends ChangeNotifier {
         masuk: d.n('masuk'),
         keluar: d.n('keluar'),
         penghapusan: d.n('penghapusan'),
+        pinjaman: d.n('pinjaman'),
+        pengembalian: d.n('pengembalian'),
         saldo: d.n('saldo'),
       );
     }
@@ -1295,6 +1457,9 @@ class AppDatabase extends ChangeNotifier {
       diterimaLama: data.n('diterima_lama'),
       kas: data.n('kas'),
       piutang: data.n('piutang'),
+      piutangPinjaman: data.n('piutang_pinjaman'),
+      pinjaman: data.n('pinjaman'),
+      pengembalian: data.n('pengembalian'),
       pengeluaran: data.n('pengeluaran'),
       dana: dana,
       seimbang: true,
@@ -1327,17 +1492,46 @@ class AppDatabase extends ChangeNotifier {
         [b.n('id'), tanggal],
       );
     }
+    final kembaliPerDana = {
+      for (final x in await db.rawQuery(
+        '''SELECT p.dana_id,SUM(x.nominal) total FROM pengembalian_pinjaman x
+        JOIN pinjaman p ON p.id=x.pinjaman_id
+        WHERE (x.periode_id IS NULL OR x.periode_id>?) AND x.status='aktif' AND x.tanggal<=?
+        GROUP BY p.dana_id''',
+        [b.n('id'), tanggal],
+      ))
+        x.n('dana_id'): x.n('total'),
+    };
+    final kembali = jumlah(kembaliPerDana.values);
     return (
       tercatat: resmi.tercatat,
       diterima: resmi.diterima,
       diterimaLama: resmi.diterimaLama + tambahan,
-      kas: resmi.kas + tambahan,
-      piutang: resmi.piutang - tambahan,
+      kas: resmi.kas + tambahan + kembali,
+      piutang: resmi.piutang - tambahan - kembali,
+      piutangPinjaman: resmi.piutangPinjaman - kembali,
+      pinjaman: resmi.pinjaman,
+      pengembalian: resmi.pengembalian + kembali,
       pengeluaran: resmi.pengeluaran,
-      dana: resmi.dana,
+      dana: {
+        for (final e in resmi.dana.entries)
+          e.key: _tambahPengembalian(e.value, kembaliPerDana[e.key] ?? 0),
+      },
       seimbang: resmi.seimbang,
     );
   }
+
+  SaldoDana _tambahPengembalian(SaldoDana d, int kembali) => (
+    awal: d.awal,
+    alokasi: d.alokasi,
+    pengeluaran: d.pengeluaran,
+    masuk: d.masuk,
+    keluar: d.keluar,
+    penghapusan: d.penghapusan,
+    pinjaman: d.pinjaman,
+    pengembalian: d.pengembalian + kembali,
+    saldo: d.saldo + kembali,
+  );
 
   Future<Ringkasan> _ringkasan(
     DatabaseExecutor db,
@@ -1413,6 +1607,15 @@ class AppDatabase extends ChangeNotifier {
       }
     }
     final saldoAwal = await total('saldo_awal');
+    final pengembalian = await db.rawQuery(
+      '''
+      SELECT p.dana_id,SUM(x.nominal) total FROM pengembalian_pinjaman x
+      JOIN pinjaman p ON p.id=x.pinjaman_id
+      WHERE x.periode_id=? AND x.status='aktif'${hingga == null ? '' : ' AND x.tanggal<=?'}
+      GROUP BY p.dana_id
+      ''',
+      [id, ...batasArg],
+    );
     final saldoPerDana = saldoAwal == 0
         ? const <int, int>{}
         : await _saldoAwalDana(db, id);
@@ -1422,6 +1625,7 @@ class AppDatabase extends ChangeNotifier {
       persentase: await _persentase(db, id),
       kasAwal: (awal?.kas ?? 0) + saldoAwal,
       piutangAwal: awal?.piutang ?? 0,
+      piutangPinjamanAwal: awal?.piutangPinjaman ?? 0,
       diterimaLama: diterimaLama,
       saldoAwal: {
         for (final d in (awal?.dana ?? const <int, SaldoDana>{}).entries)
@@ -1433,6 +1637,10 @@ class AppDatabase extends ChangeNotifier {
       pindahMasuk: await perDana('pemindahan_dana', 'ke'),
       pindahKeluar: await perDana('pemindahan_dana', 'dari'),
       penghapusan: hapus,
+      pinjaman: await perDana('pinjaman', 'dana_id'),
+      pengembalian: {
+        for (final r in pengembalian) r.n('dana_id'): r.n('total'),
+      },
     );
   }
 
@@ -1486,6 +1694,9 @@ class AppDatabase extends ChangeNotifier {
       'diterima_lama': ringkas.diterimaLama,
       'kas': ringkas.kas,
       'piutang': ringkas.piutang,
+      'piutang_pinjaman': ringkas.piutangPinjaman,
+      'pinjaman': ringkas.pinjaman,
+      'pengembalian': ringkas.pengembalian,
       'pengeluaran': ringkas.pengeluaran,
       'anggota': await db.query('anggota', orderBy: 'nama COLLATE NOCASE'),
       'dana': {
@@ -1497,6 +1708,8 @@ class AppDatabase extends ChangeNotifier {
             'masuk': e.value.masuk,
             'keluar': e.value.keluar,
             'penghapusan': e.value.penghapusan,
+            'pinjaman': e.value.pinjaman,
+            'pengembalian': e.value.pengembalian,
             'saldo': e.value.saldo,
           },
       },
@@ -1544,6 +1757,8 @@ class AppDatabase extends ChangeNotifier {
     'pemasukan_lain',
     'pengeluaran',
     'pemindahan_dana',
+    'pinjaman',
+    'pengembalian_pinjaman',
     'hasil_tutup_buku',
     'piutang_tutup_buku',
     'log_audit',
@@ -1557,7 +1772,9 @@ class AppDatabase extends ChangeNotifier {
       t:
           ((versiSumber == 1 && t == 'hari_pekerjaan') ||
               (versiSumber < 5 &&
-                  (t == 'saldo_awal' || t == 'rincian_saldo_awal')))
+                  (t == 'saldo_awal' || t == 'rincian_saldo_awal')) ||
+              (versiSumber < 6 &&
+                  (t == 'pinjaman' || t == 'pengembalian_pinjaman')))
           ? []
           : await db.query(t),
   };

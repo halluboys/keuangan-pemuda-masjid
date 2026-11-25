@@ -47,6 +47,13 @@ class RekapDenda {
   };
 }
 
+typedef SaldoBawaanLaporan = ({
+  String? bukuSebelumnya,
+  int kas,
+  List<({int id, String nama, int nominal})> dana,
+  Map<String, int> piutang,
+});
+
 class DataLaporan {
   const DataLaporan({
     required this.nama,
@@ -57,6 +64,7 @@ class DataLaporan {
     required this.ringkas,
     required this.kasAwal,
     required this.saldoAwal,
+    required this.saldoBawaan,
     required this.dana,
     required this.pekerjaan,
     required this.hariKerja,
@@ -69,6 +77,8 @@ class DataLaporan {
     required Map<int, RekapDenda> rekapDenda,
     required this.sudahDiterima,
     required this.penerimaanLama,
+    required this.pinjamanDiberikan,
+    required this.pengembalianPinjaman,
   }) : _rekapDenda = rekapDenda;
   final String nama, alamat;
   final Uint8List? logo;
@@ -76,6 +86,8 @@ class DataLaporan {
   final bool resmi;
   final Ringkasan ringkas;
   final int kasAwal, saldoAwal, sudahDiterima, penerimaanLama;
+  final SaldoBawaanLaporan? saldoBawaan;
+  final int pinjamanDiberikan, pengembalianPinjaman;
   final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
@@ -97,6 +109,8 @@ class DataLaporan {
       masuk: jumlah(dana.map((d) => d.masuk)),
       keluar: jumlah(dana.map((d) => d.keluar)),
       penghapusan: jumlah(dana.map((d) => d.penghapusan)),
+      pinjaman: jumlah(dana.map((d) => d.pinjaman)),
+      pengembalian: jumlah(dana.map((d) => d.pengembalian)),
       saldo: jumlah(dana.map((d) => d.saldo)),
     );
   }
@@ -111,8 +125,12 @@ class DataLaporan {
         return (
           nama: nama,
           lama: saldo.awal,
-          masuk: saldo.alokasi + saldo.masuk,
-          keluar: saldo.pengeluaran + saldo.keluar + saldo.penghapusan,
+          masuk: saldo.alokasi + saldo.masuk + saldo.pengembalian,
+          keluar:
+              saldo.pengeluaran +
+              saldo.keluar +
+              saldo.penghapusan +
+              saldo.pinjaman,
           sisa: saldo.saldo,
         );
       });
@@ -277,6 +295,15 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final ringkas = id == null
       ? await store.saldoPada(f.sampai)
       : await store.ringkasan(id);
+  final mutasiPinjaman = await store.mutasiPinjaman(
+    buku?.s('tanggal_buka') ?? f.dari,
+    buku == null
+        ? f.sampai
+        : resmi
+        ? buku.s('tanggal_tutup')
+        : store.hariIni,
+    periode: id,
+  );
   final kasSebelum = buku == null
       ? (await store.saldoPada(
           tanggalIso(DateTime.parse(f.dari).subtract(const Duration(days: 1))),
@@ -292,6 +319,48 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     "SELECT COALESCE(SUM(x.nominal),0) total FROM saldo_awal x WHERE x.status='aktif' AND $batas",
     arg,
   )).single.n('total');
+  SaldoBawaanLaporan? saldoBawaan;
+  if (id != null) {
+    final sebelumnya = (await store.baca(
+      'SELECT id,nama FROM periode_buku WHERE id<? AND tanggal_tutup IS NOT NULL ORDER BY id DESC LIMIT 1',
+      [id],
+    )).firstOrNull;
+    if (sebelumnya != null) {
+      final asal = sebelumnya.n('id');
+      final akhir = await store.ringkasan(asal);
+      final danaAsal = await store.baca(
+        'SELECT dana_id,nama FROM persentase_periode WHERE periode_id=? ORDER BY dana_id',
+        [asal],
+      );
+      saldoBawaan = (
+        bukuSebelumnya: sebelumnya.s('nama'),
+        kas: akhir.kas,
+        dana: [
+          for (final d in danaAsal)
+            (
+              id: d.n('dana_id'),
+              nama: d.s('nama'),
+              nominal: akhir.dana[d.n('dana_id')]!.saldo,
+            ),
+        ],
+        piutang: rekapPiutang(await store.piutang(periode: asal, resmi: true)),
+      );
+    } else if (saldoAwal > 0) {
+      saldoBawaan = (
+        bukuSebelumnya: null,
+        kas: saldoAwal,
+        dana: [
+          for (final d in dana)
+            (
+              id: d.n('dana_id'),
+              nama: d.s('nama'),
+              nominal: ringkas.dana[d.n('dana_id')]!.awal,
+            ),
+        ],
+        piutang: const {},
+      );
+    }
+  }
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
@@ -310,7 +379,15 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
       [f.sampai],
     );
   }
-  final uangLain = jumlah(lainnya.map((r) => r.n('nominal')));
+  var sudahDiterima = jumlah(lainnya.map((r) => r.n('nominal')));
+  var penerimaanLama = 0;
+  for (final p in penerimaan) {
+    if (p['asal'] == p['periode_id']) {
+      sudahDiterima += p.n('nominal');
+    } else {
+      penerimaanLama += p.n('nominal');
+    }
+  }
   return DataLaporan(
     nama: identitas.s('nama').isEmpty ? 'Pemuda Masjid' : identitas.s('nama'),
     alamat: identitas.s('alamat'),
@@ -320,6 +397,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     ringkas: ringkas,
     kasAwal: kasSebelum,
     saldoAwal: saldoAwal,
+    saldoBawaan: saldoBawaan,
     dana: dana,
     pekerjaan: kerja,
     hariKerja: hariKerja,
@@ -330,18 +408,10 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     pembayaran: pembayaran,
     piutang: piutang,
     rekapDenda: await _muatRekapDenda(store, f),
-    sudahDiterima:
-        uangLain +
-        jumlah(
-          penerimaan
-              .where((p) => id == null || p['asal'] == p['periode_id'])
-              .map((p) => p.n('nominal')),
-        ),
-    penerimaanLama: jumlah(
-      penerimaan
-          .where((p) => p['asal'] != p['periode_id'])
-          .map((p) => p.n('nominal')),
-    ),
+    sudahDiterima: sudahDiterima,
+    penerimaanLama: penerimaanLama,
+    pinjamanDiberikan: mutasiPinjaman.diberikan,
+    pengembalianPinjaman: mutasiPinjaman.kembali,
   );
 }
 

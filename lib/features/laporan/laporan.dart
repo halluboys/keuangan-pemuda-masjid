@@ -473,6 +473,20 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   title: const Text('Uang kas nyata'),
                   trailing: Text(formatRupiah(data.ringkas.kas)),
                 ),
+                if (data.pinjamanDiberikan > 0)
+                  KartuBaris(
+                    aksen: WarnaKartu.pinjaman,
+                    title: const Text('Pinjaman diberikan'),
+                    trailing: Text('− ${formatRupiah(data.pinjamanDiberikan)}'),
+                  ),
+                if (data.pengembalianPinjaman > 0)
+                  KartuBaris(
+                    aksen: WarnaKartu.pinjaman,
+                    title: const Text('Pengembalian pinjaman'),
+                    trailing: Text(
+                      '+ ${formatRupiah(data.pengembalianPinjaman)}',
+                    ),
+                  ),
                 for (final e in data.sisaMenurutJenis.entries)
                   KartuBaris(
                     title: Text(labelPiutang[e.key]!),
@@ -480,7 +494,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   ),
                 BagianForm('Rekap saldo dana', [
                   const Text(
-                    'Masuk dan Keluar termasuk pindah dana; Keluar juga termasuk penghapusan piutang.',
+                    'Masuk dan Keluar termasuk pindah dana serta pinjaman dan pengembaliannya. Keluar juga termasuk penghapusan piutang.',
                   ),
                   if (data.filter.buku == null)
                     const Text(

@@ -17,6 +17,164 @@ void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
   test(
+    'kas PDF memisahkan pinjaman dan cicilan dari pemasukan dan pengeluaran',
+    () async {
+      final store = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        sekarang: () => DateTime(2026, 10, 10),
+      );
+      addTearDown(() async {
+        await store.close();
+        store.dispose();
+      });
+      final id = await store.bukaBuku(
+        'Buku kas',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {danaKas: 500000},
+      );
+      final pinjaman = await store.catatPinjaman(
+        periode: id,
+        nama: 'Rina',
+        dana: danaKas,
+        tanggal: '2026-10-02',
+        nominal: 200000,
+        catatan: '',
+      );
+      await store.cicilPinjaman(pinjaman, '2026-10-03', 75000);
+      final buku = (await store.bukuAktif())!;
+      Future<DataLaporan> laporan(Baris? periode, String dari) =>
+          muatLaporan(store, (
+            buku: periode,
+            dari: dari,
+            sampai: '2026-10-03',
+            label: 'Oktober',
+            pekerjaan: null,
+            kategori: null,
+            dana: null,
+            kegiatan: null,
+          ));
+      for (final (periode, dari, diberikan) in [
+        (buku, '2026-10-01', 200000),
+        (null, '2026-10-01', 200000),
+        (null, '2026-10-03', 0),
+      ]) {
+        final data = await laporan(periode, dari);
+        expect(
+          (data.pinjamanDiberikan, data.pengembalianPinjaman),
+          (diberikan, 75000),
+        );
+        expect((data.tercatat, data.biaya, data.ringkas.kas), (0, 0, 375000));
+        expect(data.sisaMenurutJenis['pinjaman'], 125000);
+        expect(ringkasanKasPdf(data), (diterima: 0, selisih: 0));
+        expect(data.rekapSaldoDana.last, (
+          nama: 'Total',
+          lama: 500000,
+          masuk: 75000,
+          keluar: 200000,
+          sisa: 375000,
+        ));
+        final rekap = rekapPerDanaPdf(data);
+        expect(rekap.map((r) => r.poin), [4000, 3000, 3000, 10000]);
+        expect(rekap.singleWhere((r) => r.dana == danaKas).lainnya, -125000);
+        expect(rekap.last.sisa, 375000);
+        expect(ringkasanBukuPdf(data), (
+          saldoAkhir: 500000,
+          piutang: 125000,
+          selisih: 0,
+        ));
+        expect(data.saldoBawaan?.kas, periode == null ? null : 500000);
+        expect(
+          persamaanDanaPdf(data),
+          'Total sisa Rp 375.000 = uang kas Rp 375.000 + belum diterima Rp 125.000 − pinjaman belum kembali Rp 125.000',
+        );
+        expect(
+          (await buatPdfGlobal(data, JenisLaporan.global)).bytes,
+          isNotEmpty,
+        );
+      }
+      await store.tutupBuku(id, '2026-10-03');
+      await expectLater(
+        store.cicilPinjaman(pinjaman, '2026-10-02', 25000),
+        throwsStateError,
+      );
+      final jeda = await store.cicilPinjaman(pinjaman, '2026-10-04', 25000);
+      Future<Object?> periodeCicilan() async => (await store.baca(
+        'SELECT periode_id FROM pengembalian_pinjaman WHERE id=?',
+        [jeda],
+      )).single['periode_id'];
+      expect(await periodeCicilan(), isNull);
+      expect(await store.kasSetelahTutup(id), 25000);
+      expect((await store.mutasiKas(id)).last.n('perubahan'), 25000);
+      expect((await store.piutang(periode: id)).single.n('sisa'), 100000);
+      expect(
+        (await store.piutang(periode: id, resmi: true)).single.n('sisa'),
+        125000,
+      );
+      Future<void> cekRentangJeda() async {
+        final laporan = await muatLaporan(store, (
+          buku: null,
+          dari: '2026-10-04',
+          sampai: '2026-10-04',
+          label: 'Jeda buku',
+          pekerjaan: null,
+          kategori: null,
+          dana: null,
+          kegiatan: null,
+        ));
+        expect(laporan.ringkas.kas, 400000);
+        expect(laporan.ringkas.dana[danaKas]!.saldo, 400000);
+        expect(laporan.pengembalianPinjaman, 25000);
+        expect(ringkasanKasPdf(laporan).selisih, 0);
+      }
+
+      await cekRentangJeda();
+      final baru = await store.bukaBuku(
+        'Buku kedua',
+        '2026-10-05',
+        danaBawaan,
+        {...namaDanaBawaan, danaKas: 'Kas baru'},
+      );
+      expect(await periodeCicilan(), baru);
+      await cekRentangJeda();
+      final kedua = await muatLaporan(store, (
+        buku: await store.bukuAktif(),
+        dari: '2026-10-05',
+        sampai: '2026-10-10',
+        label: 'Buku kedua',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      final bawaan = kedua.saldoBawaan!;
+      expect(bawaan.bukuSebelumnya, 'Buku kas');
+      expect(bawaan.dana.singleWhere((d) => d.id == danaKas), (
+        id: danaKas,
+        nama: 'Kas Pemuda',
+        nominal: 375000,
+      ));
+      expect(bawaan.piutang['pinjaman'], 125000);
+      expect(kedua.sisaMenurutJenis['pinjaman'], 100000);
+      expect(kedua.kasAwal, 400000);
+      expect(kedua.pengembalianPinjaman, 0);
+      expect(ringkasanKasPdf(kedua).selisih, 0);
+      expect(ringkasanBukuPdf(kedua), (
+        saldoAkhir: 500000,
+        piutang: 100000,
+        selisih: 0,
+      ));
+      final total = rekapPerDanaPdf(kedua).last;
+      expect(
+        (total.lama, total.sisa - total.lama, total.sisa),
+        (375000, 25000, 400000),
+      );
+    },
+  );
+
+  test(
     'rekap saldo gabungan tidak menambahkan saldo awal ke pemasukan',
     () async {
       final hari = '2026-10-10';
@@ -94,6 +252,7 @@ void main() {
         (rentang.kasAwal, rentang.saldoAwal, rentang.tercatat),
         (0, 300, 50),
       );
+      expect(ringkasanKasPdf(rentang), (diterima: 50, selisih: 0));
     },
   );
 
@@ -401,20 +560,6 @@ void main() {
       await store.terima('denda', denda, '2026-10-03', 300000);
       await store.tutupBuku(lama, '2026-10-04');
       await store.terima('denda', denda, '2026-10-04', 200000);
-      final baru = await store.bukaBuku(
-        'Buku baru',
-        '2026-10-05',
-        danaBawaan,
-        namaDanaBawaan,
-      );
-      await store.terima(
-        'denda',
-        denda,
-        '2026-10-05',
-        100000,
-        hapus: 'Dibebaskan',
-      );
-
       Future<Baris> buku(int id) async => (await store.baca(
         'SELECT * FROM periode_buku WHERE id=?',
         [id],
@@ -423,16 +568,41 @@ void main() {
         String dari,
         String sampai, {
         Baris? periode,
+        int? filterKategori,
       }) => muatLaporan(store, (
         buku: periode,
         dari: dari,
         sampai: sampai,
         label: 'Oktober',
         pekerjaan: null,
-        kategori: null,
+        kategori: filterKategori,
         dana: null,
         kegiatan: null,
       ));
+      Future<void> cekPenerimaanJeda(int? periode) async {
+        final data = await laporan('2026-10-03', '2026-10-04');
+        expect(data.pembayaran.last['periode_id'], periode);
+        expect((data.sudahDiterima, data.penerimaanLama), (300000, 200000));
+        expect(data.ringkas.kas, 500000);
+        expect(ringkasanKasPdf(data), (diterima: 300000, selisih: 0));
+      }
+
+      await cekPenerimaanJeda(null);
+      final baru = await store.bukaBuku(
+        'Buku baru',
+        '2026-10-05',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      await cekPenerimaanJeda(baru);
+      await store.terima(
+        'denda',
+        denda,
+        '2026-10-05',
+        100000,
+        hapus: 'Dibebaskan',
+      );
+
       void cek(DataLaporan data, List<int> nilai) {
         final rekap = data.rekapDendaAnggota(budi);
         expect(rekap.rincian.values.toList(), nilai);
@@ -455,9 +625,29 @@ void main() {
       cek(hanyaDendaLama, [1500000, 0, 0, 100000, 1400000]);
       expect(hanyaDendaLama.pembayaran, isEmpty);
       expect(hanyaDendaLama.kasAwal, 500000);
+      expect(hanyaDendaLama.saldoBawaan!.kas, 300000);
+      expect(hanyaDendaLama.saldoBawaan!.piutang, {
+        'upah': 2000000,
+        'denda': 1700000,
+      });
 
       await catatPekerjaan('2026-10-06', 500000);
       await store.terima('denda', denda, '2026-10-07', 400000);
+      final kategori = await store.simpanKategori('Belanja', danaKas);
+      await store.catatKas('pengeluaran', {
+        'nama': 'Belanja',
+        'kategori_id': kategori,
+        'dana_id': danaKas,
+        'nominal': 50000,
+        'tanggal': '2026-10-07',
+      });
+      await store.catatKas('pemindahan_dana', {
+        'dari': danaKas,
+        'ke': danaSosial,
+        'alasan': 'Kebutuhan dana sosial',
+        'nominal': 30000,
+        'tanggal': '2026-10-07',
+      });
       cek(await laporan('2026-10-05', '2026-10-08'), [
         1500000,
         500000,
@@ -478,6 +668,39 @@ void main() {
       );
       cek(resmi, [1500000, 500000, 400000, 100000, 1500000]);
       expect(resmi.pembayaran.map((r) => r.s('tanggal')), ['2026-10-07']);
+      expect(resmi.kasAwal, 500000);
+      expect(resmi.penerimaanLama, 400000);
+      expect(resmi.biaya, 50000);
+      expect(resmi.ringkas.kas, 850000);
+      expect(resmi.ringkas.dana[danaKas]!.keluar, 30000);
+      expect(
+        jumlah(resmi.ringkas.dana.values.map((d) => d.penghapusan)),
+        100000,
+      );
+      expect(ringkasanKasPdf(resmi), (diterima: 0, selisih: 0));
+      final perDana = rekapPerDanaPdf(resmi);
+      expect(perDana.singleWhere((r) => r.dana == danaKas).dipakai, 50000);
+      expect(perDana.last.dapat, resmi.tercatat);
+      expect(perDana.last.lainnya, -100000);
+      for (final r in perDana) {
+        expect(r.lama + r.dapat - r.dipakai + r.lainnya, r.sisa);
+      }
+      final rentang = await laporan('2026-10-01', '2026-10-08');
+      expect(rentang.penerimaanLama, 600000);
+      expect(
+        rentang.tercatat,
+        rentang.upah + rentang.totalDenda + rentang.lainnya,
+      );
+      expect(ringkasanKasPdf(rentang), (diterima: 300000, selisih: 0));
+      final tanpaBelanja = await laporan(
+        '2026-10-05',
+        '2026-10-08',
+        periode: await buku(baru),
+        filterKategori: await store.simpanKategori('Perlengkapan', danaKas),
+      );
+      expect(ringkasanKasPdf(tanpaBelanja), (diterima: 0, selisih: -50000));
+      final global = await buatPdfGlobal(resmi, JenisLaporan.global);
+      expect(ascii.decode(global.bytes.take(4).toList()), '%PDF');
       final pdf = await buatPdfAnggota(
         store,
         resmi,
