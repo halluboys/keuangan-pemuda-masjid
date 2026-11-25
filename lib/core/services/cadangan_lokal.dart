@@ -47,7 +47,7 @@ class CadanganLokal {
     return [for (final (f, _) in hasil) f];
   }
 
-  Future<File> simpan(JenisCadanganLokal jenis, {String? sumberImpor}) async {
+  Future<File> simpan(JenisCadanganLokal jenis) async {
     var tujuan = await file(jenis);
     await tujuan.parent.create(recursive: true);
     final sementara = await tujuan.parent.createTemp('salin-');
@@ -70,25 +70,44 @@ class CadanganLokal {
           await tujuan.delete();
           rethrow;
         }
-        final simpan = {
-          p.normalize(p.absolute(tujuan.path)),
-          if (sumberImpor != null) p.normalize(p.absolute(sumberImpor)),
-        };
-        final salinan = await daftar(jenis);
-        final dipertahankan = salinan
-            .where((f) => simpan.contains(p.normalize(p.absolute(f.path))))
-            .length;
-        var sisa = batasSalinanImpor - dipertahankan;
-        for (final f in salinan) {
-          if (simpan.contains(p.normalize(p.absolute(f.path)))) continue;
-          if (sisa-- <= 0) await f.delete();
-        }
         return tujuan;
       }
       return await File(asal).rename(tujuan.path);
     } finally {
       await sementara.delete(recursive: true);
     }
+  }
+
+  Future<bool> pulihkan(
+    String sumber, {
+    Future<bool> Function()? konfirmasi,
+  }) async {
+    const jenis = JenisCadanganLokal.sebelumImpor;
+    late File baru;
+    final berhasil = await store.pulihkan(
+      sumber,
+      konfirmasi: konfirmasi,
+      cadangkanSebelum: () async => baru = await simpan(jenis),
+    );
+    if (!berhasil) return false;
+
+    final simpanPath = {
+      p.normalize(p.absolute(baru.path)),
+      p.normalize(p.absolute(sumber)),
+    };
+    try {
+      final salinan = await daftar(jenis);
+      final cadanganLama = salinan.where(
+        (f) => !simpanPath.contains(p.normalize(p.absolute(f.path))),
+      );
+      final sisa = batasSalinanImpor - (salinan.length - cadanganLama.length);
+      for (final f in cadanganLama.skip(sisa)) {
+        await f.delete();
+      }
+    } on FileSystemException {
+      // Impor sudah tersimpan; retensi dicoba lagi saat impor selanjutnya.
+    }
+    return true;
   }
 
   Future<bool> tutupBuku(int periode, String tanggal) async {

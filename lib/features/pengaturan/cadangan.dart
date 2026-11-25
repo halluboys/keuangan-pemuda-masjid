@@ -116,7 +116,7 @@ class _CadanganState extends State<Cadangan> {
   }
 
   Future<void> impor(String path, String nama) async {
-    final berhasil = await store.pulihkan(
+    final berhasil = await lokal.pulihkan(
       path,
       konfirmasi: () async =>
           mounted &&
@@ -127,8 +127,6 @@ class _CadanganState extends State<Cadangan> {
                 'tetapi salinannya akan disimpan otomatis sebelum impor. PIN tidak berubah.',
             tombol: 'Impor dan ganti data',
           ),
-      cadangkanSebelum: () =>
-          lokal.simpan(JenisCadanganLokal.sebelumImpor, sumberImpor: path),
     );
     if (berhasil && mounted) kabar(context, 'Cadangan berhasil diimpor.');
   }

@@ -110,19 +110,30 @@ void main() {
         JenisCadanganLokal.sebelumImpor,
       )).single;
       final isiSalinan = await salinan.readAsBytes();
-      for (var i = 0; i < CadanganLokal.batasSalinanImpor; i++) {
-        final baru = await lokal.simpan(
-          JenisCadanganLokal.sebelumImpor,
-          sumberImpor: salinan.path,
-        );
-        expect(baru.path, isNot(salinan.path));
+      const jenis = JenisCadanganLokal.sebelumImpor;
+      for (var i = 1; i < CadanganLokal.batasSalinanImpor; i++) {
+        await lokal.simpan(jenis);
       }
+      final lama = (await lokal.daftar(jenis)).map((f) => f.path).toSet();
+      await db.baca("""
+        CREATE TRIGGER gagal_impor BEFORE INSERT ON anggota
+        BEGIN SELECT RAISE(ABORT, 'impor gagal'); END
+        """);
+      await expectLater(
+        lokal.pulihkan(salinan.path),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect(await nama(), ['Anggota dari cadangan']);
+      final setelahGagal = (await lokal.daftar(jenis)).map((f) => f.path);
+      expect(setelahGagal, containsAll(lama));
+      expect(setelahGagal, hasLength(lama.length + 1));
+      await db.baca('DROP TRIGGER gagal_impor');
+      expect(await lokal.pulihkan(salinan.path), isTrue);
       expect(
         await lokal.daftar(JenisCadanganLokal.sebelumImpor),
         hasLength(CadanganLokal.batasSalinanImpor),
       );
       expect(await salinan.readAsBytes(), isiSalinan);
-      await db.pulihkan(salinan.path);
       expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
     },
   );
