@@ -155,4 +155,105 @@ void main() {
     expect(restored['foto'], [1, 2, 3]);
     expect(restored.s('status'), 'aktif');
   });
+
+  test(
+    'kas, piutang, dan tiga dana tetap cocok sesudah cicilan, belanja, tutup, dan penghapusan',
+    () async {
+      final id = await db.bukaBuku(
+        'Awal',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final a = await anggota('Ali');
+      final b = await anggota('Budi');
+      final c = await anggota('Cahyo');
+      final p = await db.simpanPekerjaan(
+        {
+          'nama': 'Macul',
+          'jenis': 'Sawah',
+          'pemberi': 'Pak Amir',
+          'nominal': 2000000,
+          'tanggal': '2026-10-08',
+        },
+        {a: Kehadiran.hadir, b: Kehadiran.hadir, c: Kehadiran.tidakHadir},
+        finalkan: true,
+      );
+      final denda = (await db.baca('SELECT id,nominal FROM denda')).single;
+      expect(denda.n('nominal'), 1000000);
+      await db.terima('upah', p, hari, 800000);
+      await db.terima('denda', denda.n('id'), hari, 250000);
+      await db.catatKas('pengeluaran', {
+        'nama': 'Belanja konsumsi',
+        'tanggal': hari,
+        'nominal': 150000,
+        'kategori_id': 1,
+        'dana_id': danaKegiatan,
+        'kegiatan': 'Maulid',
+      });
+
+      void cek(
+        Ringkasan r,
+        int tercatat,
+        int kas,
+        int piutang,
+        List<int> saldo,
+      ) {
+        expect(r.tercatat, tercatat);
+        expect(r.kas, kas);
+        expect(r.piutang, piutang);
+        expect(r.dana.values.map((d) => d.saldo), saldo);
+        expect(jumlah(r.dana.values.map((d) => d.saldo)), kas + piutang);
+        expect(r.seimbang, isTrue);
+      }
+
+      await db.tutupBuku(id, hari);
+      cek(await db.ringkasan(id), 3000000, 900000, 1950000, [
+        1050000,
+        900000,
+        900000,
+      ]);
+      await expectLater(
+        db.terima('upah', p, '2026-10-09', 1),
+        throwsStateError,
+      );
+      await db.terima('upah', p, hari, 200000);
+      cek(await db.saldoPada(hari), 3000000, 1100000, 1750000, [
+        1050000,
+        900000,
+        900000,
+      ]);
+      cek(await db.ringkasan(id), 3000000, 900000, 1950000, [
+        1050000,
+        900000,
+        900000,
+      ]);
+
+      final baru = await buka();
+      await db.terima('denda', denda.n('id'), hari, 100000);
+      final hapus = await db.terima(
+        'denda',
+        denda.n('id'),
+        hari,
+        50000,
+        hapus: 'Tidak tertagih',
+      );
+      final berikut = await db.ringkasan(baru);
+      cek(berikut, 0, 1200000, 1600000, [1030000, 885000, 885000]);
+      expect(berikut.diterimaLama, 300000);
+      expect(berikut.dana.values.map((d) => d.alokasi), [0, 0, 0]);
+      expect(jumlah((await db.piutang()).map((r) => r.n('sisa'))), 1600000);
+      final log = (await db.baca(
+        "SELECT * FROM log_audit WHERE tabel='penghapusan_piutang' AND data_id=?",
+        [hapus],
+      )).single;
+      expect(log.s('data_baru'), contains('Tidak tertagih'));
+      await db.batalkan('penghapusan_piutang', hapus, 'Koreksi pengujian');
+      cek(await db.ringkasan(baru), 0, 1200000, 1650000, [
+        1050000,
+        900000,
+        900000,
+      ]);
+    },
+  );
 }

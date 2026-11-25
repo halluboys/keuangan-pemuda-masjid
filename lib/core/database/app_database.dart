@@ -414,6 +414,11 @@ class AppDatabase extends ChangeNotifier {
       throw StateError('Piutang tidak aktif.');
     }
     final buku = hapus == null ? await bukuAktif(db) : await _buku(db);
+    final tutupTerakhir = buku != null
+        ? ''
+        : (await db.rawQuery(
+            'SELECT MAX(tanggal_tutup) tanggal FROM periode_buku',
+          )).single.s('tanggal');
     final asal = await _baris(db, 'periode_buku', sumber.n('periode_id'));
     final tglSumber = jenis == 'upah'
         ? sumber.s('tanggal')
@@ -425,6 +430,7 @@ class AppDatabase extends ChangeNotifier {
     final awal = [
       tglSumber,
       if (buku != null) buku.s('tanggal_buka'),
+      if (buku == null) tutupTerakhir,
       if (buku?.n('id') != asal.n('id')) asal.s('tanggal_tutup'),
     ]..sort();
     _tanggal(tanggal, awal: awal.last);
@@ -724,7 +730,7 @@ class AppDatabase extends ChangeNotifier {
       return hitungBuku(tercatat: 0, diterima: 0, persentase: danaBawaan);
     }
     if (b.s('tanggal_tutup').isEmpty ||
-        b.s('tanggal_tutup').compareTo(tanggal) >= 0) {
+        b.s('tanggal_tutup').compareTo(tanggal) > 0) {
       return _ringkasan(db, b.n('id'), hingga: tanggal);
     }
     final resmi = (await _snapshot(db, b.n('id')))!;
