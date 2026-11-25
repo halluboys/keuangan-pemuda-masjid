@@ -515,23 +515,42 @@ class AppDatabase extends ChangeNotifier {
             : 'Gunakan Batalkan saldo lama jika semua nominalnya nol.',
       );
     }
+    final saldoLama = await _saldoAwalDana(db, periode);
     if (lama != null) await _tandaiBatal(db, 'saldo_awal', lama, alasan);
-    final id = await _simpanSaldoAwal(
+    final id = (await _simpanSaldoAwal(
       db,
       periode,
       lama?.s('tanggal') ?? buku.s('tanggal_buka'),
       perDana,
+    ))!;
+    final saldoBaru = await _saldoAwalDana(db, periode);
+    final dana =
+        (await db.query(
+          'persentase_periode',
+          columns: ['dana_id', 'nama'],
+          where: 'periode_id=?',
+          whereArgs: [periode],
+          orderBy: 'dana_id',
+        )).where(
+          (d) =>
+              saldoLama.containsKey(d.n('dana_id')) ||
+              saldoBaru.containsKey(d.n('dana_id')),
+        );
+    Baris rincian(Map<int, int> saldo) => {
+      'nominal': jumlah(saldo.values),
+      'per_dana': [
+        for (final d in dana) {...d, 'nominal': saldo[d.n('dana_id')] ?? 0},
+      ],
+    };
+    await _audit(
+      db,
+      'saldo_awal',
+      id,
+      lama == null ? 'tambah saldo lama' : 'koreksi saldo lama',
+      lama: rincian(saldoLama),
+      baru: rincian(saldoBaru),
+      alasan: alasan,
     );
-    if (lama == null) {
-      await _audit(
-        db,
-        'saldo_awal',
-        id!,
-        'tambah saldo lama',
-        baru: await _baris(db, 'saldo_awal', id),
-        alasan: alasan,
-      );
-    }
   });
 
   Future<Baris?> saldoAwalAktif(int periode) async => (await baca(

@@ -955,11 +955,26 @@ class _AuditState extends State<Audit> {
 
   String _dataAudit(Baris catatan, String kolom) {
     final teks = catatan.s(kolom);
-    if (catatan.s('tabel') != 'pekerjaan' || teks.isEmpty) return teks;
+    final tabel = catatan.s('tabel');
+    if ((tabel != 'pekerjaan' && tabel != 'saldo_awal') || teks.isEmpty) {
+      return teks;
+    }
     try {
       final data = jsonDecode(teks);
-      if (data is Map<String, dynamic> && data['status'] == 'draf') {
+      if (tabel == 'pekerjaan' &&
+          data is Map<String, dynamic> &&
+          data['status'] == 'draf') {
         return jsonEncode({...data, 'status': statusPekerjaan('draf')});
+      }
+      if (data case {
+        'nominal': int total,
+        'per_dana': List<dynamic> dana,
+      } when tabel == 'saldo_awal') {
+        return [
+          for (final {'nama': String nama, 'nominal': int nominal} in dana)
+            '$nama: ${formatRupiah(nominal)}',
+          'Total: ${formatRupiah(total)}',
+        ].join('\n');
       }
     } on FormatException {
       return teks;

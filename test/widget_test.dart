@@ -141,12 +141,54 @@ void main() {
       () => find.text('Pratinjau tutup buku').evaluate().isNotEmpty,
     );
     await tester.scrollUntilVisible(tambah, 150);
+    await tester.ensureVisible(tambah);
+    await tester.pumpAndSettle();
     await tester.tap(tambah);
     await tester.pumpAndSettle();
-    expect(find.text('Tambah saldo lama'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Tambah saldo lama'), findsOneWidget);
     expect(
       find.widgetWithText(TextFormField, 'Alasan koreksi'),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('riwayat koreksi saldo lama menampilkan nilai tiap dana', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final id = await store.bukaBuku(
+        'Buku',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 100},
+      );
+      await store.koreksiSaldoAwal(
+        id,
+        {2: 100},
+        'Dana salah',
+        idSaldo: (await store.saldoAwalAktif(id))!.n('id'),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final catatan = find.textContaining('koreksi saldo lama');
+    await tunggu(tester, () => catatan.evaluate().isNotEmpty);
+    await tester.tap(catatan);
+    await tester.pumpAndSettle();
+    final rincian = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data;
+    expect(
+      rincian,
+      contains(
+        'Sebelum:\n${namaDanaBawaan[1]}: Rp 100\n${namaDanaBawaan[2]}: Rp 0',
+      ),
+    );
+    expect(
+      rincian,
+      contains(
+        'Sesudah:\n${namaDanaBawaan[1]}: Rp 0\n${namaDanaBawaan[2]}: Rp 100',
+      ),
     );
   });
 

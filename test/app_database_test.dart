@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -105,6 +106,41 @@ void main() {
         db.koreksiSaldoAwal(kedua, {2: 60}, 'Saldo bawaan'),
         throwsStateError,
       );
+    },
+  );
+
+  test(
+    'audit koreksi saldo lama menyimpan pemindahan nominal meski total tetap',
+    () async {
+      final buku = await db.bukaBuku(
+        'Buku',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 100},
+      );
+      await db.koreksiSaldoAwal(
+        buku,
+        {2: 100},
+        'Dana salah',
+        idSaldo: (await db.saldoAwalAktif(buku))!.n('id'),
+      );
+      final catatan = (await db.baca(
+        "SELECT * FROM log_audit WHERE tabel='saldo_awal' AND aksi='koreksi saldo lama'",
+      )).single;
+      expect(catatan.s('alasan'), 'Dana salah');
+      for (final (kolom, a, b) in [
+        ('data_lama', 100, 0),
+        ('data_baru', 0, 100),
+      ]) {
+        expect(jsonDecode(catatan.s(kolom)), {
+          'nominal': 100,
+          'per_dana': [
+            {'dana_id': 1, 'nama': namaDanaBawaan[1], 'nominal': a},
+            {'dana_id': 2, 'nama': namaDanaBawaan[2], 'nominal': b},
+          ],
+        });
+      }
     },
   );
 
