@@ -77,23 +77,20 @@ class RiwayatKas extends StatelessWidget {
     final id = buku.n('id');
     return DataView(
       store: store,
-      muat: () async => (await store.ringkasan(id), await store.mutasiKas(id)),
+      muat: () async => (
+        await store.kasAwalBuku(buku, await store.ringkasan(id)),
+        await store.mutasiKas(id),
+      ),
       builder: (context, data) {
-        final (ringkas, mutasi) = data;
-        var awal =
-            ringkas.kas -
-            ringkas.diterima -
-            ringkas.diterimaLama +
-            ringkas.pengeluaran;
+        final (awal, mutasi) = data;
         var saldo = awal;
         final sebelumBuka = <Baris>[];
         final baris = <(Baris, int)>[];
         for (final r in mutasi) {
-          saldo += r.n('perubahan');
           if (r.s('tanggal').compareTo(buku.s('tanggal_buka')) < 0) {
-            awal += r.n('perubahan');
             sebelumBuka.add(r);
           } else {
+            saldo += r.n('perubahan');
             baris.add((r, saldo));
           }
         }

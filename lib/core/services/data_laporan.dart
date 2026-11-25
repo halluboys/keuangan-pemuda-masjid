@@ -152,7 +152,8 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
 }
 
 Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
-  final id = f.buku?.n('id');
+  final buku = f.buku;
+  final id = buku?.n('id');
   final resmi = f.buku?.s('tanggal_tutup').isNotEmpty ?? false;
   final batasSumber = id == null
       ? 'EXISTS (SELECT 1 FROM hari_pekerjaan h WHERE h.pekerjaan_id=p.id AND h.tanggal BETWEEN ? AND ?)'
@@ -222,25 +223,24 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     WHERE x.status='aktif' AND $batas ORDER BY x.tanggal,x.id""",
     arg,
   );
+  final batasKas = buku == null ? batas : '$batas AND x.tanggal>=?';
+  final argKas = [...arg, if (buku != null) buku.s('tanggal_buka')];
   final penerimaan = await store.baca(
     """SELECT x.nominal,x.periode_id,s.periode_id asal FROM penerimaan_upah x
-    JOIN pekerjaan s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batas
+    JOIN pekerjaan s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batasKas
     UNION ALL SELECT x.nominal,x.periode_id,s.periode_id FROM pembayaran_denda x
-    JOIN denda s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batas""",
-    [...arg, ...arg],
+    JOIN denda s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batasKas""",
+    [...argKas, ...argKas],
   );
 
   final ringkas = id == null
       ? await store.saldoPada(f.sampai)
       : await store.ringkasan(id);
-  final kasSebelum = id == null
+  final kasSebelum = buku == null
       ? (await store.saldoPada(
           tanggalIso(DateTime.parse(f.dari).subtract(const Duration(days: 1))),
         )).kas
-      : ringkas.kas -
-            ringkas.diterima -
-            ringkas.diterimaLama +
-            ringkas.pengeluaran;
+      : await store.kasAwalBuku(buku, ringkas);
   final dana = await store.baca(
     """SELECT * FROM persentase_periode WHERE periode_id=
     (SELECT id FROM periode_buku WHERE ${id == null ? 'tanggal_buka<=?' : 'id=?'} ORDER BY id DESC LIMIT 1)

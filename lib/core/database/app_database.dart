@@ -932,6 +932,22 @@ class AppDatabase extends ChangeNotifier {
     [periode, periode],
   )).single.n('total');
 
+  Future<int> kasAwalBuku(Baris buku, Ringkasan ringkas) async {
+    final id = buku.n('id');
+    final tanggal = buku.s('tanggal_buka');
+    final penerimaan = (await baca(
+      '''SELECT COALESCE(SUM(nominal),0) total FROM (
+      SELECT nominal FROM penerimaan_upah WHERE periode_id=? AND tanggal<? AND status='aktif'
+      UNION ALL SELECT nominal FROM pembayaran_denda WHERE periode_id=? AND tanggal<? AND status='aktif')''',
+      [id, tanggal, id, tanggal],
+    )).single.n('total');
+    return ringkas.kas -
+        ringkas.diterima -
+        ringkas.diterimaLama +
+        ringkas.pengeluaran +
+        penerimaan;
+  }
+
   Future<List<Baris>> mutasiKas(int periode) => baca(
     '''
     SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal perubahan,

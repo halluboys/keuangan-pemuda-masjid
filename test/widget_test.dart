@@ -6,6 +6,8 @@ import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/services/data_laporan.dart';
+import 'package:pemudamasjid/core/utils/currency.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
 import 'package:pemudamasjid/features/riwayat_dasbor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -185,6 +187,27 @@ void main() {
     );
     expect((awal.trailing! as Text).data, 'Rp 500.000');
     expect((akhir.trailing! as Text).data, 'Rp 650.000');
+    final laporan = (await tester.runAsync(
+      () => muatLaporan(store, (
+        buku: buku,
+        dari: buka,
+        sampai: '2024-10-13',
+        label: 'Buku baru',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      )),
+    ))!;
+    expect(formatRupiah(laporan.kasAwal), (awal.trailing! as Text).data);
+    expect(laporan.penerimaanLama, 125000);
+    expect(
+      laporan.kasAwal +
+          laporan.sudahDiterima +
+          laporan.penerimaanLama -
+          laporan.ringkas.pengeluaran,
+      laporan.ringkas.kas,
+    );
     expect(find.textContaining('Saldo: Rp 625.000'), findsOneWidget);
     expect(find.textContaining('Saldo: Rp 650.000'), findsOneWidget);
     expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
