@@ -30,6 +30,43 @@ void main() {
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
 
+  test('cicilan memulihkan saldo bawaan dana yang dikunci', () async {
+    final pertama = await db.bukaBuku(
+      'Pertama',
+      '2026-10-01',
+      danaBawaan,
+      namaDanaBawaan,
+      saldoAwalPerDana: {danaKas: 500000},
+    );
+    await db.tutupBuku(pertama, '2026-10-02');
+    final kedua = await db.bukaBuku(
+      'Kedua',
+      '2026-10-03',
+      danaBawaan,
+      namaDanaBawaan,
+      terkunci: {danaKas},
+    );
+    final pinjaman = await db.catatPinjaman(
+      periode: kedua,
+      nama: 'Rina',
+      dana: danaKas,
+      tanggal: '2026-10-03',
+      nominal: 200000,
+      catatan: '',
+    );
+    Future<int> pindah() => db.catatKas('pemindahan_dana', {
+      'dari': danaKas,
+      'ke': danaSosial,
+      'nominal': 400000,
+      'tanggal': hari,
+      'alasan': 'Kebutuhan dana sosial',
+    });
+    await expectLater(pindah(), throwsStateError);
+    await db.cicilPinjaman(pinjaman, '2026-10-04', 100000);
+    await pindah();
+    expect((await db.ringkasan(kedua)).dana[danaKas]!.saldo, 0);
+  });
+
   test(
     'pinjaman tetap menjadi piutang dan cicilan kembali ke dana asal',
     () async {

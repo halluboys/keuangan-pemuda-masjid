@@ -93,7 +93,8 @@ int saldoDariBukuTertutup(SaldoDana dana) =>
     dana.pengeluaran -
     dana.keluar -
     dana.penghapusan -
-    dana.pinjaman;
+    dana.pinjaman +
+    dana.pengembalian;
 
 typedef Ringkasan = ({
   int tercatat,
