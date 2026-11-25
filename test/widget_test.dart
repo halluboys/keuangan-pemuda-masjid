@@ -87,14 +87,16 @@ void main() {
           () => find.text('Pembayaran denda').evaluate().isNotEmpty,
         );
         await tunggu(tester, () => hari.evaluate().isNotEmpty);
-        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
       }
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     }
     final dana = find.text(namaDanaBawaan[danaKegiatan]!);
     await tester.ensureVisible(dana);
+    await tester.pumpAndSettle();
     await tester.tap(dana);
     await tunggu(
       tester,
