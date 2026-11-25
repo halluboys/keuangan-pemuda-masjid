@@ -280,7 +280,7 @@ void main() {
       await store.terima('denda', denda, '2026-10-04', 200000);
       final baru = await store.bukaBuku(
         'Buku baru',
-        '2026-10-04',
+        '2026-10-05',
         danaBawaan,
         namaDanaBawaan,
       );
@@ -325,11 +325,13 @@ void main() {
       }
 
       final hanyaDendaLama = await laporan(
-        '2026-10-04',
+        '2026-10-05',
         '2026-10-10',
         periode: await buku(baru),
       );
-      cek(hanyaDendaLama, [1700000, 0, 200000, 100000, 1400000]);
+      cek(hanyaDendaLama, [1500000, 0, 0, 100000, 1400000]);
+      expect(hanyaDendaLama.pembayaran, isEmpty);
+      expect(hanyaDendaLama.kasAwal, 500000);
 
       await catatPekerjaan('2026-10-06', 500000);
       await store.terima('denda', denda, '2026-10-07', 400000);
@@ -346,10 +348,19 @@ void main() {
         await laporan('2026-10-01', '2026-10-04', periode: await buku(lama)),
         [0, 2000000, 300000, 0, 1700000],
       );
-      cek(
-        await laporan('2026-10-04', '2026-10-08', periode: await buku(baru)),
-        [1700000, 500000, 600000, 100000, 1500000],
+      final resmi = await laporan(
+        '2026-10-05',
+        '2026-10-08',
+        periode: await buku(baru),
       );
+      cek(resmi, [1500000, 500000, 400000, 100000, 1500000]);
+      expect(resmi.pembayaran.map((r) => r.s('tanggal')), ['2026-10-07']);
+      final pdf = await buatPdfAnggota(
+        store,
+        resmi,
+        resmi.anggota.singleWhere((a) => a.n('id') == budi),
+      );
+      expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
     },
   );
 }

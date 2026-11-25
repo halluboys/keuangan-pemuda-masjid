@@ -108,8 +108,13 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
   AppDatabase store,
   FilterLaporan f,
 ) async {
-  final id = f.buku?.n('id');
+  final buku = f.buku;
+  final id = buku?.n('id');
   final waktuMutasi = id == null ? 'x.tanggal' : 'x.periode_id';
+  final waktuBayar = buku == null
+      ? waktuMutasi
+      : 'CASE WHEN x.periode_id=? AND x.tanggal<? '
+            'THEN x.periode_id-1 ELSE x.periode_id END';
   final waktuDenda = id == null ? 'd.tanggal' : 'd.periode_id';
   final rows = await store.baca(
     '''
@@ -123,7 +128,7 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
     mutasi AS (
       SELECT anggota_id,waktu,nominal beban,0 bayar,0 hapus FROM denda_aktif
       UNION ALL
-      SELECT d.anggota_id,$waktuMutasi,0,x.nominal,0
+      SELECT d.anggota_id,$waktuBayar,0,x.nominal,0
       FROM pembayaran_denda x JOIN denda_aktif d ON d.id=x.sumber_id
       WHERE x.status='aktif'
       UNION ALL
@@ -138,7 +143,12 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
       SUM(CASE WHEN waktu>=awal THEN hapus ELSE 0 END) dihapus
     FROM mutasi CROSS JOIN batas WHERE waktu<=akhir GROUP BY anggota_id
     ''',
-    [id ?? f.dari, id ?? f.sampai, ?f.pekerjaan],
+    [
+      id ?? f.dari,
+      id ?? f.sampai,
+      ?f.pekerjaan,
+      if (buku != null) ...[id, buku.s('tanggal_buka')],
+    ],
   );
   return {
     for (final r in rows)
@@ -217,14 +227,14 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final lainnya = await store.baca("""SELECT x.* FROM pemasukan_lain x
     WHERE x.status='aktif' AND $batas ORDER BY x.tanggal,x.id""", arg);
 
+  final batasKas = buku == null ? batas : '$batas AND x.tanggal>=?';
+  final argKas = [...arg, if (buku != null) buku.s('tanggal_buka')];
   final pembayaran = await store.baca(
     """SELECT x.*,p.nama,d.anggota_id FROM pembayaran_denda x
     JOIN denda d ON d.id=x.sumber_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
-    WHERE x.status='aktif' AND $batas ORDER BY x.tanggal,x.id""",
-    arg,
+    WHERE x.status='aktif' AND $batasKas ORDER BY x.tanggal,x.id""",
+    argKas,
   );
-  final batasKas = buku == null ? batas : '$batas AND x.tanggal>=?';
-  final argKas = [...arg, if (buku != null) buku.s('tanggal_buka')];
   final penerimaan = await store.baca(
     """SELECT x.nominal,x.periode_id,s.periode_id asal FROM penerimaan_upah x
     JOIN pekerjaan s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batasKas
