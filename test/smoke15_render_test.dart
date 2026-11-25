@@ -156,6 +156,14 @@ void main() {
           dana: null,
           kegiatan: null,
         ));
+        if (periode.s('nama') == '2027') {
+          expect(laporan.ringkas.kas, 17400000);
+          expect(ringkasanSaldoPdf(laporan), (
+            saldoAkhir: 17500000,
+            piutang: 100000,
+            selisih: 0,
+          ));
+        }
         final pdf = await buatPdfGlobal(
           laporan,
           JenisLaporan.global,

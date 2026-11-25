@@ -608,18 +608,6 @@ List<RekapDanaPdf> rekapPerDanaPdf(DataLaporan data) {
   ];
 }
 
-@visibleForTesting
-String persamaanDanaPdf(DataLaporan data) {
-  final r = data.ringkas;
-  final total = data.totalDana.saldo;
-  if (total != r.kas + r.piutang - r.piutangPinjaman) {
-    return 'Total sisa ${_uang(total)} · uang kas ${_uang(r.kas)} · belum diterima ${_uang(r.piutang)}'
-        '${r.piutangPinjaman == 0 ? '' : ' (termasuk pinjaman ${_uang(r.piutangPinjaman)})'}';
-  }
-  return 'Total sisa ${_uang(total)} = uang kas ${_uang(r.kas)} + belum diterima ${_uang(r.piutang)}'
-      '${r.piutangPinjaman == 0 ? '' : ' − pinjaman belum kembali ${_uang(r.piutangPinjaman)}'}';
-}
-
 pw.Widget _tabelPerDanaPdf(DataLaporan data, {required bool mutasiBuku}) {
   final baris = rekapPerDanaPdf(data);
   if (baris.isEmpty) {
@@ -702,7 +690,7 @@ const _jenisPiutang = {
 };
 
 @visibleForTesting
-({int saldoAkhir, int piutang, int selisih}) ringkasanBukuPdf(
+({int saldoAkhir, int piutang, int selisih}) ringkasanSaldoPdf(
   DataLaporan data,
 ) {
   final saldo = data.totalDana.saldo + data.ringkas.piutangPinjaman;
@@ -787,7 +775,7 @@ Future<BerkasPdf> buatPdfGlobal(
         : saldoBawaan!.kas;
     final kasJeda = data.kasAwal - kasSebelumnya;
     final namaBuku = data.filter.buku?.s('nama') ?? '';
-    final rekapBuku = ringkasanBukuPdf(data);
+    final saldo = ringkasanSaldoPdf(data);
     final (diterima: uangDiterima, selisih: selisihKas) = ringkasanKasPdf(data);
     final pemasukan = _kotakRingkasan(
       berkala ? 'Pemasukan $namaBuku' : 'Pemasukan dalam rentang ini',
@@ -873,31 +861,29 @@ Future<BerkasPdf> buatPdfGlobal(
     );
     isi.addAll([
       _judul('Ringkasan keuangan'),
-      if (berkala) ...[
-        _kotakRingkasan(
-          'Posisi akhir $namaBuku',
-          [
-            (
-              'Total saldo akhir',
-              _uang(rekapBuku.saldoAkhir),
-              WarnaKeuangan.kas,
-            ),
-            ('Uang kas di tangan', _uang(r.kas), WarnaKeuangan.kas),
-            ('Total piutang', _uang(rekapBuku.piutang), WarnaKeuangan.upah),
-          ],
+      _kotakRingkasan(
+        berkala ? 'Posisi akhir $namaBuku' : 'Posisi akhir rentang',
+        [
+          ('Uang kas di tangan', _uang(r.kas), WarnaKeuangan.kas),
           (
-            rekapBuku.selisih == 0
-                ? 'Uang kas di tangan + total piutang'
-                : 'Selisih saldo akhir dengan kas dan piutang',
-            _uang(
-              rekapBuku.selisih == 0
-                  ? r.kas + rekapBuku.piutang
-                  : rekapBuku.selisih,
-            ),
-            WarnaKeuangan.kas,
+            'Belum diterima (piutang)',
+            '${saldo.selisih == 0 ? '+ ' : ''}${_uang(saldo.piutang)}',
+            WarnaKeuangan.upah,
           ),
-          aksen: WarnaKeuangan.kas,
+        ],
+        (
+          'Total saldo akhir',
+          '${saldo.selisih == 0 ? '= ' : ''}${_uang(saldo.saldoAkhir)}',
+          WarnaKeuangan.kas,
         ),
+        aksen: WarnaKeuangan.kas,
+      ),
+      if (saldo.selisih != 0)
+        pw.Text(
+          'Selisih saldo akhir dengan kas dan piutang: ${_uang(saldo.selisih)}.',
+          style: const pw.TextStyle(fontSize: 8),
+        ),
+      if (berkala) ...[
         kas,
         if (saldoBawaan != null) _saldoBawaanPdf(saldoBawaan),
         pemasukan,
@@ -914,14 +900,6 @@ Future<BerkasPdf> buatPdfGlobal(
           style: const pw.TextStyle(fontSize: 8),
         ),
       _tabelPerDanaPdf(data, mutasiBuku: berkala),
-      if (!berkala)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 5, bottom: 3),
-          child: pw.Text(
-            persamaanDanaPdf(data),
-            style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-          ),
-        ),
       pw.Text(
         'Dapat: bagian pemasukan sesuai persen. Dipakai: pengeluaran. Lainnya: pindah dana, pinjaman, pengembalian, dan penghapusan piutang.',
         style: const pw.TextStyle(fontSize: 8),
@@ -930,12 +908,12 @@ Future<BerkasPdf> buatPdfGlobal(
         pw.NewPage(freeSpace: 105),
         _judul('Saldo akhir per dana'),
         _saldoAkhirDanaPdf(data, namaBuku),
-        if (r.piutangPinjaman > 0)
-          pw.Text(
-            'Total saldo akhir mencakup saldo dana dan pinjaman yang belum kembali (${_uang(r.piutangPinjaman)}).',
-            style: const pw.TextStyle(fontSize: 8),
-          ),
       ],
+      if (r.piutangPinjaman > 0)
+        pw.Text(
+          'Pinjaman yang belum kembali (${_uang(r.piutangPinjaman)}) termasuk piutang, bukan saldo dana.',
+          style: const pw.TextStyle(fontSize: 8),
+        ),
       if (!berkala && r.tercatat > 0 && data.dana.isNotEmpty) _grafikDana(data),
       if (!berkala && r.tercatat > 0)
         pw.Wrap(
@@ -973,7 +951,7 @@ Future<BerkasPdf> buatPdfGlobal(
           ),
         ],
         pw.Text(
-          'Total piutang: ${_uang(rekapBuku.piutang)}',
+          'Total piutang: ${_uang(saldo.piutang)}',
           style: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
             fontSize: 9,

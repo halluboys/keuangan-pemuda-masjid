@@ -107,16 +107,12 @@ void main() {
         expect(rekap.map((r) => r.poin), [4000, 3000, 3000, 10000]);
         expect(rekap.singleWhere((r) => r.dana == danaKas).lainnya, -125000);
         expect(rekap.last.sisa, 375000);
-        expect(ringkasanBukuPdf(data), (
+        expect(ringkasanSaldoPdf(data), (
           saldoAkhir: 500000,
           piutang: 125000,
           selisih: 0,
         ));
         expect(data.saldoBawaan?.kas, periode == null ? null : 500000);
-        expect(
-          persamaanDanaPdf(data),
-          'Total sisa Rp 375.000 = uang kas Rp 375.000 + belum diterima Rp 125.000 − pinjaman belum kembali Rp 125.000',
-        );
         expect(
           (await buatPdfGlobal(data, JenisLaporan.global)).bytes,
           isNotEmpty,
@@ -188,7 +184,7 @@ void main() {
       expect(kedua.kasAwal, 400000);
       expect(kedua.pengembalianPinjaman, 0);
       expect(ringkasanKasPdf(kedua).selisih, 0);
-      expect(ringkasanBukuPdf(kedua), (
+      expect(ringkasanSaldoPdf(kedua), (
         saldoAkhir: 500000,
         piutang: 100000,
         selisih: 0,
