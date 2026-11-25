@@ -265,11 +265,13 @@ class AppDatabase extends ChangeNotifier {
       )).firstOrNull?.s('nilai') ??
       '';
 
-  bool perluCadangan(String tanggal) {
+  int? usiaCadangan(String tanggal) {
     final terakhir = DateTime.tryParse('${tanggal}T00:00:00Z');
-    return terakhir == null ||
-        DateTime.parse('${hariIni}T00:00:00Z').difference(terakhir).inDays > 7;
+    if (terakhir == null) return null;
+    return DateTime.parse('${hariIni}T00:00:00Z').difference(terakhir).inDays;
   }
+
+  bool perluCadangan(String tanggal) => (usiaCadangan(tanggal) ?? 8) > 7;
 
   Future<void> tandaiEksporCadangan() => _ubah((db) async {
     await db.insert('pengaturan', {

@@ -159,6 +159,30 @@ class _CadanganState extends State<Cadangan> {
               'File tidak dienkripsi dan tidak dilindungi PIN.',
             ),
           ),
+          FutureBuilder<String>(
+            future: store.cadanganTerakhir(),
+            builder: (context, snapshot) {
+              final tanggal = snapshot.data;
+              if (tanggal == null) return const SizedBox.shrink();
+              final usia = store.usiaCadangan(tanggal);
+              final perlu = store.perluCadangan(tanggal);
+              return Card(
+                child: ListTile(
+                  leading: Icon(
+                    perlu ? Icons.warning_rounded : Icons.backup_rounded,
+                  ),
+                  title: Text(switch (usia) {
+                    null => 'Belum ada ekspor cadangan tercatat',
+                    <= 0 => 'Ekspor cadangan terakhir: hari ini',
+                    _ => 'Ekspor cadangan terakhir: $usia hari lalu',
+                  }),
+                  subtitle: perlu
+                      ? const Text('Simpan salinan baru di luar HP.')
+                      : null,
+                ),
+              );
+            },
+          ),
           if (sibuk) const LinearProgressIndicator(),
           ListTile(
             leading: const Icon(Icons.download_outlined),

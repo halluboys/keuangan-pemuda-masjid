@@ -73,6 +73,20 @@ void main() {
       tester,
       () => find.text('Piutang pemberi kerja').evaluate().isNotEmpty,
     );
+    expect(find.text('Simpan cadangan di luar HP'), findsNothing);
+    await tester.tap(find.byTooltip('Pengaturan'));
+    await tunggu(tester, () => find.text('Cadangan').evaluate().isNotEmpty);
+    await tester.ensureVisible(find.text('Cadangan'));
+    await tester.tap(find.text('Cadangan'));
+    await tunggu(
+      tester,
+      () =>
+          find.text('Belum ada ekspor cadangan tercatat').evaluate().isNotEmpty,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     final kas = find.text('Uang kas nyata');
     await tester.ensureVisible(kas);
     await tester.tap(kas);
