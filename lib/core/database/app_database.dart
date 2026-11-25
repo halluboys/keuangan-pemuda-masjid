@@ -30,7 +30,10 @@ class AppDatabase extends ChangeNotifier {
   final String? _path;
   final DateTime Function() _sekarang;
   Future<Database>? _connection;
-  static const versi = 1;
+  static const versi = 2;
+  static const _bebas = 0;
+  static const _setelahTutup = 1;
+  static const _liburanLama = 2;
   static const _transaksi = {
     'pekerjaan',
     'denda',
@@ -48,9 +51,12 @@ class AppDatabase extends ChangeNotifier {
     options: OpenDatabaseOptions(
       version: versi,
       onConfigure: (db) async {
-        await db.execute('PRAGMA foreign_keys = ON');
+        if (await db.getVersion() != 1) {
+          await db.execute('PRAGMA foreign_keys = ON');
+        }
         await db.rawQuery('PRAGMA journal_mode = WAL');
       },
+      onOpen: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
         for (final sql in skema) {
           await db.execute(sql);
@@ -63,6 +69,57 @@ class AppDatabase extends ChangeNotifier {
             'nama': e.key,
             'dana_id': e.value,
           });
+        }
+      },
+      onUpgrade: (db, lama, _) async {
+        if (lama < 2) {
+          await db.execute(
+            'ALTER TABLE persentase_periode ADD COLUMN terkunci INTEGER NOT NULL DEFAULT 0 CHECK(terkunci IN (0,1,2))',
+          );
+          await db.execute(
+            'ALTER TABLE persentase_periode ADD COLUMN alokasi_aktif INTEGER NOT NULL DEFAULT 1 CHECK(alokasi_aktif IN (0,1))',
+          );
+          await db.update(
+            'persentase_periode',
+            {'terkunci': _liburanLama},
+            where: 'dana_id=?',
+            whereArgs: [danaKegiatan],
+          );
+          await db.execute(
+            skemaPekerjaan.replaceFirst('pekerjaan(', 'pekerjaan_baru('),
+          );
+          const kolom =
+              'id,kode,periode_id,nama,pemberi,tanggal,nominal,status,catatan,created_at,updated_at,dibatalkan_at,alasan_batal';
+          await db.execute(
+            'INSERT INTO pekerjaan_baru ($kolom) SELECT $kolom FROM pekerjaan',
+          );
+          await db.execute('DROP TABLE pekerjaan');
+          await db.execute('ALTER TABLE pekerjaan_baru RENAME TO pekerjaan');
+          await db.execute(skemaHariPekerjaan);
+          await db.execute(
+            'INSERT INTO hari_pekerjaan SELECT id,tanggal FROM pekerjaan',
+          );
+          await db.execute(
+            'ALTER TABLE peserta_pekerjaan RENAME TO peserta_pekerjaan_lama',
+          );
+          await db.execute(skemaPesertaPekerjaan);
+          await db.execute('''
+            INSERT INTO peserta_pekerjaan(pekerjaan_id,tanggal,anggota_id,hadir)
+            SELECT s.pekerjaan_id,p.tanggal,s.anggota_id,s.hadir
+            FROM peserta_pekerjaan_lama s JOIN pekerjaan p ON p.id=s.pekerjaan_id
+          ''');
+          await db.execute('DROP TABLE peserta_pekerjaan_lama');
+          await db.execute(
+            "ALTER TABLE denda ADD COLUMN tanggal TEXT NOT NULL DEFAULT ''",
+          );
+          await db.execute(
+            'UPDATE denda SET tanggal=(SELECT p.tanggal FROM pekerjaan p WHERE p.id=denda.pekerjaan_id)',
+          );
+          await db.execute('DROP INDEX satu_denda_aktif');
+          await db.execute(indeksDendaAktif);
+          if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
+            throw StateError('Hubungan data pembukuan tidak sah.');
+          }
         }
       },
     ),
@@ -169,6 +226,19 @@ class AppDatabase extends ChangeNotifier {
     return id;
   }
 
+  Future<String> bacaTema() async =>
+      (await baca(
+        "SELECT nilai FROM pengaturan WHERE kunci='tema'",
+      )).firstOrNull?.s('nilai') ??
+      '';
+
+  Future<void> simpanTema(String nilai) => _ubah((db) async {
+    await db.insert('pengaturan', {
+      'kunci': 'tema',
+      'nilai': nilai,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  });
+
   Future<void> simpanOrganisasi(String nama, String alamat, Uint8List? foto) =>
       _ubah((db) async {
         final nilai = {
@@ -190,8 +260,9 @@ class AppDatabase extends ChangeNotifier {
     String nama,
     String tanggal,
     Map<int, int> persentase,
-    Map<int, String> namaDana,
-  ) => _ubah((db) async {
+    Map<int, String> namaDana, {
+    Set<int>? terkunci,
+  }) => _ubah((db) async {
     if (await bukuAktif(db) != null) {
       throw StateError('Masih ada buku yang terbuka.');
     }
@@ -208,23 +279,50 @@ class AppDatabase extends ChangeNotifier {
       );
     }
     alokasiDana(0, persentase);
+    final danaLama = sebelumnya == null
+        ? <Baris>[]
+        : await db.query(
+            'persentase_periode',
+            where: 'periode_id=?',
+            whereArgs: [sebelumnya.n('id')],
+          );
     final id = await db.insert('periode_buku', {
       'nama': _isi(nama, 'Nama periode'),
       'tanggal_buka': tanggal,
     });
     for (final e in persentase.entries) {
       final label = _isi(namaDana[e.key] ?? '', 'Nama dana');
-      await db.update(
-        'dana',
-        {'nama': label},
-        where: 'id=?',
-        whereArgs: [e.key],
-      );
+      final dana = e.key <= 0
+          ? await db.insert('dana', {'nama': label})
+          : e.key;
+      if (e.key > 0) {
+        await db.update(
+          'dana',
+          {'nama': label},
+          where: 'id=?',
+          whereArgs: [dana],
+        );
+      }
       await db.insert('persentase_periode', {
         'periode_id': id,
-        'dana_id': e.key,
+        'dana_id': dana,
         'nama': label,
         'basis_poin': e.value,
+        'terkunci': terkunci == null && e.key == danaKegiatan
+            ? _liburanLama
+            : (terkunci?.contains(e.key) ?? false)
+            ? _setelahTutup
+            : _bebas,
+      });
+    }
+    for (final d in danaLama.where(
+      (d) => !persentase.containsKey(d.n('dana_id')),
+    )) {
+      await db.insert('persentase_periode', {
+        ...d,
+        'periode_id': id,
+        'basis_poin': 0,
+        'alokasi_aktif': 0,
       });
     }
     for (final tabel in ['penerimaan_upah', 'pembayaran_denda']) {
@@ -273,7 +371,7 @@ class AppDatabase extends ChangeNotifier {
 
   Future<int> simpanPekerjaan(
     Baris nilai,
-    Map<int, Kehadiran> peserta, {
+    Map<String, Map<int, Kehadiran>> hariKerja, {
     int? id,
     bool finalkan = false,
     String alasan = '',
@@ -282,13 +380,19 @@ class AppDatabase extends ChangeNotifier {
     final buku = await _buku(db, lama?['periode_id'] as int?);
     final upah = nilai.n('nominal');
     _nominal(upah);
-    _tanggal(nilai.s('tanggal'), awal: buku.s('tanggal_buka'));
+    if (hariKerja.isEmpty) {
+      throw StateError('Tambahkan setidaknya satu hari kerja.');
+    }
+    final tanggal = hariKerja.keys.toList()..sort();
+    for (final hari in tanggal) {
+      _tanggal(hari, awal: buku.s('tanggal_buka'));
+    }
     final denda = finalkan
-        ? dasarDenda(
-            upah,
-            peserta.values.where((s) => s == Kehadiran.hadir).length,
-          )
-        : 0;
+        ? hitungDendaHarian(upah, [
+            for (final hari in tanggal)
+              hariKerja[hari]!.values.where((s) => s == Kehadiran.hadir).length,
+          ])
+        : const <int>[];
     if (lama?.s('status') == 'batal') {
       throw StateError('Pekerjaan sudah dibatalkan.');
     }
@@ -308,7 +412,7 @@ class AppDatabase extends ChangeNotifier {
         [id, id],
       )).single.s('tanggal');
       if (tanggalPelunasan.isNotEmpty &&
-          nilai.s('tanggal').compareTo(tanggalPelunasan) > 0) {
+          tanggal.first.compareTo(tanggalPelunasan) > 0) {
         throw StateError(
           'Tanggal pekerjaan tidak boleh melewati tanggal penerimaan atau penghapusan upah.',
         );
@@ -318,15 +422,24 @@ class AppDatabase extends ChangeNotifier {
     final data = {
       'periode_id': buku.n('id'),
       'nama': _isi(nilai.s('nama'), 'Nama pekerjaan'),
-      'jenis': _isi(nilai.s('jenis'), 'Jenis pekerjaan'),
-      for (final k in ['pemberi', 'tanggal', 'catatan']) k: nilai.s(k).trim(),
+      for (final k in ['pemberi', 'catatan']) k: nilai.s(k).trim(),
+      'tanggal': tanggal.first,
       'nominal': upah,
       'status': finalkan ? 'final' : 'draf',
     };
     final pk = id ?? await _transaksiBaru(db, 'pekerjaan', data);
+    final pesertaAudit = {
+      for (final hari in tanggal)
+        hari: hariKerja[hari]!.map((k, v) => MapEntry('$k', v.name)),
+    };
     if (id != null) {
       final lamaPeserta = await db.query(
         'peserta_pekerjaan',
+        where: 'pekerjaan_id=?',
+        whereArgs: [id],
+      );
+      final lamaHari = await db.query(
+        'hari_pekerjaan',
         where: 'pekerjaan_id=?',
         whereArgs: [id],
       );
@@ -341,32 +454,39 @@ class AppDatabase extends ChangeNotifier {
         where: 'pekerjaan_id=?',
         whereArgs: [id],
       );
+      await db.delete(
+        'hari_pekerjaan',
+        where: 'pekerjaan_id=?',
+        whereArgs: [id],
+      );
       await _audit(
         db,
         'pekerjaan',
         pk,
         'ubah',
-        lama: {...?lama, 'peserta': lamaPeserta},
-        baru: {
-          ...data,
-          'peserta': peserta.map((k, v) => MapEntry('$k', v.name)),
-        },
+        lama: {...?lama, 'hari': lamaHari, 'peserta': lamaPeserta},
+        baru: {...data, 'peserta': pesertaAudit},
         alasan: alasan,
       );
     }
-    for (final e in peserta.entries) {
-      await db.insert('peserta_pekerjaan', {
-        'pekerjaan_id': pk,
-        'anggota_id': e.key,
-        'hadir': e.value.name,
-      });
-      if (finalkan && e.value == Kehadiran.tidakHadir) {
-        await _transaksiBaru(db, 'denda', {
+    for (final (index, hari) in tanggal.indexed) {
+      await db.insert('hari_pekerjaan', {'pekerjaan_id': pk, 'tanggal': hari});
+      for (final e in hariKerja[hari]!.entries) {
+        await db.insert('peserta_pekerjaan', {
           'pekerjaan_id': pk,
+          'tanggal': hari,
           'anggota_id': e.key,
-          'periode_id': buku.n('id'),
-          'nominal': denda,
+          'hadir': e.value.name,
         });
+        if (finalkan && e.value == Kehadiran.tidakHadir) {
+          await _transaksiBaru(db, 'denda', {
+            'pekerjaan_id': pk,
+            'tanggal': hari,
+            'anggota_id': e.key,
+            'periode_id': buku.n('id'),
+            'nominal': denda[index],
+          });
+        }
       }
     }
     if (finalkan) {
@@ -375,10 +495,7 @@ class AppDatabase extends ChangeNotifier {
         'pekerjaan',
         pk,
         'finalkan',
-        baru: {
-          ...data,
-          'peserta': peserta.map((k, v) => MapEntry('$k', v.name)),
-        },
+        baru: {...data, 'peserta': pesertaAudit},
         alasan: alasan,
       );
     }
@@ -436,15 +553,8 @@ class AppDatabase extends ChangeNotifier {
             'SELECT MAX(tanggal_tutup) tanggal FROM periode_buku',
           )).single.s('tanggal');
     final asal = await _baris(db, 'periode_buku', sumber.n('periode_id'));
-    final tglSumber = jenis == 'upah'
-        ? sumber.s('tanggal')
-        : (await _baris(
-            db,
-            'pekerjaan',
-            sumber.n('pekerjaan_id'),
-          )).s('tanggal');
     final awal = [
-      tglSumber,
+      sumber.s('tanggal'),
       if (buku != null) buku.s('tanggal_buka'),
       if (buku == null) tutupTerakhir,
       if (buku?.n('id') != asal.n('id')) asal.s('tanggal_tutup'),
@@ -540,6 +650,61 @@ class AppDatabase extends ChangeNotifier {
     }),
   );
 
+  Future<List<Baris>> danaPeriode(int id) => baca(
+    'SELECT dana_id id,* FROM persentase_periode WHERE periode_id=? ORDER BY alokasi_aktif DESC,dana_id',
+    [id],
+  );
+
+  Future<void> cekPenggunaanDana(
+    int periode,
+    int dana,
+    int nominal, {
+    bool liburan = false,
+  }) async =>
+      _cekSumberDana(await _db, periode, dana, nominal, liburan: liburan);
+
+  Future<void> _cekSumberDana(
+    DatabaseExecutor db,
+    int periode,
+    int dana,
+    int nominal, {
+    bool liburan = false,
+  }) async {
+    final baris = (await db.query(
+      'persentase_periode',
+      where: 'periode_id=? AND dana_id=?',
+      whereArgs: [periode, dana],
+    )).firstOrNull;
+    if (baris == null) throw StateError('Dana tidak tersedia pada buku ini.');
+    if (liburan &&
+        dana != danaKegiatan &&
+        await _sum(
+              db,
+              'SELECT COUNT(*) FROM persentase_periode WHERE periode_id=? AND terkunci=? AND alokasi_aktif=1',
+              [periode, _liburanLama],
+            ) >
+            0) {
+      throw StateError(
+        'Liburan hanya boleh menggunakan Dana Kegiatan & Liburan.',
+      );
+    }
+    final kunci = baris.n('terkunci');
+    final terkunci =
+        kunci == _setelahTutup || (kunci == _liburanLama && liburan);
+    if (terkunci || baris.n('alokasi_aktif') == 0) {
+      final ringkas = await _ringkasan(db, periode);
+      final saldo = ringkas.dana[dana]!;
+      if (terkunci && nominal > saldoDariBukuTertutup(saldo)) {
+        throw StateError(
+          '${baris.s('nama')} hanya boleh menggunakan saldo bawaan dari buku yang sudah ditutup.',
+        );
+      }
+      if (baris.n('alokasi_aktif') == 0 && nominal > saldo.saldo) {
+        throw StateError('Nominal melebihi saldo bawaan ${baris.s('nama')}.');
+      }
+    }
+  }
+
   Future<int> catatKas(String tabel, Baris data) => _ubah((db) async {
     final buku = await _buku(db);
     final id = buku.n('id');
@@ -561,10 +726,13 @@ class AppDatabase extends ChangeNotifier {
           'kategori_pengeluaran',
           kategori,
         );
-        if (kategoriBaris.s('nama') == 'Liburan Anggota') {
-          final ringkas = await _ringkasan(db, id);
-          cekDanaLiburan(ringkas.dana[danaKegiatan]!, dana, nominal);
-        }
+        await _cekSumberDana(
+          db,
+          id,
+          dana,
+          nominal,
+          liburan: kategoriBaris.s('nama') == 'Liburan Anggota',
+        );
         final kegiatan = data.s('kegiatan').trim();
         int? kegiatanId;
         if (kegiatan.isNotEmpty) {
@@ -595,6 +763,15 @@ class AppDatabase extends ChangeNotifier {
       case 'pemindahan_dana':
         if (data.n('dari') == data.n('ke')) {
           throw StateError('Pilih dua dana yang berbeda.');
+        }
+        await _cekSumberDana(db, id, data.n('dari'), nominal);
+        if (await _sum(
+              db,
+              'SELECT COUNT(*) FROM persentase_periode WHERE periode_id=? AND dana_id=? AND alokasi_aktif=1',
+              [id, data.n('ke')],
+            ) ==
+            0) {
+          throw StateError('Dana tujuan tidak aktif pada buku ini.');
         }
         nilai.addAll({
           'dari': data.n('dari'),
@@ -635,7 +812,7 @@ class AppDatabase extends ChangeNotifier {
             ? """SELECT p.id,p.periode_id,p.nominal,p.nama,p.tanggal,
                COALESCE(NULLIF(p.pemberi,''),'Pemberi kerja belum diisi') pihak
                FROM pekerjaan p WHERE p.status='final'"""
-            : """SELECT d.id,d.periode_id,d.nominal,p.nama,p.tanggal,a.nama pihak FROM denda d
+            : """SELECT d.id,d.periode_id,d.nominal,p.nama,d.tanggal,a.nama pihak FROM denda d
                JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
                WHERE d.status='aktif'""",
       )) {
@@ -674,7 +851,7 @@ class AppDatabase extends ChangeNotifier {
   Future<Map<int, int>> _persentase(DatabaseExecutor db, int periode) async => {
     for (final r in await db.query(
       'persentase_periode',
-      where: 'periode_id=?',
+      where: 'periode_id=? AND alokasi_aktif=1',
       whereArgs: [periode],
     ))
       r.n('dana_id'): r.n('basis_poin'),
@@ -791,8 +968,8 @@ class AppDatabase extends ChangeNotifier {
     final lainnya = await total('pemasukan_lain');
     final denda = await _sum(
       db,
-      """SELECT COALESCE(SUM(d.nominal),0) FROM denda d
-      JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.periode_id=? AND d.status='aktif'${hingga == null ? '' : ' AND p.tanggal<=?'}""",
+      """SELECT COALESCE(SUM(nominal),0) FROM denda
+      WHERE periode_id=? AND status='aktif'$batas""",
       [id, ...batasArg],
     );
     final tercatat = await total('pekerjaan', 'final') + denda + lainnya;
@@ -873,6 +1050,19 @@ class AppDatabase extends ChangeNotifier {
         );
       }
     }
+    if (await _sum(
+          db,
+          '''
+      SELECT COUNT(*) FROM hari_pekerjaan h JOIN pekerjaan p ON p.id=h.pekerjaan_id
+      WHERE p.periode_id=? AND p.status='final' AND h.tanggal>?
+      ''',
+          [id, tanggal],
+        ) >
+        0) {
+      throw StateError(
+        'Tanggal penutupan tidak boleh mendahului hari kerja yang masih aktif.',
+      );
+    }
     final ringkas = await _ringkasan(db, id);
     final hutang = await _piutang(db, id);
     if (!ringkas.seimbang ||
@@ -925,6 +1115,7 @@ class AppDatabase extends ChangeNotifier {
     'kategori_pengeluaran',
     'kegiatan',
     'pekerjaan',
+    'hari_pekerjaan',
     'peserta_pekerjaan',
     'denda',
     'penerimaan_upah',
@@ -938,8 +1129,12 @@ class AppDatabase extends ChangeNotifier {
     'log_audit',
   ];
 
-  Future<Map<String, List<Baris>>> _salin(DatabaseExecutor db) async => {
-    for (final t in _tabelBackup) t: await db.query(t),
+  Future<Map<String, List<Baris>>> _salin(
+    DatabaseExecutor db, {
+    bool lama = false,
+  }) async => {
+    for (final t in _tabelBackup)
+      if (!lama || t != 'hari_pekerjaan') t: await db.query(t),
   };
 
   Future<void> _tulis(Transaction db, Map<String, List<Baris>> data) async {
@@ -980,14 +1175,42 @@ class AppDatabase extends ChangeNotifier {
     late Map<String, List<Baris>> data;
     try {
       final cek = await backup.rawQuery('PRAGMA quick_check');
-      if (await backup.getVersion() != versi ||
+      final versiCadangan = await backup.getVersion();
+      if ((versiCadangan != 1 && versiCadangan != versi) ||
           cek.length != 1 ||
           cek.single.values.single != 'ok') {
         throw const FormatException(
           'File bukan cadangan Pemuda Masjid yang didukung.',
         );
       }
-      data = await _salin(backup);
+      data = await _salin(backup, lama: versiCadangan == 1);
+      if (versiCadangan == 1) {
+        final hari = {
+          for (final p in data['pekerjaan']!) p.n('id'): p.s('tanggal'),
+        };
+        data['hari_pekerjaan'] = [
+          for (final e in hari.entries)
+            {'pekerjaan_id': e.key, 'tanggal': e.value},
+        ];
+        for (final tabel in ['peserta_pekerjaan', 'denda']) {
+          data[tabel] = [
+            for (final r in data[tabel]!)
+              {...r, 'tanggal': hari[r.n('pekerjaan_id')]},
+          ];
+        }
+        data['pekerjaan'] = [
+          for (final p in data['pekerjaan']!) {...p}..remove('jenis'),
+        ];
+        data['persentase_periode'] = [
+          for (final d in data['persentase_periode']!)
+            {
+              ...d,
+              'terkunci': d.n('dana_id') == danaKegiatan
+                  ? _liburanLama
+                  : _bebas,
+            },
+        ];
+      }
     } finally {
       await backup.close();
     }

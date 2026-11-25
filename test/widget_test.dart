@@ -5,6 +5,7 @@ import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> tunggu(WidgetTester tester, bool Function() siap) async {
@@ -33,6 +34,101 @@ void main() {
     await store.close();
     store.dispose();
   });
+
+  testWidgets(
+    'pilihan tema dimulai dari sistem dan Gelap bertahan saat app dibuka kembali',
+    (tester) async {
+      await tester.runAsync(() async {
+        await store.simpanOrganisasi('Pemuda Masjid', '', null);
+        await store.bukaBuku(
+          'Aktif',
+          store.hariIni,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+      });
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () => find.byTooltip('Pengaturan').evaluate().isNotEmpty,
+      );
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.system,
+      );
+      await tester.tap(find.byTooltip('Pengaturan'));
+      await tunggu(tester, () => find.text('Tema').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tema'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gelap'));
+      await tunggu(
+        tester,
+        () =>
+            tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode ==
+            ThemeMode.dark,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () =>
+            tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode ==
+            ThemeMode.dark,
+      );
+      await tunggu(
+        tester,
+        () => find.text('Pemasukan tercatat').evaluate().isNotEmpty,
+      );
+    },
+  );
+
+  testWidgets(
+    'alokasi lima dana menyisakan persentase dan tidak bisa melampaui 100%',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: FormBuku(store: store)));
+      final tambah = find.text('Tambah dana');
+      Finder persen(int i) =>
+          find.widgetWithText(TextFormField, 'Persentase dana $i (%)');
+      await tunggu(tester, () => persen(1).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.enterText(persen(1), '20');
+      await tester.pump();
+      expect(find.text('Sisa persentase: 20%'), findsOneWidget);
+      await tester.ensureVisible(tambah);
+      await tester.pumpAndSettle();
+      await tester.tap(tambah);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(tambah);
+      await tester.pumpAndSettle();
+      await tester.tap(tambah);
+      await tester.pumpAndSettle();
+      expect(persen(5), findsOneWidget);
+      await tester.ensureVisible(persen(4));
+      await tester.enterText(persen(4), '12');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(persen(5));
+      await tester.enterText(persen(5), '9');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: persen(5),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        '0',
+      );
+      final simpan = find.widgetWithText(FilledButton, 'Buka buku');
+      expect(tester.widget<FilledButton>(simpan).onPressed, isNull);
+      await tester.enterText(persen(5), '8');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(simpan).onPressed, isNotNull);
+    },
+  );
 
   testWidgets('tombol tambah kas tidak tampil saat melihat buku lama', (
     tester,

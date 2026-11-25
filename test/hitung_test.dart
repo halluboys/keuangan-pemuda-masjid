@@ -17,6 +17,27 @@ void main() {
     });
   });
 
+  test(
+    'denda harian membagi total upah merata lalu membagi dengan jumlah hadir',
+    () {
+      expect(hitungDendaHarian(2000000, [15, 19]), [66667, 52632]);
+      expect(hitungDendaHarian(2000000, [19]), [105263]);
+      expect(hitungDendaHarian(5, [3, 1]), [1, 3]);
+      expect(() => hitungDendaHarian(2000000, [15, 0]), throwsStateError);
+    },
+  );
+
+  test('lima dana termasuk tanpa Kas tetap membagi seluruh rupiah', () {
+    expect(alokasiDana(101, {1: 4000, 2: 2000, 4: 1500, 5: 1500, 6: 1000}), {
+      1: 41,
+      2: 20,
+      4: 15,
+      5: 15,
+      6: 10,
+    });
+    expect(() => alokasiDana(101, {1: 4000, 2: 6001}), throwsStateError);
+  });
+
   test('alokasi atas 10 juta tercatat, bukan 8 juta diterima', () {
     final buku = hitungBuku(
       tercatat: 10000000,

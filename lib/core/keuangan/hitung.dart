@@ -1,4 +1,14 @@
-enum Kehadiran { hadir, tidakHadir, izin }
+enum Kehadiran { hadir, tidakHadir, izin, sakit }
+
+const labelKehadiran = {
+  Kehadiran.hadir: 'Hadir',
+  Kehadiran.tidakHadir: 'Alpa',
+  Kehadiran.izin: 'Izin',
+  Kehadiran.sakit: 'Sakit',
+};
+
+String teksKehadiran(String nilai) =>
+    labelKehadiran[Kehadiran.values.byName(nilai)]!;
 
 const danaKegiatan = 1;
 const danaSosial = 2;
@@ -13,12 +23,17 @@ int dasarDenda(int upah, int hadir) {
   return upah ~/ hadir + (sisa >= (hadir + 1) ~/ 2 ? 1 : 0);
 }
 
+List<int> hitungDendaHarian(int upah, List<int> hadir) {
+  if (hadir.isEmpty || hadir.any((n) => n <= 0)) {
+    throw StateError('Setiap hari kerja harus memiliki anggota yang hadir.');
+  }
+  return [for (final n in hadir) dasarDenda(upah, hadir.length * n)];
+}
+
 Map<int, int> alokasiDana(int total, Map<int, int> persentase) {
-  if (persentase.length != danaBawaan.length ||
-      !danaBawaan.keys.every(persentase.containsKey) ||
-      persentase.values.any((v) => v < 0) ||
+  if (persentase.values.any((v) => v < 0) ||
       jumlah(persentase.values) != 10000) {
-    throw StateError('Total persentase ketiga dana harus 100%.');
+    throw StateError('Total persentase dana harus 100%.');
   }
   final hasil = persentase.map(
     (id, poin) => MapEntry(
@@ -26,7 +41,15 @@ Map<int, int> alokasiDana(int total, Map<int, int> persentase) {
       (total ~/ 10000) * poin + ((total % 10000) * poin) ~/ 10000,
     ),
   );
-  hasil[danaKas] = hasil[danaKas]! + total - jumlah(hasil.values);
+  final sisa = total - jumlah(hasil.values);
+  final pembulatan = persentase.containsKey(danaKas)
+      ? danaKas
+      : (persentase.keys.toList()..sort((a, b) {
+              final beda = persentase[b]!.compareTo(persentase[a]!);
+              return beda == 0 ? a.compareTo(b) : beda;
+            }))
+            .first;
+  hasil[pembulatan] = hasil[pembulatan]! + sisa;
   return hasil;
 }
 
@@ -42,18 +65,8 @@ typedef SaldoDana = ({
   int saldo,
 });
 
-void cekDanaLiburan(SaldoDana kegiatan, int dana, int nominal) {
-  final tersedia =
-      kegiatan.awal -
-      kegiatan.pengeluaran -
-      kegiatan.keluar -
-      kegiatan.penghapusan;
-  if (dana != danaKegiatan || nominal > tersedia) {
-    throw StateError(
-      'Liburan hanya boleh menggunakan sisa Dana Kegiatan & Liburan dari buku yang sudah ditutup.',
-    );
-  }
-}
+int saldoDariBukuTertutup(SaldoDana dana) =>
+    dana.awal - dana.pengeluaran - dana.keluar - dana.penghapusan;
 
 typedef Ringkasan = ({
   int tercatat,
@@ -81,20 +94,28 @@ Ringkasan hitungBuku({
 }) {
   final alokasi = alokasiDana(tercatat, persentase);
   final dana = <int, SaldoDana>{};
-  for (final id in alokasi.keys) {
+  for (final id in {
+    ...alokasi.keys,
+    ...saldoAwal.keys,
+    ...pengeluaran.keys,
+    ...pindahMasuk.keys,
+    ...pindahKeluar.keys,
+    ...penghapusan.keys,
+  }) {
     final awal = saldoAwal[id] ?? 0;
     final biaya = pengeluaran[id] ?? 0;
     final masuk = pindahMasuk[id] ?? 0;
     final keluar = pindahKeluar[id] ?? 0;
     final hapus = penghapusan[id] ?? 0;
+    final bagian = alokasi[id] ?? 0;
     dana[id] = (
       awal: awal,
-      alokasi: alokasi[id]!,
+      alokasi: bagian,
       pengeluaran: biaya,
       masuk: masuk,
       keluar: keluar,
       penghapusan: hapus,
-      saldo: awal + alokasi[id]! - biaya + masuk - keluar - hapus,
+      saldo: awal + bagian - biaya + masuk - keluar - hapus,
     );
   }
   final biaya = jumlah(pengeluaran.values);

@@ -166,13 +166,12 @@ class _DaftarDendaState extends State<DaftarDenda> {
       Expanded(
         child: DataView(
           store: widget.store,
-          muat: () => widget.store.baca(
-            """SELECT d.*,a.nama anggota,p.nama pekerjaan,p.tanggal,
+          muat: () =>
+              widget.store.baca("""SELECT d.*,a.nama anggota,p.nama pekerjaan,
       COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
       COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
       FROM denda d JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
-      ORDER BY p.tanggal DESC,d.id DESC""",
-          ),
+      ORDER BY d.tanggal DESC,d.id DESC"""),
           builder: (context, data) {
             String status(Baris r) => r.s('status') == 'batal'
                 ? 'Dibatalkan'
@@ -189,7 +188,9 @@ class _DaftarDendaState extends State<DaftarDenda> {
                 final r = rows[i];
                 return ListTile(
                   title: Text(r.s('anggota')),
-                  subtitle: Text('${r.s('pekerjaan')} • ${status(r)}'),
+                  subtitle: Text(
+                    '${r.s('pekerjaan')} • ${tanggalTeks(r.s('tanggal'))} • ${status(r)}',
+                  ),
                   trailing: Text(
                     formatRupiah(
                       r.s('status') == 'batal'
@@ -236,7 +237,7 @@ class DetailPiutang extends StatelessWidget {
         (await store.baca(
           upah
               ? 'SELECT * FROM pekerjaan WHERE id=?'
-              : """SELECT d.*,a.nama pihak,p.nama,p.tanggal FROM denda d
+              : """SELECT d.*,a.nama pihak,p.nama FROM denda d
           JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.id=?""",
           [id],
         )).single,
@@ -679,7 +680,7 @@ class FormKas extends StatelessWidget {
   Widget build(BuildContext context) => DataView(
     store: store,
     muat: () async => (
-      await store.baca('SELECT * FROM dana ORDER BY id'),
+      await store.danaPeriode(buku.n('id')),
       await store.baca('SELECT * FROM kategori_pengeluaran ORDER BY id'),
       await store.baca(
         'SELECT DISTINCT nama FROM kegiatan WHERE periode_id=? ORDER BY nama COLLATE NOCASE',
@@ -715,13 +716,25 @@ class _IsiKas extends StatefulWidget {
 }
 
 class _IsiKasState extends State<_IsiKas> {
+  int get _danaAwal => widget.dana.first.n('id');
+
+  int _danaKategori(Baris kategori) {
+    final id = kategori.n('dana_id');
+    return widget.dana.any((d) => d.n('id') == id) ? id : _danaAwal;
+  }
+
   late final nilai = <String, Object?>{
     'tanggal': widget.store.hariIni,
     'nominal': 0,
     'kategori_id': widget.kategori.first.n('id'),
-    'dana_id': widget.kategori.first.n('dana_id'),
-    'dari': danaKas,
-    'ke': danaKegiatan,
+    'dana_id': _danaKategori(widget.kategori.first),
+    'dari': _danaAwal,
+    'ke':
+        widget.dana
+            .where((d) => d.n('alokasi_aktif') == 1 && d.n('id') != _danaAwal)
+            .firstOrNull
+            ?.n('id') ??
+        _danaAwal,
     'jenis': 'Donasi/Infak',
   };
   int _versiKegiatan = 0;
@@ -734,14 +747,19 @@ class _IsiKasState extends State<_IsiKas> {
       final danaId = nilai.n(
         widget.tabel == 'pengeluaran' ? 'dana_id' : 'dari',
       );
-      if (widget.tabel == 'pengeluaran' &&
+      final liburan =
+          widget.tabel == 'pengeluaran' &&
           widget.kategori.any(
             (k) =>
                 k.n('id') == nilai.n('kategori_id') &&
                 k.s('nama') == 'Liburan Anggota',
-          )) {
-        cekDanaLiburan(r.dana[danaKegiatan]!, danaId, nominal);
-      }
+          );
+      await widget.store.cekPenggunaanDana(
+        widget.buku.n('id'),
+        danaId,
+        nominal,
+        liburan: liburan,
+      );
       final dana = r.dana[danaId]!;
       if (nominal > dana.saldo) {
         peringatan.add(
@@ -763,12 +781,22 @@ class _IsiKasState extends State<_IsiKas> {
 
   @override
   Widget build(BuildContext context) {
-    final dana = {for (final r in widget.dana) r.n('id'): r.s('nama')};
+    final dana = {
+      for (final r in widget.dana)
+        r.n('id'): r.n('alokasi_aktif') == 1
+            ? r.s('nama')
+            : "${r.s('nama')} (saldo bawaan)",
+    };
+    final tujuan = {
+      for (final r in widget.dana)
+        if (r.n('alokasi_aktif') == 1) r.n('id'): r.s('nama'),
+    };
     final pengeluaran = widget.tabel == 'pengeluaran';
     final pindah = widget.tabel == 'pemindahan_dana';
     return HalamanForm(
       judul: 'Tambah ${_bagian[widget.tabel]!.toLowerCase()}',
       simpan: _simpan,
+      bolehSimpan: pindah ? () => nilai.n('dari') != nilai.n('ke') : null,
       isi: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -791,9 +819,9 @@ class _IsiKasState extends State<_IsiKas> {
                       if (v != null) {
                         setState(() {
                           nilai['kategori_id'] = v;
-                          nilai['dana_id'] = widget.kategori
-                              .firstWhere((k) => k.n('id') == v)
-                              .n('dana_id');
+                          nilai['dana_id'] = _danaKategori(
+                            widget.kategori.firstWhere((k) => k.n('id') == v),
+                          );
                         });
                       }
                     },
@@ -811,7 +839,7 @@ class _IsiKasState extends State<_IsiKas> {
               'Sumber dana',
               nilai.n('dana_id'),
               dana,
-              (v) => setState(() => nilai['dana_id'] = v ?? danaKas),
+              (v) => setState(() => nilai['dana_id'] = v ?? _danaAwal),
             ),
             kolom(
               'Kegiatan (opsional)',
@@ -839,13 +867,13 @@ class _IsiKasState extends State<_IsiKas> {
               'Dari dana',
               nilai.n('dari'),
               dana,
-              (v) => setState(() => nilai['dari'] = v ?? danaKas),
+              (v) => setState(() => nilai['dari'] = v ?? _danaAwal),
             ),
             pilih(
               'Ke dana',
               nilai.n('ke'),
-              dana,
-              (v) => setState(() => nilai['ke'] = v ?? danaKegiatan),
+              tujuan,
+              (v) => setState(() => nilai['ke'] = v ?? _danaAwal),
             ),
             kolom(
               'Alasan pemindahan',

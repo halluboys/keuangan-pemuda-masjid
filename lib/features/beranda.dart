@@ -156,7 +156,14 @@ class Dasbor extends StatelessWidget {
       final r = data.ringkas;
       final resmi = buku.s('tanggal_tutup').isNotEmpty;
       final warna = Theme.of(context).colorScheme;
-      final palet = [warna.primary, warna.tertiary, warna.secondary];
+      final palet = [
+        warna.primary,
+        warna.tertiary,
+        warna.secondary,
+        warna.onPrimaryContainer,
+        warna.onTertiaryContainer,
+      ];
+      Color warnaDana(Baris d) => palet[(d.n('dana_id') - 1) % palet.length];
       final bulan = data.bulan.reversed.toList();
       return ListView(
         padding: const EdgeInsets.all(16),
@@ -222,11 +229,7 @@ class Dasbor extends StatelessWidget {
           for (final d in data.dana)
             ListTile(
               dense: true,
-              leading: Icon(
-                Icons.circle,
-                color: palet[d.n('dana_id') - 1],
-                size: 12,
-              ),
+              leading: Icon(Icons.circle, color: warnaDana(d), size: 12),
               title: Text(d.s('nama')),
               trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
             ),
@@ -241,7 +244,7 @@ class Dasbor extends StatelessWidget {
                       if (r.dana[d.n('dana_id')]!.alokasi > 0)
                         PieChartSectionData(
                           value: r.dana[d.n('dana_id')]!.alokasi.toDouble(),
-                          color: palet[d.n('dana_id') - 1],
+                          color: warnaDana(d),
                           showTitle: false,
                           radius: 42,
                         ),

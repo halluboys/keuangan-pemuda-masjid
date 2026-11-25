@@ -169,15 +169,6 @@ class _FormAnggotaState extends State<FormAnggota> {
   );
 }
 
-const labelKehadiran = {
-  Kehadiran.hadir: 'Hadir',
-  Kehadiran.tidakHadir: 'Tidak Hadir',
-  Kehadiran.izin: 'Izin/Sakit',
-};
-
-String teksKehadiran(String nilai) =>
-    labelKehadiran[Kehadiran.values.byName(nilai)]!;
-
 class ProfilAnggota extends StatelessWidget {
   const ProfilAnggota({super.key, required this.store, required this.id});
   final AppDatabase store;
@@ -189,18 +180,18 @@ class ProfilAnggota extends StatelessWidget {
     muat: () async => (
       (await store.baca('SELECT * FROM anggota WHERE id=?', [id])).single,
       await store.baca(
-        """SELECT p.*,s.hadir,COALESCE(d.nominal,0) denda FROM peserta_pekerjaan s
+        """SELECT p.id,p.nama,s.tanggal,s.hadir,COALESCE(d.nominal,0) denda FROM peserta_pekerjaan s
         JOIN pekerjaan p ON p.id=s.pekerjaan_id LEFT JOIN denda d ON d.pekerjaan_id=p.id
-          AND d.anggota_id=s.anggota_id AND d.status='aktif'
-        WHERE s.anggota_id=? AND p.status='final' ORDER BY p.tanggal DESC,p.id DESC""",
+          AND d.tanggal=s.tanggal AND d.anggota_id=s.anggota_id AND d.status='aktif'
+        WHERE s.anggota_id=? AND p.status='final' ORDER BY s.tanggal DESC,p.id DESC""",
         [id],
       ),
       await store.baca(
-        """SELECT d.*,p.nama,p.tanggal,
+        """SELECT d.*,p.nama,
         COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
         COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
         FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND d.status='aktif'
-        ORDER BY p.tanggal DESC,d.id DESC""",
+        ORDER BY d.tanggal DESC,d.id DESC""",
         [id],
       ),
       await store.baca(
@@ -234,7 +225,6 @@ class ProfilAnggota extends StatelessWidget {
             ListTile(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
-              trailing: Text(p.s('jenis')),
             ),
         ],
         [
@@ -249,7 +239,9 @@ class ProfilAnggota extends StatelessWidget {
           for (final p in denda)
             ListTile(
               title: Text(p.s('nama')),
-              subtitle: Text('Dibebankan ${formatRupiah(p.n('nominal'))}'),
+              subtitle: Text(
+                '${tanggalTeks(p.s('tanggal'))} • Dibebankan ${formatRupiah(p.n('nominal'))}',
+              ),
               trailing: Text(
                 formatRupiah(p.n('nominal') - p.n('dibayar') - p.n('dihapus')),
               ),

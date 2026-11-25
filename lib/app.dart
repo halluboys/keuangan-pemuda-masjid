@@ -18,9 +18,23 @@ class PemudaMasjidApp extends StatefulWidget {
 
 class _PemudaMasjidAppState extends State<PemudaMasjidApp> {
   final kembali = PenghalangKembali();
+  ThemeMode tema = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_muatTema);
+    _muatTema();
+  }
+
+  Future<void> _muatTema() async {
+    final baru = bacaTema(await widget.store.bacaTema());
+    if (mounted && tema != baru) setState(() => tema = baru);
+  }
 
   @override
   void dispose() {
+    widget.store.removeListener(_muatTema);
     kembali.dispose();
     super.dispose();
   }
@@ -34,6 +48,7 @@ class _PemudaMasjidAppState extends State<PemudaMasjidApp> {
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     theme: temaPemuda(),
     darkTheme: temaPemuda(brightness: Brightness.dark),
+    themeMode: tema,
     navigatorObservers: [if (widget.pin != null) kembali],
     builder: (_, child) => widget.pin == null
         ? child!

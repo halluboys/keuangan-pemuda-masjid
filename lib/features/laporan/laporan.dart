@@ -135,11 +135,14 @@ class _LaporanState extends State<Laporan> {
       ),
       await widget.store.baca('SELECT * FROM dana ORDER BY id'),
       await widget.store.baca(
+        'SELECT * FROM persentase_periode ORDER BY dana_id',
+      ),
+      await widget.store.baca(
         'SELECT k.*,p.nama buku FROM kegiatan k JOIN periode_buku p ON p.id=k.periode_id ORDER BY k.nama',
       ),
     ),
     builder: (context, data) {
-      final (anggota, kerja, kategori, dana, kegiatan) = data;
+      final (anggota, kerja, kategori, dana, danaPeriode, kegiatan) = data;
       final f = _filter();
       final orang =
           widget.anggota ??
@@ -175,6 +178,7 @@ class _LaporanState extends State<Laporan> {
               }
               _pekerjaan = null;
               _kegiatan = null;
+              _dana = null;
             }),
           ),
           if (_rentang == _Rentang.buku)
@@ -186,6 +190,7 @@ class _LaporanState extends State<Laporan> {
                 _periode = v;
                 _pekerjaan = null;
                 _kegiatan = null;
+                _dana = null;
               }),
             )
           else ...[
@@ -252,7 +257,11 @@ class _LaporanState extends State<Laporan> {
             ),
             pilih('Dana', _dana ?? 0, {
               0: 'Semua dana',
-              for (final d in dana) d.n('id'): d.s('nama'),
+              if (periode == null)
+                for (final d in dana) d.n('id'): d.s('nama')
+              else
+                for (final d in danaPeriode)
+                  if (d.n('periode_id') == periode) d.n('dana_id'): d.s('nama'),
             }, (v) => setState(() => _dana = v == 0 ? null : v)),
           ],
           Text(f.label),
@@ -437,10 +446,13 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   trailing: Text(formatRupiah(data.biaya)),
                 ),
               if (kerja)
-                for (final p in data.pekerjaan)
+                for (final p in data.hariKerja)
                   ListTile(
                     title: Text(p.s('nama')),
-                    subtitle: Text(tanggalTeks(p.s('tanggal'))),
+                    subtitle: Text(
+                      '${tanggalTeks(p.s('tanggal'))} • ${p.n('hadir')} hadir • ${p.n('absen')} alpa',
+                    ),
+                    trailing: Text(formatRupiah(p.n('denda'))),
                   ),
               if (jenis == JenisLaporan.pengeluaran)
                 for (final e in data.pengeluaran)
@@ -462,6 +474,14 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   ListTile(
                     title: Text(e.key),
                     trailing: Text(formatRupiah(e.value)),
+                  ),
+                for (final d in data.denda.where(
+                  (d) => d.n('anggota_id') == widget.anggota!.n('id'),
+                ))
+                  ListTile(
+                    title: Text(d.s('nama')),
+                    subtitle: Text(tanggalTeks(d.s('tanggal'))),
+                    trailing: Text(formatRupiah(d.n('nominal'))),
                   ),
               ],
               if (semua)

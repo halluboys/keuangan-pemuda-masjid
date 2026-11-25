@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/database/app_database.dart';
 import '../core/utils/currency.dart';
@@ -208,14 +209,17 @@ Widget kolom(
   int baris = 1,
   String? hint,
   Key? key,
+  List<TextInputFormatter>? formatter,
+  TextInputType? tipe,
 }) => ruang(
   TextFormField(
     key: key,
     initialValue: awal,
     onChanged: berubah,
-    keyboardType: nominal ? TextInputType.number : null,
+    keyboardType: tipe ?? (nominal ? TextInputType.number : null),
     maxLines: baris,
-    inputFormatters: nominal ? const [WholeAmountInputFormatter()] : null,
+    inputFormatters:
+        formatter ?? (nominal ? const [WholeAmountInputFormatter()] : null),
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,

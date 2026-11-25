@@ -1,15 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/database/skema.dart';
 import '../../core/keuangan/hitung.dart';
 import '../../core/security/pin_aplikasi.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
@@ -152,32 +154,25 @@ class _FormBukuState extends State<FormBuku> {
   Widget build(BuildContext context) => DataView(
     store: widget.store,
     muat: () async => (
-      await widget.store.baca('SELECT * FROM dana ORDER BY id'),
       (await widget.store.baca(
         'SELECT * FROM periode_buku ORDER BY id DESC LIMIT 1',
       )).firstOrNull,
       await widget.store.baca(
-        'SELECT * FROM persentase_periode WHERE periode_id=(SELECT MAX(id) FROM periode_buku)',
+        'SELECT * FROM persentase_periode WHERE periode_id=(SELECT MAX(id) FROM periode_buku) AND alokasi_aktif=1 ORDER BY dana_id',
       ),
     ),
-    builder: (context, data) => _IsiBuku(
-      store: widget.store,
-      dana: data.$1,
-      sebelumnya: data.$2,
-      poinLama: data.$3,
-    ),
+    builder: (context, data) =>
+        _IsiBuku(store: widget.store, sebelumnya: data.$1, poinLama: data.$2),
   );
 }
 
 class _IsiBuku extends StatefulWidget {
   const _IsiBuku({
     required this.store,
-    required this.dana,
     this.sebelumnya,
     required this.poinLama,
   });
   final AppDatabase store;
-  final List<Baris> dana;
   final Baris? sebelumnya;
   final List<Baris> poinLama;
 
@@ -188,19 +183,28 @@ class _IsiBuku extends StatefulWidget {
 class _IsiBukuState extends State<_IsiBuku> {
   String nama = '';
   late String tanggal = widget.store.hariIni;
-  late final namaDana = {for (final d in widget.dana) d.n('id'): d.s('nama')};
-  late final awal = {
-    ...danaBawaan,
-    for (final d in widget.poinLama) d.n('dana_id'): d.n('basis_poin'),
+  late final namaDana = widget.poinLama.isEmpty
+      ? {...namaDanaBawaan}
+      : {for (final d in widget.poinLama) d.n('dana_id'): d.s('nama')};
+  late final poin = widget.poinLama.isEmpty
+      ? {...danaBawaan}
+      : {for (final d in widget.poinLama) d.n('dana_id'): d.n('basis_poin')};
+  late final terkunci = {
+    if (widget.poinLama.isEmpty) danaKegiatan,
+    for (final d in widget.poinLama)
+      if (d.n('terkunci') != 0) d.n('dana_id'),
   };
-  late final poin = {...awal};
+  int _idBaru = -1;
+
+  int get _total => jumlah(poin.values);
 
   String _teksPoin(int n) => n % 100 == 0
       ? '${n ~/ 100}'
       : '${n ~/ 100},${(n % 100).toString().padLeft(2, '0')}';
 
   int _bacaPoin(String s) {
-    if (!RegExp(r'^\d{1,3}([,.]\d{1,2})?$').hasMatch(s)) return -1;
+    if (s.isEmpty) return 0;
+    if (!RegExp(r'^\d{1,3}([,.]\d{0,2})?$').hasMatch(s)) return -1;
     final a = s.replaceAll('.', ',').split(',');
     final n =
         int.parse(a.first) * 100 +
@@ -212,8 +216,7 @@ class _IsiBukuState extends State<_IsiBuku> {
   Widget build(BuildContext context) => HalamanForm(
     judul: 'Buka buku',
     label: 'Buka buku',
-    bolehSimpan: () =>
-        poin.values.every((v) => v >= 0) && jumlah(poin.values) == 10000,
+    bolehSimpan: () => _total == 10000,
     isi: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -233,30 +236,90 @@ class _IsiBukuState extends State<_IsiBuku> {
           max: widget.store.hariIni,
         ),
         const Text(
-          'Persentase dikunci hingga buku ditutup dan harus berjumlah 100%.',
+          'Atur dana dan persentasenya. Total harus 100%. Jika dana dihapus, saldo lama tetap tersedia tanpa alokasi baru.',
         ),
+        Text('Sisa persentase: ${_teksPoin(10000 - _total)}%'),
         const SizedBox(height: 12),
-        for (final d in widget.dana) ...[
-          kolom(
-            'Nama dana ${d.n('id')}',
-            d.s('nama'),
-            (v) => namaDana[d.n('id')] = v,
-            wajib: true,
+        for (final (index, id) in poin.keys.toList().indexed)
+          Card(
+            key: ValueKey(id),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: kolom(
+                          'Nama dana ${index + 1}',
+                          namaDana[id]!,
+                          (v) => namaDana[id] = v,
+                          wajib: true,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Hapus dana ${index + 1}',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: poin.length == 1
+                            ? null
+                            : () => setState(() {
+                                poin.remove(id);
+                                namaDana.remove(id);
+                                terkunci.remove(id);
+                              }),
+                      ),
+                    ],
+                  ),
+                  kolom(
+                    'Persentase dana ${index + 1} (%)',
+                    _teksPoin(poin[id]!),
+                    (v) => setState(() => poin[id] = _bacaPoin(v)),
+                    wajib: true,
+                    tipe: const TextInputType.numberWithOptions(decimal: true),
+                    formatter: [
+                      TextInputFormatter.withFunction((lama, baru) {
+                        final p = _bacaPoin(baru.text);
+                        return p >= 0 && _total - poin[id]! + p <= 10000
+                            ? baru
+                            : lama;
+                      }),
+                    ],
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Baru bisa dipakai setelah tutup buku'),
+                    value: terkunci.contains(id),
+                    onChanged: (v) => setState(() {
+                      if (v) {
+                        terkunci.add(id);
+                      } else {
+                        terkunci.remove(id);
+                      }
+                    }),
+                  ),
+                ],
+              ),
+            ),
           ),
-          kolom(
-            'Persentase dana ${d.n('id')} (%)',
-            _teksPoin(awal[d.n('id')]!),
-            (v) => poin[d.n('id')] = _bacaPoin(v),
-            wajib: true,
-          ),
-        ],
-        Text(
-          'Total: ${poin.values.any((v) => v < 0) ? 'belum sah' : '${_teksPoin(jumlah(poin.values))}%'}',
+        OutlinedButton.icon(
+          onPressed: () => setState(() {
+            namaDana[_idBaru] = '';
+            poin[_idBaru--] = 0;
+          }),
+          icon: const Icon(Icons.add),
+          label: const Text('Tambah dana'),
         ),
+        Text('Total: ${_teksPoin(_total)}%'),
       ],
     ),
     simpan: (_) async {
-      await widget.store.bukaBuku(nama, tanggal, poin, namaDana);
+      await widget.store.bukaBuku(
+        nama,
+        tanggal,
+        poin,
+        namaDana,
+        terkunci: terkunci,
+      );
       return true;
     },
   );
@@ -272,12 +335,14 @@ class Pengaturan extends StatelessWidget {
     appBar: AppBar(title: const Text('Pengaturan')),
     body: DataView(
       store: store,
-      muat: () async =>
-          (await store.baca('SELECT * FROM pengaturan WHERE kunci=?', [
-            'organisasi',
-          ])).firstOrNull ??
-          <String, Object?>{},
-      builder: (context, profil) => ListView(
+      muat: () async => (
+        (await store.baca('SELECT * FROM pengaturan WHERE kunci=?', [
+              'organisasi',
+            ])).firstOrNull ??
+            <String, Object?>{},
+        bacaTema(await store.bacaTema()),
+      ),
+      builder: (context, data) => ListView(
         children: [
           ListTile(
             leading: const Icon(Icons.mosque_outlined),
@@ -286,9 +351,30 @@ class Pengaturan extends StatelessWidget {
               context,
               FormOrganisasi(
                 store: store,
-                awal: profil.isEmpty ? null : profil,
+                awal: data.$1.isEmpty ? null : data.$1,
               ),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.brightness_6_outlined),
+            title: const Text('Tema'),
+            subtitle: Text(pilihanTema[data.$2]!),
+            onTap: () async {
+              final pilihan = await showDialog<ThemeMode>(
+                context: context,
+                builder: (context) => SimpleDialog(
+                  title: const Text('Tema'),
+                  children: [
+                    for (final e in pilihanTema.entries)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, e.key),
+                        child: Text(e.value),
+                      ),
+                  ],
+                ),
+              );
+              if (pilihan != null) await store.simpanTema(pilihan.name);
+            },
           ),
           ListTile(
             leading: const Icon(Icons.menu_book_outlined),
@@ -524,7 +610,9 @@ class KategoriPengeluaran extends StatelessWidget {
         await store.baca(
           'SELECT k.*,d.nama dana FROM kategori_pengeluaran k JOIN dana d ON d.id=k.dana_id ORDER BY k.nama',
         ),
-        await store.baca('SELECT * FROM dana ORDER BY id'),
+        await store.baca(
+          'SELECT dana_id id,nama FROM persentase_periode WHERE periode_id=(SELECT MAX(id) FROM periode_buku) AND alokasi_aktif=1 ORDER BY dana_id',
+        ),
       ),
       builder: (context, data) => ListView(
         children: [
@@ -547,7 +635,8 @@ Future<void> tambahKategori(
   List<Baris> dana,
 ) async {
   String nama = '';
-  var danaId = danaKas;
+  final awal = dana.first.n('id');
+  var danaId = awal;
   await bukaHalaman(
     context,
     HalamanForm(
@@ -557,7 +646,7 @@ Future<void> tambahKategori(
           kolom('Nama kategori', '', (v) => nama = v, wajib: true),
           pilih('Sumber dana bawaan', danaId, {
             for (final d in dana) d.n('id'): d.s('nama'),
-          }, (v) => danaId = v ?? danaKas),
+          }, (v) => danaId = v ?? awal),
         ],
       ),
       simpan: (_) async {

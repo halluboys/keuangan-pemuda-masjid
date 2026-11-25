@@ -58,6 +58,7 @@ class DataLaporan {
     required this.kasAwal,
     required this.dana,
     required this.pekerjaan,
+    required this.hariKerja,
     required this.pengeluaran,
     required this.pemasukan,
     required this.anggota,
@@ -77,6 +78,7 @@ class DataLaporan {
   final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
+      hariKerja,
       pengeluaran,
       pemasukan,
       anggota,
@@ -99,7 +101,7 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
 ) async {
   final id = f.buku?.n('id');
   final waktuMutasi = id == null ? 'x.tanggal' : 'x.periode_id';
-  final waktuDenda = id == null ? 'p.tanggal' : 'd.periode_id';
+  final waktuDenda = id == null ? 'd.tanggal' : 'd.periode_id';
   final rows = await store.baca(
     '''
     WITH batas(awal, akhir) AS (VALUES (?, ?)),
@@ -161,18 +163,29 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final kerja = await store.baca(
     """SELECT p.*,
     COALESCE((SELECT SUM(nominal) FROM penerimaan_upah WHERE sumber_id=p.id AND status='aktif' AND $batasPenerimaan),0) diterima,
-    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND hadir='hadir') hadir,
-    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND hadir='tidakHadir') absen,
-    COALESCE((SELECT SUM(nominal) FROM denda WHERE pekerjaan_id=p.id AND status='aktif'),0) denda
+    (SELECT COUNT(*) FROM hari_pekerjaan WHERE pekerjaan_id=p.id) hari
     FROM pekerjaan p WHERE p.status='final' AND $batasSumber$hanyaPekerjaan ORDER BY p.tanggal,p.id""",
     [batasPenerimaanArg, ...argPekerjaan],
   );
+  final batasHari = id == null ? 'h.tanggal BETWEEN ? AND ?' : 'p.periode_id=?';
+  final hariKerja = await store.baca(
+    """SELECT p.id pekerjaan_id,p.nama,h.tanggal,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='hadir') hadir,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='tidakHadir') absen,
+    COALESCE((SELECT SUM(nominal) FROM denda WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND status='aktif'),0) denda
+    FROM hari_pekerjaan h JOIN pekerjaan p ON p.id=h.pekerjaan_id
+    WHERE p.status='final' AND $batasHari$hanyaPekerjaan ORDER BY h.tanggal,p.id""",
+    argPekerjaan,
+  );
+  final batasDenda = id == null
+      ? 'd.tanggal BETWEEN ? AND ?'
+      : 'd.periode_id=?';
   final denda = await store.baca(
-    """SELECT d.*,p.nama,p.tanggal,
+    """SELECT d.*,p.nama,
     COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif' AND $batasPenerimaan),0) dibayar,
     COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif' AND $batasPenerimaan),0) dihapus
-    FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.status='aktif' AND $batasSumber$hanyaPekerjaan
-    ORDER BY p.tanggal,d.id""",
+    FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.status='aktif' AND $batasDenda$hanyaPekerjaan
+    ORDER BY d.tanggal,d.id""",
     [batasPenerimaanArg, batasPenerimaanArg, ...argPekerjaan],
   );
   final batas = id == null ? 'x.tanggal BETWEEN ? AND ?' : 'x.periode_id=?';
@@ -253,6 +266,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     kasAwal: kasSebelum,
     dana: dana,
     pekerjaan: kerja,
+    hariKerja: hariKerja,
     pengeluaran: keluar,
     pemasukan: lainnya,
     anggota: anggota,
@@ -282,11 +296,11 @@ Future<List<Baris>> riwayatAnggota(
 ) {
   final id = f.buku?.n('id');
   return store.baca(
-    """SELECT p.id,p.nama,p.tanggal,s.hadir,COALESCE(d.nominal,0) denda
+    """SELECT p.id,p.nama,s.tanggal,s.hadir,COALESCE(d.nominal,0) denda
     FROM peserta_pekerjaan s JOIN pekerjaan p ON p.id=s.pekerjaan_id
-    LEFT JOIN denda d ON d.pekerjaan_id=p.id AND d.anggota_id=s.anggota_id AND d.status='aktif'
-    WHERE s.anggota_id=? AND p.status='final' AND ${id == null ? 'p.tanggal BETWEEN ? AND ?' : 'p.periode_id=?'}
-    ORDER BY p.tanggal,p.id""",
+    LEFT JOIN denda d ON d.pekerjaan_id=p.id AND d.tanggal=s.tanggal AND d.anggota_id=s.anggota_id AND d.status='aktif'
+    WHERE s.anggota_id=? AND p.status='final' AND ${id == null ? 's.tanggal BETWEEN ? AND ?' : 'p.periode_id=?'}
+    ORDER BY s.tanggal,p.id""",
     [
       anggota,
       if (id == null) ...[f.dari, f.sampai] else id,
