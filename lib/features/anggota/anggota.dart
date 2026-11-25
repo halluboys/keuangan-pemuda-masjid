@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+
+import '../../core/database/app_database.dart';
+import '../../core/keuangan/hitung.dart';
+import '../../core/utils/currency.dart';
+import '../komponen.dart';
+import '../laporan/laporan.dart';
+
+class DaftarAnggota extends StatefulWidget {
+  const DaftarAnggota({super.key, required this.store});
+  final AppDatabase store;
+  @override
+  State<DaftarAnggota> createState() => _DaftarAnggotaState();
+}
+
+class _DaftarAnggotaState extends State<DaftarAnggota> {
+  var _cari = '';
+  var _filter = 'semua';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    floatingActionButton: FloatingActionButton(
+      tooltip: 'Tambah anggota',
+      onPressed: () => bukaHalaman(context, FormAnggota(store: widget.store)),
+      child: const Icon(Icons.person_add_alt_1),
+    ),
+    body: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Column(
+            children: [
+              kolom(
+                'Cari anggota',
+                '',
+                (v) => setState(() => _cari = v),
+                hint: 'Nama atau ID anggota',
+              ),
+              pilih(
+                'Status anggota',
+                _filter,
+                const {
+                  'semua': 'Semua',
+                  'aktif': 'Aktif',
+                  'nonaktif': 'Nonaktif',
+                },
+                (v) => setState(() => _filter = v ?? 'semua'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: DataView(
+            store: widget.store,
+            muat: () => widget.store.baca("""SELECT a.*, COALESCE((
+          SELECT SUM(d.nominal - COALESCE((SELECT SUM(p.nominal) FROM pembayaran_denda p
+            WHERE p.sumber_id=d.id AND p.status='aktif'),0) - COALESCE((SELECT SUM(h.nominal)
+            FROM penghapusan_piutang h WHERE h.jenis='denda' AND h.sumber_id=d.id AND h.status='aktif'),0))
+          FROM denda d WHERE d.anggota_id=a.id AND d.status='aktif'),0) sisa
+          FROM anggota a ORDER BY a.nama COLLATE NOCASE"""),
+            builder: (context, anggota) {
+              final hasil = anggota
+                  .where(
+                    (a) =>
+                        (_filter == 'semua' ||
+                            (a.n('aktif') == 1) == (_filter == 'aktif')) &&
+                        '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(
+                          _cari.trim().toLowerCase(),
+                        ),
+                  )
+                  .toList();
+              return hasil.isEmpty
+                  ? daftarKosong('Tidak ada anggota yang sesuai.')
+                  : ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 80),
+                      itemCount: hasil.length,
+                      itemBuilder: (context, i) {
+                        final a = hasil[i];
+                        return ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.person_outline),
+                          ),
+                          title: Text(a.s('nama')),
+                          subtitle: Text(
+                            '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'}\nDenda tersisa: ${formatRupiah(a.n('sisa'))}',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => bukaHalaman(
+                            context,
+                            ProfilAnggota(store: widget.store, id: a.n('id')),
+                          ),
+                        );
+                      },
+                    );
+            },
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class FormAnggota extends StatefulWidget {
+  const FormAnggota({super.key, required this.store, this.awal});
+  final AppDatabase store;
+  final Baris? awal;
+  @override
+  State<FormAnggota> createState() => _FormAnggotaState();
+}
+
+class _FormAnggotaState extends State<FormAnggota> {
+  late final nilai = <String, Object?>{
+    'nama': '',
+    'no_hp': '',
+    'alamat': '',
+    'catatan': '',
+    'aktif': 1,
+    'tanggal': widget.store.hariIni,
+    ...?widget.awal,
+  };
+
+  @override
+  Widget build(BuildContext context) => HalamanForm(
+    judul: widget.awal == null ? 'Tambah anggota' : 'Edit anggota',
+    isi: (context) => Column(
+      children: [
+        kolom(
+          'Nama lengkap',
+          nilai.s('nama'),
+          (v) => nilai['nama'] = v,
+          wajib: true,
+        ),
+        kolom(
+          'Nomor HP (opsional)',
+          nilai.s('no_hp'),
+          (v) => nilai['no_hp'] = v,
+        ),
+        kolom(
+          'Alamat (opsional)',
+          nilai.s('alamat'),
+          (v) => nilai['alamat'] = v,
+          baris: 2,
+        ),
+        pilih(
+          'Status keanggotaan',
+          nilai.n('aktif'),
+          const {1: 'Aktif', 0: 'Nonaktif'},
+          (v) => setState(() => nilai['aktif'] = v ?? 1),
+        ),
+        pilihTanggal(
+          context,
+          'Tanggal bergabung',
+          nilai.s('tanggal'),
+          (v) => setState(() => nilai['tanggal'] = v),
+          max: widget.store.hariIni,
+        ),
+        kolom(
+          'Catatan',
+          nilai.s('catatan'),
+          (v) => nilai['catatan'] = v,
+          baris: 3,
+        ),
+      ],
+    ),
+    simpan: (_) async {
+      await widget.store.simpanAnggota(nilai, widget.awal?['id'] as int?);
+      return true;
+    },
+  );
+}
+
+const labelKehadiran = {
+  Kehadiran.hadir: 'Hadir',
+  Kehadiran.tidakHadir: 'Tidak Hadir',
+  Kehadiran.izin: 'Izin/Sakit',
+};
+
+String teksKehadiran(String nilai) =>
+    labelKehadiran[Kehadiran.values.byName(nilai)]!;
+
+class ProfilAnggota extends StatelessWidget {
+  const ProfilAnggota({super.key, required this.store, required this.id});
+  final AppDatabase store;
+  final int id;
+
+  @override
+  Widget build(BuildContext context) => DataView(
+    store: store,
+    muat: () async => (
+      (await store.baca('SELECT * FROM anggota WHERE id=?', [id])).single,
+      await store.baca(
+        """SELECT p.*,s.hadir,COALESCE(d.nominal,0) denda FROM peserta_pekerjaan s
+        JOIN pekerjaan p ON p.id=s.pekerjaan_id LEFT JOIN denda d ON d.pekerjaan_id=p.id
+          AND d.anggota_id=s.anggota_id AND d.status='aktif'
+        WHERE s.anggota_id=? AND p.status='final' ORDER BY p.tanggal DESC,p.id DESC""",
+        [id],
+      ),
+      await store.baca(
+        """SELECT d.*,p.nama,p.tanggal,
+        COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
+        COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
+        FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND d.status='aktif'
+        ORDER BY p.tanggal DESC,d.id DESC""",
+        [id],
+      ),
+      await store.baca(
+        """SELECT b.*,p.nama FROM pembayaran_denda b JOIN denda d ON d.id=b.sumber_id
+        JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND b.status='aktif' ORDER BY b.tanggal DESC""",
+        [id],
+      ),
+      await store.baca('SELECT * FROM periode_buku ORDER BY id DESC'),
+    ),
+    builder: (context, data) {
+      final (a, kerja, denda, bayar, buku) = data;
+      final sisa = jumlah(
+        denda.map((d) => d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
+      );
+      void pdf(AksiPdf aksi) => bukaHalaman(
+        context,
+        Scaffold(
+          appBar: AppBar(title: const Text('Laporan anggota')),
+          body: Laporan(
+            store: store,
+            buku: buku,
+            anggota: a,
+            jenisAwal: JenisLaporan.anggota,
+            aksiAwal: aksi,
+          ),
+        ),
+      );
+      final daftar = [
+        [
+          for (final p in kerja)
+            ListTile(
+              title: Text(p.s('nama')),
+              subtitle: Text(tanggalTeks(p.s('tanggal'))),
+              trailing: Text(p.s('jenis')),
+            ),
+        ],
+        [
+          for (final p in kerja)
+            ListTile(
+              title: Text(p.s('nama')),
+              subtitle: Text(tanggalTeks(p.s('tanggal'))),
+              trailing: Text(teksKehadiran(p.s('hadir'))),
+            ),
+        ],
+        [
+          for (final p in denda)
+            ListTile(
+              title: Text(p.s('nama')),
+              subtitle: Text('Dibebankan ${formatRupiah(p.n('nominal'))}'),
+              trailing: Text(
+                formatRupiah(p.n('nominal') - p.n('dibayar') - p.n('dihapus')),
+              ),
+            ),
+        ],
+        [
+          for (final p in bayar)
+            ListTile(
+              title: Text(p.s('nama')),
+              subtitle: Text(tanggalTeks(p.s('tanggal'))),
+              trailing: Text(formatRupiah(p.n('nominal'))),
+            ),
+        ],
+      ];
+      return DefaultTabController(
+        length: 4,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(a.s('nama')),
+            actions: [
+              IconButton(
+                tooltip: 'Edit anggota',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () =>
+                    bukaHalaman(context, FormAnggota(store: store, awal: a)),
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Gabung ${tanggalTeks(a.s('tanggal'))}',
+                    ),
+                    if (a.s('no_hp').isNotEmpty)
+                      Text('Nomor HP: ${a.s('no_hp')}'),
+                    if (a.s('alamat').isNotEmpty)
+                      Text('Alamat: ${a.s('alamat')}'),
+                    if (a.s('catatan').isNotEmpty) Text(a.s('catatan')),
+                    Text(
+                      '${kerja.length} pekerjaan • Denda dibayar ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
+                    ),
+                    Text(
+                      'Sisa denda: ${formatRupiah(sisa)}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
+                          onPressed: () => pdf(AksiPdf.unduh),
+                          icon: const Icon(Icons.download),
+                          label: const Text('Unduh PDF'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => pdf(AksiPdf.bagikan),
+                          icon: const Icon(Icons.share_outlined),
+                          label: const Text('Bagikan ke WhatsApp'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const TabBar(
+                tabs: [
+                  Tab(text: 'Pekerjaan'),
+                  Tab(text: 'Kehadiran'),
+                  Tab(text: 'Denda'),
+                  Tab(text: 'Bayar'),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    for (final item in daftar)
+                      item.isEmpty
+                          ? daftarKosong('Belum ada riwayat.')
+                          : ListView(children: item),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

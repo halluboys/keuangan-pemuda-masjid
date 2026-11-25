@@ -1,0 +1,349 @@
+import 'package:flutter/material.dart';
+
+import '../core/database/app_database.dart';
+import '../core/utils/currency.dart';
+import '../core/utils/date.dart';
+import '../core/utils/whole_amount_input_formatter.dart';
+
+Future<T?> bukaHalaman<T>(BuildContext context, Widget halaman) =>
+    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => halaman));
+
+String tanggalTeks(String iso) {
+  final tanggal = DateTime.tryParse(iso);
+  return tanggal == null ? '—' : formatTanggal(tanggal);
+}
+
+String pesanError(Object e) => switch (e) {
+  StateError() => e.message,
+  FormatException() => e.message,
+  _ => 'Tindakan gagal. Periksa data atau coba lagi.',
+};
+
+void kabar(BuildContext context, String pesan) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+}
+
+Future<bool> konfirmasi(
+  BuildContext context,
+  String judul,
+  String pesan, {
+  String tombol = 'Lanjutkan',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(judul),
+        content: Text(pesan),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tombol),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+class DataView<T> extends StatefulWidget {
+  const DataView({
+    super.key,
+    required this.store,
+    required this.muat,
+    required this.builder,
+  });
+  final AppDatabase store;
+  final Future<T> Function() muat;
+  final Widget Function(BuildContext, T) builder;
+
+  @override
+  State<DataView<T>> createState() => _DataViewState<T>();
+}
+
+class _DataViewState<T> extends State<DataView<T>> {
+  late Future<T> _data;
+  @override
+  void initState() {
+    super.initState();
+    _data = widget.muat();
+    widget.store.addListener(_segarkan);
+  }
+
+  @override
+  void didUpdateWidget(covariant DataView<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) {
+      oldWidget.store.removeListener(_segarkan);
+      widget.store.addListener(_segarkan);
+    }
+    _data = widget.muat();
+  }
+
+  void _segarkan() {
+    if (!mounted) return;
+    final data = widget.muat();
+    setState(() {
+      _data = data;
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_segarkan);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _data,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(pesanError(snapshot.error!)),
+              ),
+              OutlinedButton(
+                onPressed: _segarkan,
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
+        );
+      }
+      if (!snapshot.hasData) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      return widget.builder(context, snapshot.requireData);
+    },
+  );
+}
+
+class HalamanForm extends StatefulWidget {
+  const HalamanForm({
+    super.key,
+    required this.judul,
+    required this.isi,
+    required this.simpan,
+    this.label = 'Simpan',
+    this.aksiKedua,
+    this.labelKedua,
+    this.bolehSimpan,
+  });
+  final String judul;
+  final WidgetBuilder isi;
+  final Future<bool> Function(BuildContext) simpan;
+  final Future<bool> Function(BuildContext)? aksiKedua;
+  final String label;
+  final String? labelKedua;
+  final bool Function()? bolehSimpan;
+
+  @override
+  State<HalamanForm> createState() => _HalamanFormState();
+}
+
+class _HalamanFormState extends State<HalamanForm> {
+  final _form = GlobalKey<FormState>();
+  bool _sibuk = false;
+
+  Future<void> _jalan(Future<bool> Function(BuildContext) aksi) async {
+    if (_sibuk || !_form.currentState!.validate()) return;
+    setState(() => _sibuk = true);
+    try {
+      if (await aksi(context) && mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) kabar(context, pesanError(e));
+    } finally {
+      if (mounted) setState(() => _sibuk = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final aktif = !_sibuk && (widget.bolehSimpan?.call() ?? true);
+    return PopScope(
+      canPop: !_sibuk,
+      child: Scaffold(
+        appBar: AppBar(title: Text(widget.judul)),
+        body: Form(
+          key: _form,
+          onChanged: () => setState(() {}),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              AbsorbPointer(absorbing: _sibuk, child: widget.isi(context)),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: aktif ? () => _jalan(widget.simpan) : null,
+                child: Text(_sibuk ? 'Memproses…' : widget.label),
+              ),
+              if (widget.aksiKedua case final aksi?)
+                OutlinedButton(
+                  onPressed: aktif ? () => _jalan(aksi) : null,
+                  child: Text(widget.labelKedua!),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget ruang(Widget child) =>
+    Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+
+Widget kolom(
+  String label,
+  String awal,
+  ValueChanged<String> berubah, {
+  bool wajib = false,
+  bool nominal = false,
+  int baris = 1,
+  String? hint,
+  Key? key,
+}) => ruang(
+  TextFormField(
+    key: key,
+    initialValue: awal,
+    onChanged: berubah,
+    keyboardType: nominal ? TextInputType.number : null,
+    maxLines: baris,
+    inputFormatters: nominal ? const [WholeAmountInputFormatter()] : null,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixText: nominal ? 'Rp ' : null,
+      border: const OutlineInputBorder(),
+    ),
+    validator: (s) {
+      if (wajib && (s == null || s.trim().isEmpty)) return 'Wajib diisi';
+      if (nominal && (parseWholeAmountInput(s ?? '') ?? 0) <= 0) {
+        return 'Nominal harus lebih dari nol';
+      }
+      return null;
+    },
+  ),
+);
+
+Widget pilih<T>(
+  String label,
+  T? nilai,
+  Map<T, String> opsi,
+  ValueChanged<T?> berubah,
+) => ruang(
+  DropdownButtonFormField<T>(
+    key: ValueKey((label, nilai)),
+    initialValue: opsi.containsKey(nilai) ? nilai : null,
+    isExpanded: true,
+    decoration: InputDecoration(
+      labelText: label,
+      border: const OutlineInputBorder(),
+    ),
+    items: opsi.entries
+        .map(
+          (e) => DropdownMenuItem(
+            value: e.key,
+            child: Text(e.value, overflow: TextOverflow.ellipsis),
+          ),
+        )
+        .toList(),
+    onChanged: berubah,
+  ),
+);
+
+Widget pilihTanggal(
+  BuildContext context,
+  String label,
+  String nilai,
+  ValueChanged<String> ubah, {
+  String? min,
+  String? max,
+}) => ruang(
+  OutlinedButton.icon(
+    icon: const Icon(Icons.calendar_today_outlined),
+    label: Text('$label: ${tanggalTeks(nilai)}'),
+    onPressed: () async {
+      final awal = DateTime.tryParse(min ?? '') ?? DateTime(1900);
+      final akhir =
+          DateTime.tryParse(max ?? '') ?? DateUtils.dateOnly(DateTime.now());
+      if (awal.isAfter(akhir)) return;
+      final t = DateTime.tryParse(nilai) ?? akhir;
+      final hasil = await showDatePicker(
+        context: context,
+        initialDate: t.isBefore(awal) ? awal : (t.isAfter(akhir) ? akhir : t),
+        firstDate: awal,
+        lastDate: akhir,
+      );
+      if (hasil != null) ubah(tanggalIso(hasil));
+    },
+  ),
+);
+
+Future<bool> cekNominal(
+  BuildContext context,
+  int nominal, [
+  List<String> peringatan = const [],
+]) async {
+  final pesan = [
+    if (nominal > 100000000)
+      'Nominal ${formatRupiah(nominal)} melebihi Rp100.000.000.',
+    ...peringatan,
+  ];
+  if (pesan.isEmpty) return true;
+  return konfirmasi(
+    context,
+    'Periksa nominal',
+    pesan.join('\n\n'),
+    tombol: 'Tetap simpan',
+  );
+}
+
+Future<void> batalkan(
+  BuildContext context,
+  AppDatabase store,
+  String tabel,
+  int id,
+) async {
+  String alasan = '';
+  await bukaHalaman<bool>(
+    context,
+    HalamanForm(
+      judul: 'Batalkan transaksi',
+      label: 'Batalkan dengan alasan',
+      isi: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Transaksi tetap tercatat dalam riwayat, tetapi tidak dihitung lagi.',
+          ),
+          const SizedBox(height: 12),
+          kolom(
+            'Alasan pembatalan',
+            '',
+            (v) => alasan = v,
+            wajib: true,
+            baris: 2,
+          ),
+        ],
+      ),
+      simpan: (_) async {
+        await store.batalkan(tabel, id, alasan);
+        return true;
+      },
+    ),
+  );
+}
+
+Widget daftarKosong(String pesan) => Center(
+  child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Text(pesan, textAlign: TextAlign.center),
+  ),
+);
