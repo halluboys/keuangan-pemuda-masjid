@@ -31,3 +31,12 @@ String namaAnggotaLaporan(Baris anggota, List<Baris> semuaAnggota) {
 
 Future<List<Baris>> muatIdentitasAnggota(AppDatabase store) =>
     store.baca('SELECT id, nama, no_hp FROM anggota');
+
+bool cocokPencarianAnggota(Baris anggota, String rincian, String cari) {
+  final kunci = cari.trim().toLowerCase();
+  return [
+    anggota.s('nama'),
+    anggota.s('kode'),
+    rincian,
+  ].any((teks) => teks.toLowerCase().contains(kunci));
+}

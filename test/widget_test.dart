@@ -96,6 +96,21 @@ Future<void> siapkanMutasiKas(AppDatabase store) async {
 }
 
 void main() {
+  test('pencarian peserta mengenali semua bentuk nomor anggota', () {
+    final anggota = {'id': 12, 'nama': 'Ali', 'kode': 'PM-0042'};
+    for (final cari in [
+      'Anggota #12',
+      '#12',
+      '12',
+      '  anggota #12 ',
+      'Ali',
+      'PM-0042',
+    ]) {
+      expect(cocokPencarianAnggota(anggota, 'Anggota #12', cari), isTrue);
+    }
+    expect(cocokPencarianAnggota(anggota, 'Anggota #12', '#13'), isFalse);
+  });
+
   test('rincian pemilih membedakan anggota senama tanpa kode', () {
     expect(
       rincianPemilihAnggota([

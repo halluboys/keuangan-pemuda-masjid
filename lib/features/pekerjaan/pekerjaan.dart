@@ -413,9 +413,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
             kapital: false,
           ),
           for (final a in widget.anggota.where(
-            (a) => '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(
-              cari.toLowerCase(),
-            ),
+            (a) => cocokPencarianAnggota(a, rincian[a.n('id')]!, cari),
           ))
             Column(
               children: [
@@ -646,12 +644,13 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
             kolom(
               'Cari anggota',
               '',
-              (v) => setState(() => cari = v.toLowerCase()),
+              (v) => setState(() => cari = v),
+              hint: 'Nama atau ID anggota',
               kapital: false,
             ),
           ]),
           for (final a in widget.anggota.where(
-            (a) => '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(cari),
+            (a) => cocokPencarianAnggota(a, rincian[a.n('id')]!, cari),
           ))
             _barisAnggota(a, rincian[a.n('id')]!),
         ],
