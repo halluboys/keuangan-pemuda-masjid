@@ -44,8 +44,17 @@ class _CadanganState extends State<Cadangan> {
       tombol: bagikan ? 'Buka menu berbagi' : 'Pilih lokasi simpan',
     );
     if (!izin || !mounted) return;
+    final waktu =
+        DateTime.now()
+            .toUtc()
+            .toIso8601String()
+            .split('.')
+            .first
+            .replaceAll(':', '-') +
+        'Z';
     final dir = await (await getTemporaryDirectory()).createTemp('cadangan-');
-    final nama = 'Cadangan_Pemuda_Masjid_${store.hariIni}.db';
+    final acak = p.basename(dir.path).substring('cadangan-'.length);
+    final nama = 'Cadangan_Pemuda_Masjid_${waktu}_$acak.db';
     final file = File(p.join(dir.path, nama));
     var dibagikan = false;
     try {
