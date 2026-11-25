@@ -14,6 +14,7 @@ import '../../core/utils/currency.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
+import '../pekerjaan/pekerjaan.dart' show statusPekerjaan;
 import 'cadangan.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
@@ -693,6 +694,21 @@ const labelTabel = {
 
 class _AuditState extends State<Audit> {
   String _tabel = '';
+
+  String _dataAudit(Baris catatan, String kolom) {
+    final teks = catatan.s(kolom);
+    if (catatan.s('tabel') != 'pekerjaan' || teks.isEmpty) return teks;
+    try {
+      final data = jsonDecode(teks);
+      if (data is Map<String, dynamic> && data['status'] == 'draf') {
+        return jsonEncode({...data, 'status': statusPekerjaan('draf')});
+      }
+    } on FormatException {
+      return teks;
+    }
+    return teks;
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Riwayat perubahan')),
@@ -736,7 +752,7 @@ class _AuditState extends State<Audit> {
                             title: const Text('Rincian perubahan'),
                             content: SingleChildScrollView(
                               child: SelectableText(
-                                'Alasan: ${r.s('alasan').isEmpty ? '—' : r.s('alasan')}\n\nSebelum:\n${r.s('data_lama')}\n\nSesudah:\n${r.s('data_baru')}',
+                                'Alasan: ${r.s('alasan').isEmpty ? '—' : r.s('alasan')}\n\nSebelum:\n${_dataAudit(r, 'data_lama')}\n\nSesudah:\n${_dataAudit(r, 'data_baru')}',
                               ),
                             ),
                             actions: [

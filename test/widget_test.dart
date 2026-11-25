@@ -44,6 +44,53 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
+    tester,
+  ) async {
+    final id = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      await store.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
+      final anggota = await store.simpanAnggota({
+        'nama': 'Ali',
+        'aktif': 1,
+        'tanggal': hari,
+      });
+      final kehadiran = {
+        hari: {anggota: Kehadiran.hadir},
+      };
+      final pekerjaan = await store.simpanPekerjaan({
+        'nama': 'Kerja bakti',
+        'pemberi': 'Pak Amir',
+        'nominal': 200000,
+      }, kehadiran);
+      await store.simpanPekerjaan(
+        {
+          'nama': 'Kerja bakti',
+          'pemberi': 'Pak Amir',
+          'nominal': 300000,
+          'catatan': 'Data internal: draf',
+        },
+        kehadiran,
+        id: pekerjaan,
+      );
+      return pekerjaan;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final entri = find.descendant(
+      of: find.widgetWithText(ListTile, 'ubah'),
+      matching: find.text('Pekerjaan #$id'),
+    );
+    await tunggu(tester, () => entri.evaluate().isNotEmpty);
+    await tester.tap(entri);
+    await tester.pumpAndSettle();
+    final isi = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data!;
+    expect('"status":"Berjalan"'.allMatches(isi), hasLength(2));
+    expect(isi, isNot(contains('"status":"draf"')));
+    expect(isi, contains('Data internal: draf'));
+  });
+
   testWidgets('rincian denda batal menyimpan konteks sebelum koreksi', (
     tester,
   ) async {
@@ -181,7 +228,12 @@ void main() {
       of: find.byType(DetailPekerjaan),
       matching: find.byType(Scrollable),
     );
-    await tunggu(tester, () => tambah.hitTestable().evaluate().isNotEmpty);
+    await tunggu(
+      tester,
+      () =>
+          tambah.hitTestable().evaluate().isNotEmpty &&
+          find.text('3 hari kerja').evaluate().isNotEmpty,
+    );
     await tester.pumpAndSettle();
     await tunggu(tester, () => gulirRincian.evaluate().length == 1);
     final hariTiga = find.text('Hari 3');
