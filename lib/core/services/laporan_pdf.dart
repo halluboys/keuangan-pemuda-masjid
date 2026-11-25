@@ -103,24 +103,28 @@ pw.Widget _teksKategori(String teks, int kategori) => pw.Text(
 pw.Widget _kotakRingkasan(
   String judul,
   List<(String, String, int)> baris,
-  (String, String, int) total,
-) => pw.Container(
+  (String, String, int) total, {
+  int? aksen,
+}) => pw.Container(
   margin: const pw.EdgeInsets.only(bottom: 8),
   decoration: pw.BoxDecoration(
     border: pw.Border.all(color: PdfColors.grey300, width: .5),
-    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+    borderRadius: aksen == null
+        ? const pw.BorderRadius.all(pw.Radius.circular(4))
+        : null,
   ),
   child: pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
     children: [
-      pw.Padding(
-        padding: const pw.EdgeInsets.fromLTRB(9, 7, 9, 4),
+      pw.Container(
+        color: aksen == null ? null : PdfColor.fromInt(aksen),
+        padding: const pw.EdgeInsets.fromLTRB(9, 6, 9, 5),
         child: pw.Text(
           judul,
           style: pw.TextStyle(
             fontSize: 10,
             fontWeight: pw.FontWeight.bold,
-            color: PdfColors.blue900,
+            color: aksen == null ? PdfColors.blue900 : PdfColors.white,
           ),
         ),
       ),
@@ -132,7 +136,7 @@ pw.Widget _kotakRingkasan(
         children: [
           for (final (label, nilai, aksen) in baris)
             _barisRingkasan(label, nilai, aksen),
-          _barisRingkasan(total.$1, total.$2, total.$3, tebal: true),
+          _barisRingkasan(total.$1, total.$2, aksen ?? total.$3, tebal: true),
         ],
       ),
     ],
@@ -151,7 +155,7 @@ pw.TableRow _barisRingkasan(
     fontWeight: tebal ? pw.FontWeight.bold : pw.FontWeight.normal,
   );
   return pw.TableRow(
-    decoration: tebal ? const pw.BoxDecoration(color: PdfColors.blue50) : null,
+    decoration: tebal ? const pw.BoxDecoration(color: PdfColors.grey100) : null,
     children: [
       pw.Padding(
         padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -195,11 +199,21 @@ pw.Widget _tandaTangan() => pw.Padding(
   ),
 );
 
+@visibleForTesting
+String rentangPdf(FilterLaporan filter, DateTime hariIni) {
+  final buku = filter.buku;
+  final awal = DateTime.parse(buku?.s('tanggal_buka') ?? filter.dari);
+  final akhir = buku == null
+      ? DateTime.parse(filter.sampai)
+      : DateTime.tryParse(buku.s('tanggal_tutup')) ?? hariIni;
+  return '${formatTanggal(awal)} – ${formatTanggal(akhir)}';
+}
+
 pw.MultiPage _halaman(
   DataLaporan data,
   String judul,
   List<pw.Widget> isi,
-  DateTime dibuat,
+  DateTime hariIni,
 ) {
   final logo = data.logo == null ? null : pw.MemoryImage(data.logo!);
   return pw.MultiPage(
@@ -237,24 +251,23 @@ pw.MultiPage _halaman(
         ],
       ),
     ),
-    footer: (context) => pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      children: [
-        pw.Text(
-          'Dibuat ${formatTanggalPendek(dibuat)} pukul ${formatJam(dibuat)}',
-          style: const pw.TextStyle(fontSize: 8),
-        ),
-        pw.Text(
-          'Halaman ${context.pageNumber} / ${context.pagesCount}',
-          style: const pw.TextStyle(fontSize: 8),
-        ),
-      ],
+    footer: (context) => pw.Align(
+      alignment: pw.Alignment.centerRight,
+      child: pw.Text(
+        'Halaman ${context.pageNumber} / ${context.pagesCount}',
+        style: const pw.TextStyle(fontSize: 8),
+      ),
     ),
     build: (_) => [
       pw.SizedBox(height: 8),
+      if (data.filter.buku case final buku?)
+        pw.Text(
+          buku.s('nama'),
+          style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+        ),
       pw.Text(
-        data.filter.label,
-        style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+        rentangPdf(data.filter, hariIni),
+        style: const pw.TextStyle(fontSize: 10),
       ),
       if (data.resmi)
         pw.Text(
@@ -281,7 +294,6 @@ Future<BerkasPdf> buatPdfAnggota(
   AppDatabase store,
   DataLaporan data,
   Baris anggota, {
-  DateTime? dibuat,
   List<Baris>? identitasAnggota,
 }) async {
   final a =
@@ -299,7 +311,7 @@ Future<BerkasPdf> buatPdfAnggota(
     a,
     identitasAnggota ?? await muatIdentitasAnggota(store),
   );
-  final judul = 'Laporan $identitas $namaBuku';
+  final judul = 'Laporan $identitas';
   final namaBerkas = 'Laporan ${a.s('nama')} $namaBuku';
   final dok = await _dokumen();
   dok.addPage(
@@ -406,7 +418,7 @@ Future<BerkasPdf> buatPdfAnggota(
         'Seluruh upah borongan menjadi pemasukan organisasi. Untuk pekerjaan baru, Alpa dan Izin dikenai denda; Sakit tidak. Denda per hari = (total upah ÷ jumlah hari kerja) ÷ jumlah anggota yang Hadir hari itu. Nominal pekerjaan yang sudah selesai mengikuti catatan saat dibukukan.',
         style: const pw.TextStyle(fontSize: 9),
       ),
-    ], dibuat ?? DateTime.now()),
+    ], DateTime.parse(store.hariIni)),
   );
   return (
     nama:
@@ -596,18 +608,6 @@ List<RekapDanaPdf> rekapPerDanaPdf(DataLaporan data) {
   ];
 }
 
-@visibleForTesting
-String persamaanDanaPdf(DataLaporan data) {
-  final r = data.ringkas;
-  final total = data.totalDana.saldo;
-  if (total != r.kas + r.piutang - r.piutangPinjaman) {
-    return 'Total sisa ${_uang(total)} · uang kas ${_uang(r.kas)} · belum diterima ${_uang(r.piutang)}'
-        '${r.piutangPinjaman == 0 ? '' : ' (termasuk pinjaman ${_uang(r.piutangPinjaman)})'}';
-  }
-  return 'Total sisa ${_uang(total)} = uang kas ${_uang(r.kas)} + belum diterima ${_uang(r.piutang)}'
-      '${r.piutangPinjaman == 0 ? '' : ' − pinjaman belum kembali ${_uang(r.piutangPinjaman)}'}';
-}
-
 pw.Widget _tabelPerDanaPdf(DataLaporan data, {required bool mutasiBuku}) {
   final baris = rekapPerDanaPdf(data);
   if (baris.isEmpty) {
@@ -690,7 +690,7 @@ const _jenisPiutang = {
 };
 
 @visibleForTesting
-({int saldoAkhir, int piutang, int selisih}) ringkasanBukuPdf(
+({int saldoAkhir, int piutang, int selisih}) ringkasanSaldoPdf(
   DataLaporan data,
 ) {
   final saldo = data.totalDana.saldo + data.ringkas.piutangPinjaman;
@@ -761,7 +761,7 @@ pw.Widget _saldoAkhirDanaPdf(DataLaporan data, String namaBuku) {
 Future<BerkasPdf> buatPdfGlobal(
   DataLaporan data,
   JenisLaporan jenis, {
-  DateTime? dibuat,
+  DateTime? hariIni,
 }) async {
   final r = data.ringkas;
   final berkala = data.filter.buku != null;
@@ -775,7 +775,7 @@ Future<BerkasPdf> buatPdfGlobal(
         : saldoBawaan!.kas;
     final kasJeda = data.kasAwal - kasSebelumnya;
     final namaBuku = data.filter.buku?.s('nama') ?? '';
-    final rekapBuku = ringkasanBukuPdf(data);
+    final saldo = ringkasanSaldoPdf(data);
     final (diterima: uangDiterima, selisih: selisihKas) = ringkasanKasPdf(data);
     final pemasukan = _kotakRingkasan(
       berkala ? 'Pemasukan $namaBuku' : 'Pemasukan dalam rentang ini',
@@ -785,9 +785,10 @@ Future<BerkasPdf> buatPdfGlobal(
         ('Pemasukan lain', _uang(data.lainnya), WarnaKeuangan.pemasukan),
       ],
       ('Total pemasukan', _uang(data.tercatat), WarnaKeuangan.pemasukan),
+      aksen: WarnaKeuangan.pemasukan,
     );
     final kas = _kotakRingkasan(
-      'Perjalanan uang kas',
+      'Hitungan uang kas',
       [
         (
           bukuSebelumnya == null
@@ -839,6 +840,7 @@ Future<BerkasPdf> buatPdfGlobal(
           ),
       ],
       ('Uang kas akhir', '= ${_uang(r.kas)}', WarnaKeuangan.kas),
+      aksen: WarnaKeuangan.kas,
     );
     final belumDiterima = _kotakRingkasan(
       'Belum diterima (piutang)',
@@ -855,33 +857,33 @@ Future<BerkasPdf> buatPdfGlobal(
         _uang(jumlah(piutang.values)),
         WarnaKeuangan.kas,
       ),
+      aksen: WarnaKeuangan.upah,
     );
     isi.addAll([
       _judul('Ringkasan keuangan'),
-      if (berkala) ...[
-        _kotakRingkasan(
-          'Posisi akhir $namaBuku',
-          [
-            (
-              'Total saldo akhir',
-              _uang(rekapBuku.saldoAkhir),
-              WarnaKeuangan.kas,
-            ),
-            ('Uang kas di tangan', _uang(r.kas), WarnaKeuangan.kas),
-            ('Total piutang', _uang(rekapBuku.piutang), WarnaKeuangan.upah),
-          ],
+      _kotakRingkasan(
+        berkala ? 'Posisi akhir $namaBuku' : 'Posisi akhir rentang',
+        [
+          ('Uang kas di tangan', _uang(r.kas), WarnaKeuangan.kas),
           (
-            rekapBuku.selisih == 0
-                ? 'Uang kas di tangan + total piutang'
-                : 'Selisih saldo akhir dengan kas dan piutang',
-            _uang(
-              rekapBuku.selisih == 0
-                  ? r.kas + rekapBuku.piutang
-                  : rekapBuku.selisih,
-            ),
-            WarnaKeuangan.kas,
+            'Belum diterima (piutang)',
+            '${saldo.selisih == 0 ? '+ ' : ''}${_uang(saldo.piutang)}',
+            WarnaKeuangan.upah,
           ),
+        ],
+        (
+          'Total saldo akhir',
+          '${saldo.selisih == 0 ? '= ' : ''}${_uang(saldo.saldoAkhir)}',
+          WarnaKeuangan.kas,
         ),
+        aksen: WarnaKeuangan.kas,
+      ),
+      if (saldo.selisih != 0)
+        pw.Text(
+          'Selisih saldo akhir dengan kas dan piutang: ${_uang(saldo.selisih)}.',
+          style: const pw.TextStyle(fontSize: 8),
+        ),
+      if (berkala) ...[
         kas,
         if (saldoBawaan != null) _saldoBawaanPdf(saldoBawaan),
         pemasukan,
@@ -898,14 +900,6 @@ Future<BerkasPdf> buatPdfGlobal(
           style: const pw.TextStyle(fontSize: 8),
         ),
       _tabelPerDanaPdf(data, mutasiBuku: berkala),
-      if (!berkala)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 5, bottom: 3),
-          child: pw.Text(
-            persamaanDanaPdf(data),
-            style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
-          ),
-        ),
       pw.Text(
         'Dapat: bagian pemasukan sesuai persen. Dipakai: pengeluaran. Lainnya: pindah dana, pinjaman, pengembalian, dan penghapusan piutang.',
         style: const pw.TextStyle(fontSize: 8),
@@ -914,12 +908,12 @@ Future<BerkasPdf> buatPdfGlobal(
         pw.NewPage(freeSpace: 105),
         _judul('Saldo akhir per dana'),
         _saldoAkhirDanaPdf(data, namaBuku),
-        if (r.piutangPinjaman > 0)
-          pw.Text(
-            'Total saldo akhir mencakup saldo dana dan pinjaman yang belum kembali (${_uang(r.piutangPinjaman)}).',
-            style: const pw.TextStyle(fontSize: 8),
-          ),
       ],
+      if (r.piutangPinjaman > 0)
+        pw.Text(
+          'Pinjaman yang belum kembali (${_uang(r.piutangPinjaman)}) termasuk piutang, bukan saldo dana.',
+          style: const pw.TextStyle(fontSize: 8),
+        ),
       if (!berkala && r.tercatat > 0 && data.dana.isNotEmpty) _grafikDana(data),
       if (!berkala && r.tercatat > 0)
         pw.Wrap(
@@ -952,13 +946,17 @@ Future<BerkasPdf> buatPdfGlobal(
                 [p.s('pihak'), p.s('nama'), _uang(p.n('sisa'))],
               ['Total', '', _uang(piutang[e.key] ?? 0)],
             ],
-            kategori: _warnaPiutang(e.key),
+            kategori: WarnaKeuangan.upah,
             tebalAkhir: true,
           ),
         ],
         pw.Text(
-          'Total piutang: ${_uang(rekapBuku.piutang)}',
-          style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
+          'Total piutang: ${_uang(saldo.piutang)}',
+          style: pw.TextStyle(
+            fontWeight: pw.FontWeight.bold,
+            fontSize: 9,
+            color: PdfColor.fromInt(WarnaKeuangan.upah),
+          ),
         ),
         _judul('Rincian transaksi'),
       ] else ...[
@@ -1019,7 +1017,7 @@ Future<BerkasPdf> buatPdfGlobal(
     ]);
   }
   final dok = await _dokumen();
-  dok.addPage(_halaman(data, jenis.label, isi, dibuat ?? DateTime.now()));
+  dok.addPage(_halaman(data, jenis.label, isi, hariIni ?? getHariIni()));
   return (
     nama: 'Laporan_${_aman(jenis.label)}_${_aman(data.filter.label)}.pdf',
     bytes: await dok.save(),

@@ -159,11 +159,6 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
                 ),
                 if (foto != null)
                   TextButton(
-                    onPressed: () => _sesuaikan(foto!),
-                    child: const Text('Sesuaikan foto'),
-                  ),
-                if (foto != null)
-                  TextButton(
                     onPressed: () => setState(() => foto = null),
                     child: const Text('Hapus foto'),
                   ),

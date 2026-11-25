@@ -141,9 +141,13 @@ void main() {
         'nominal': 3000000,
         'tanggal': '2026-11-25',
       });
-      Future<void> tulisPdf(Baris periode, String nama) async {
+      Future<void> tulisPdf(
+        Baris periode,
+        String nama, {
+        bool rentang = false,
+      }) async {
         final laporan = await muatLaporan(store, (
-          buku: periode,
+          buku: rentang ? null : periode,
           dari: periode.s('tanggal_buka'),
           sampai: tanggalIso(hariIni),
           label: periode.s('nama'),
@@ -152,10 +156,18 @@ void main() {
           dana: null,
           kegiatan: null,
         ));
+        if (periode.s('nama') == '2027') {
+          expect(laporan.ringkas.kas, 17400000);
+          expect(ringkasanSaldoPdf(laporan), (
+            saldoAkhir: 17500000,
+            piutang: 100000,
+            selisih: 0,
+          ));
+        }
         final pdf = await buatPdfGlobal(
           laporan,
           JenisLaporan.global,
-          dibuat: hariIni,
+          hariIni: hariIni,
         );
         expect(pdf.bytes, isNotEmpty);
         if (keluaran != null) {
@@ -195,7 +207,12 @@ void main() {
         'nominal': 500000,
         'tanggal': '2027-01-10',
       });
-      await tulisPdf((await store.bukuAktif())!, 'laporan-buku-2027');
+      hariIni = DateTime(2027, 1, 31);
+      final buku2027 = (await store.bukuAktif())!;
+      await tulisPdf(buku2027, 'laporan-buku-2027');
+      if (keluaran != null) {
+        await tulisPdf(buku2027, 'laporan-rentang-2027', rentang: true);
+      }
     });
   });
 }

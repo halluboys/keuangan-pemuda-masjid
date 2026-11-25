@@ -370,7 +370,13 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
             );
           }
         default:
-          daftar.add(await buatPdfGlobal(data, widget.jenis));
+          daftar.add(
+            await buatPdfGlobal(
+              data,
+              widget.jenis,
+              hariIni: DateTime.parse(widget.store.hariIni),
+            ),
+          );
       }
       if (aksi == AksiPdf.bagikan) {
         if (mounted) await bagikanPdf(daftar);

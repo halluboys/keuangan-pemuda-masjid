@@ -16,6 +16,33 @@ void main() {
   sqfliteFfiInit();
   setUpAll(() => initializeDateFormatting('id_ID'));
 
+  test('tanggal pada PDF mengikuti buku atau rentang yang dipilih', () {
+    FilterLaporan filter(Baris? buku) => (
+      buku: buku,
+      dari: '2026-11-25',
+      sampai: '2026-11-27',
+      label: 'Label lama',
+      pekerjaan: null,
+      kategori: null,
+      dana: null,
+      kegiatan: null,
+    );
+    final hariIni = DateTime(2028, 2, 2);
+    final buku = {'nama': 'Buku kegiatan', 'tanggal_buka': '2027-01-10'};
+    expect(
+      rentangPdf(filter({...buku, 'tanggal_tutup': '2027-12-22'}), hariIni),
+      '10 Januari 2027 – 22 Desember 2027',
+    );
+    expect(
+      rentangPdf(filter(buku), hariIni),
+      '10 Januari 2027 – 2 Februari 2028',
+    );
+    expect(
+      rentangPdf(filter(null), hariIni),
+      '25 November 2026 – 27 November 2026',
+    );
+  });
+
   test(
     'kas PDF memisahkan pinjaman dan cicilan dari pemasukan dan pengeluaran',
     () async {
@@ -80,16 +107,12 @@ void main() {
         expect(rekap.map((r) => r.poin), [4000, 3000, 3000, 10000]);
         expect(rekap.singleWhere((r) => r.dana == danaKas).lainnya, -125000);
         expect(rekap.last.sisa, 375000);
-        expect(ringkasanBukuPdf(data), (
+        expect(ringkasanSaldoPdf(data), (
           saldoAkhir: 500000,
           piutang: 125000,
           selisih: 0,
         ));
         expect(data.saldoBawaan?.kas, periode == null ? null : 500000);
-        expect(
-          persamaanDanaPdf(data),
-          'Total sisa Rp 375.000 = uang kas Rp 375.000 + belum diterima Rp 125.000 − pinjaman belum kembali Rp 125.000',
-        );
         expect(
           (await buatPdfGlobal(data, JenisLaporan.global)).bytes,
           isNotEmpty,
@@ -161,7 +184,7 @@ void main() {
       expect(kedua.kasAwal, 400000);
       expect(kedua.pengembalianPinjaman, 0);
       expect(ringkasanKasPdf(kedua).selisih, 0);
-      expect(ringkasanBukuPdf(kedua), (
+      expect(ringkasanSaldoPdf(kedua), (
         saldoAkhir: 500000,
         piutang: 100000,
         selisih: 0,
