@@ -51,7 +51,16 @@ Future<void> cekPencarianPeserta(
       await tester.enterText(kolom, cari);
       await tester.pumpAndSettle();
       expect(find.text(nama), findsOneWidget, reason: '$label: $cari');
-      expect(find.text(lainnya), findsNothing, reason: '$label: $cari');
+      if (cari == '$ali') {
+        final hasilLain = find.text(lainnya);
+        expect(hasilLain, findsOneWidget, reason: '$label: $cari');
+        expect(
+          tester.getTopLeft(find.text(nama)).dy,
+          lessThan(tester.getTopLeft(hasilLain).dy),
+        );
+      } else {
+        expect(find.text(lainnya), findsNothing, reason: '$label: $cari');
+      }
     }
   }
   await tester.enterText(kolom, '');
@@ -134,7 +143,6 @@ void main() {
     for (final cari in [
       'Anggota #12',
       '#12',
-      '12',
       '  anggota #12 ',
       'Ali',
       'PM-0042',
@@ -144,6 +152,19 @@ void main() {
     }
     expect(cariAnggota([anggota, lainnya], '#13'), isEmpty);
   });
+
+  test(
+    'pencarian menggabungkan ID, nama, telepon, dan kode tanpa duplikat',
+    () {
+      final nomor = {'id': 12, 'nama': 'Ali', 'no_hp': '08112'};
+      final telepon = {'id': 4, 'nama': 'Budi', 'no_hp': '08112'};
+      final nama = {'id': 5, 'nama': 'Grup 12'};
+      final kode = {'id': 112, 'nama': 'Candra', 'kode': 'PM-0112'};
+      final anggota = [telepon, nama, kode, nomor];
+      expect(cariAnggota(anggota, '12'), [nomor, telepon, nama, kode]);
+      expect(cariAnggota(anggota, '#12'), [nomor]);
+    },
+  );
 
   test('rincian pemilih membedakan anggota senama tanpa kode', () {
     expect(

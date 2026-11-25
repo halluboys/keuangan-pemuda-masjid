@@ -34,20 +34,19 @@ Future<List<Baris>> muatIdentitasAnggota(AppDatabase store) =>
 
 final _polaNomor = RegExp(r'^(?:anggota\s*#\s*|#\s*)?([0-9]+)$');
 
-Iterable<Baris> cariAnggota(List<Baris> anggota, String cari) {
+Iterable<Baris> cariAnggota(List<Baris> anggota, String cari) sync* {
   final kunci = cari.trim().toLowerCase();
-  final nomor = _polaNomor.firstMatch(kunci);
-  if (nomor != null) {
-    final id = int.tryParse(nomor.group(1)!);
-    final cocok = anggota.where((a) => a.n('id') == id).firstOrNull;
-    if (cocok != null) return [cocok];
-    if (kunci.contains('#')) return const [];
-  }
-  return anggota.where(
-    (a) => [
-      a.s('nama'),
-      a.s('kode'),
-      a.s('no_hp'),
-    ].any((teks) => teks.toLowerCase().contains(kunci)),
+  final nomor = _polaNomor.firstMatch(kunci)?.group(1);
+  final id = nomor == null ? null : int.tryParse(nomor);
+  final cocok = anggota.where((a) => a.n('id') == id).firstOrNull;
+  if (cocok != null) yield cocok;
+  yield* anggota.where(
+    (a) =>
+        a.n('id') != id &&
+        [
+          a.s('nama'),
+          a.s('no_hp'),
+          a.s('kode'),
+        ].any((teks) => teks.toLowerCase().contains(kunci)),
   );
 }
