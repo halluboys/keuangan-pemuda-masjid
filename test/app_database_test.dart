@@ -604,6 +604,54 @@ void main() {
   });
 
   test(
+    'upgrade dan impor v2 mempertahankan denda izin yang sudah dibukukan',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('pemuda-v2-izin-');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/v2.db';
+      await buka();
+      final a = await anggota('Ali');
+      final b = await anggota('Budi');
+      final peserta = {a: Kehadiran.hadir, b: Kehadiran.izin};
+      final id = await pekerjaan(peserta);
+      await db.cadangkan(path);
+      final lama = await databaseFactoryFfi.openDatabase(path);
+      await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
+      await lama.setVersion(2);
+      await lama.close();
+
+      Future<void> koreksi(AppDatabase store) async {
+        final p = (await store.baca('SELECT * FROM pekerjaan')).single;
+        await store.simpanPekerjaan(
+          {...p, 'pemberi': 'Pak Yanto'},
+          {hari: peserta},
+          id: id,
+          finalkan: true,
+          alasan: 'Perbarui nama pemberi kerja',
+        );
+        final denda = (await store.baca(
+          "SELECT anggota_id,nominal FROM denda WHERE status='aktif'",
+        )).single;
+        expect(denda.n('anggota_id'), b);
+        expect(denda.n('nominal'), 10000000);
+      }
+
+      expect(await db.pulihkan(path), isTrue);
+      await koreksi(db);
+      final upgrade = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: path,
+        sekarang: () => DateTime.parse(hari),
+      );
+      addTearDown(() async {
+        await upgrade.close();
+        upgrade.dispose();
+      });
+      await koreksi(upgrade);
+    },
+  );
+
+  test(
     'izin dan alpa didenda, sakit bebas; pembatalan menunggu pembayaran dibatalkan',
     () async {
       final periode = await buka();

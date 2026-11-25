@@ -56,6 +56,14 @@ class AppDatabase extends ChangeNotifier {
   static const versi = 3;
   static const _kolomVersiDenda =
       'ALTER TABLE pekerjaan ADD COLUMN versi_denda INTEGER NOT NULL DEFAULT 1 CHECK(versi_denda IN (1,2))';
+  static const _versiDendaDariCatatan = '''
+    UPDATE pekerjaan SET versi_denda=2
+    WHERE versi_denda=1 AND status='final' AND EXISTS (
+      SELECT 1 FROM denda d JOIN peserta_pekerjaan s
+        ON s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.anggota_id=d.anggota_id
+      WHERE d.pekerjaan_id=pekerjaan.id AND d.status='aktif' AND s.hadir='izin'
+    )
+  ''';
   static const _bebas = 0;
   static const _setelahTutup = 1;
   static const _liburanLama = 2;
@@ -150,7 +158,10 @@ class AppDatabase extends ChangeNotifier {
             throw StateError('Hubungan data pembukuan tidak sah.');
           }
         }
-        if (lama < 3) await db.execute(_kolomVersiDenda);
+        if (lama < 3) {
+          await db.execute(_kolomVersiDenda);
+          await db.execute(_versiDendaDariCatatan);
+        }
       },
     ),
   );
@@ -1355,6 +1366,7 @@ class AppDatabase extends ChangeNotifier {
       }
     }
     await batch.commit(noResult: true);
+    await db.execute(_versiDendaDariCatatan);
     if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
       throw const FormatException(
         'Cadangan memiliki hubungan data yang tidak sah.',
