@@ -362,10 +362,15 @@ class _IsianSaldoAwal {
       wajib: wajib,
     ),
     if (nominal > 0 || wajib) ...[
-      pilih<bool>('Cara membagi saldo awal', manual, const {
-        false: 'Ikuti persentase dana',
-        true: 'Isi per dana',
-      }, (v) => ubah(() => manual = v ?? false)),
+      pilih<bool>(
+        'Cara membagi saldo awal',
+        manual,
+        const {false: 'Ikuti persentase dana', true: 'Isi per dana'},
+        (v) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          ubah(() => manual = v ?? false);
+        },
+      ),
       if (manual) ...[
         for (final (i, e) in dana.entries.indexed)
           _kolomSaldo(
@@ -393,7 +398,10 @@ Widget _kolomSaldo(
     initialValue: nilai == 0 ? '' : formatRupiahInput(nilai),
     keyboardType: TextInputType.number,
     inputFormatters: const [WholeAmountInputFormatter()],
-    decoration: InputDecoration(labelText: label, prefixText: 'Rp '),
+    decoration: InputDecoration(
+      label: Text(label, maxLines: 2),
+      prefixText: 'Rp ',
+    ),
     onChanged: (teks) => ubah(parseWholeAmountInput(teks) ?? 0),
     validator: (teks) {
       if (!wajib && (teks ?? '').isEmpty) return null;
