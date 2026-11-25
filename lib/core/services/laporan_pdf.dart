@@ -533,7 +533,7 @@ Future<BerkasPdf> buatPdfGlobal(
     isi.addAll([
       _judul('Ringkasan pekerjaan'),
       pw.Text(
-        '${data.pekerjaan.length} pekerjaan • Upah ${_uang(data.upah)} • Denda ${_uang(data.totalDenda)}',
+        '${data.pekerjaan.length} pekerjaan • Upah borongan ${_uang(data.upahPekerjaan)} • Denda ${_uang(data.totalDenda)}',
       ),
       ..._pekerjaan(data),
     ]);

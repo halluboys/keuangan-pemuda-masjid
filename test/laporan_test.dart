@@ -41,7 +41,11 @@ void main() {
             'tanggal': '2026-10-01',
           }),
       ];
-      final borongan = {'nama': 'Macul', 'nominal': 2000000};
+      final borongan = {
+        'nama': 'Macul',
+        'nominal': 2000000,
+        'pemberi': 'Pak Amir',
+      };
       Map<int, Kehadiran> kehadiran(int hadir) => {
         for (final (i, id) in anggota.indexed)
           id: i < hadir ? Kehadiran.hadir : Kehadiran.tidakHadir,
@@ -101,6 +105,9 @@ void main() {
       ));
       expect(data.dana, hasLength(5));
       expect(data.upah, 0);
+      expect(data.upahPekerjaan, 2000000);
+      expect(data.pekerjaan.single.s('pemberi'), 'Pak Amir');
+      expect(data.pekerjaan.single.n('id'), pekerjaan);
       expect(data.denda.single.n('nominal'), 52632);
       expect(data.hariKerja.single.n('hadir'), 19);
       expect(data.hariKerja.single.n('denda'), 52632);
@@ -116,6 +123,10 @@ void main() {
       expect(data.ringkas.seimbang, isTrue);
       final pdf = await buatPdfGlobal(data, JenisLaporan.global);
       expect(pdf.bytes, isNotEmpty);
+      expect(
+        (await buatPdfGlobal(data, JenisLaporan.pekerjaan)).bytes,
+        isNotEmpty,
+      );
     },
   );
 

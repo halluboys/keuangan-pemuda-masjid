@@ -439,7 +439,9 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
               if (global || kerja)
                 ListTile(
                   title: Text('${data.pekerjaan.length} pekerjaan'),
-                  trailing: Text(formatRupiah(data.upah)),
+                  trailing: Text(
+                    formatRupiah(kerja ? data.upahPekerjaan : data.upah),
+                  ),
                 ),
               if (global || jenis == JenisLaporan.pengeluaran)
                 ListTile(

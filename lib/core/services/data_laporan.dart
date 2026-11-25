@@ -86,7 +86,15 @@ class DataLaporan {
       pembayaran,
       piutang;
 
-  int get upah => jumlah(pekerjaan.map((r) => r.n('nominal')));
+  int get upahPekerjaan => jumlah(pekerjaan.map((r) => r.n('nominal')));
+  int get upah => jumlah(
+    pekerjaan
+        .where(
+          (r) =>
+              filter.buku != null || r.s('tanggal').compareTo(filter.dari) >= 0,
+        )
+        .map((r) => r.n('nominal')),
+  );
   int get totalDenda => jumlah(denda.map((r) => r.n('nominal')));
   int get lainnya => jumlah(pemasukan.map((r) => r.n('nominal')));
   int get tercatat => upah + totalDenda + lainnya;
@@ -147,7 +155,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final id = f.buku?.n('id');
   final resmi = f.buku?.s('tanggal_tutup').isNotEmpty ?? false;
   final batasSumber = id == null
-      ? 'p.tanggal BETWEEN ? AND ?'
+      ? 'EXISTS (SELECT 1 FROM hari_pekerjaan h WHERE h.pekerjaan_id=p.id AND h.tanggal BETWEEN ? AND ?)'
       : 'p.periode_id=?';
   final arg = <Object?>[
     if (id == null) ...[f.dari, f.sampai] else id,
