@@ -667,14 +667,41 @@ Future<Map<String, String>> unduhPdf(BerkasPdf pdf) async =>
 Future<void> bukaPdf(String uri) =>
     _downloads.invokeMethod<void>('buka', {'uri': uri});
 
+List<BerkasPdf> berkasPdfUntukDibagikan(List<BerkasPdf> pdf) {
+  final namaAsli = {for (final berkas in pdf) berkas.nama};
+  final dipakai = <String>{};
+  return [
+    for (final berkas in pdf)
+      if (dipakai.add(berkas.nama))
+        berkas
+      else
+        (
+          nama: _namaPdfBerikutnya(berkas.nama, namaAsli, dipakai),
+          bytes: berkas.bytes,
+        ),
+  ];
+}
+
+String _namaPdfBerikutnya(
+  String asli,
+  Set<String> namaAsli,
+  Set<String> dipakai,
+) {
+  final dasar = p.basenameWithoutExtension(asli);
+  final ekstensi = p.extension(asli);
+  for (var nomor = 2; ; nomor++) {
+    final nama = '$dasar ($nomor)$ekstensi';
+    if (!namaAsli.contains(nama) && dipakai.add(nama)) return nama;
+  }
+}
+
 Future<void> bagikanPdf(List<BerkasPdf> pdf) async {
   final dir = await (await getTemporaryDirectory()).createTemp(
     'laporan-pemuda-',
   );
   final files = <XFile>[];
-  for (final berkas in pdf) {
-    final folder = await dir.createTemp();
-    final file = File(p.join(folder.path, berkas.nama));
+  for (final berkas in berkasPdfUntukDibagikan(pdf)) {
+    final file = File(p.join(dir.path, berkas.nama));
     await file.writeAsBytes(berkas.bytes);
     files.add(XFile(file.path, mimeType: 'application/pdf'));
   }

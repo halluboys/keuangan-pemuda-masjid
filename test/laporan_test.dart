@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -14,6 +15,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   setUpAll(() => initializeDateFormatting('id_ID'));
+
+  test('PDF dengan nama anggota sama tetap berbeda saat dibagikan', () {
+    final pdf = [
+      for (final (i, nama) in [
+        'Laporan Ahmad Tahun 2027.pdf',
+        'Laporan Ahmad Tahun 2027.pdf',
+        'Laporan Ahmad Tahun 2027 (2).pdf',
+        'Laporan Ahmad Tahun 2027.pdf',
+      ].indexed)
+        (nama: nama, bytes: Uint8List.fromList([i])),
+    ];
+    final berbagi = berkasPdfUntukDibagikan(pdf);
+    expect(berbagi.map((berkas) => berkas.nama), [
+      'Laporan Ahmad Tahun 2027.pdf',
+      'Laporan Ahmad Tahun 2027 (3).pdf',
+      'Laporan Ahmad Tahun 2027 (2).pdf',
+      'Laporan Ahmad Tahun 2027 (4).pdf',
+    ]);
+    expect(berbagi.map((berkas) => berkas.bytes.single), [0, 1, 2, 3]);
+  });
 
   test(
     'laporan hari kedua menunjukkan denda hari itu dan tidak mencatat upah borongan dua kali',
