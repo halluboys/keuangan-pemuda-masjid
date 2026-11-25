@@ -10,6 +10,7 @@ import 'kas/kas.dart';
 import 'komponen.dart';
 import 'laporan/laporan.dart';
 import 'pekerjaan/pekerjaan.dart';
+import 'pengaturan/cadangan.dart';
 import 'pengaturan/pengaturan.dart';
 import 'riwayat_dasbor.dart';
 
@@ -107,6 +108,7 @@ class Dasbor extends StatelessWidget {
       int anggota,
       Map<String, int> piutang,
       int setelahTutup,
+      bool ingatkanCadangan,
     })
   >
   _muat() async {
@@ -133,6 +135,7 @@ class Dasbor extends StatelessWidget {
       )).single.n('total'),
       piutang: rekapPiutang(await store.piutang(periode: id)),
       setelahTutup: await store.kasSetelahTutup(id),
+      ingatkanCadangan: store.perluCadangan(await store.cadanganTerakhir()),
     );
   }
 
@@ -177,6 +180,18 @@ class Dasbor extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (data.ingatkanCadangan)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: const Text('Simpan cadangan di luar HP'),
+                subtitle: const Text(
+                  'Belum ada ekspor tercatat dalam 7 hari terakhir.',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => bukaHalaman(context, Cadangan(store: store)),
+              ),
+            ),
           Text(
             buku.s('nama'),
             style: Theme.of(context).textTheme.headlineSmall,

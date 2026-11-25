@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/services/cadangan_lokal.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -39,6 +40,99 @@ void main() {
         {hari: peserta},
         finalkan: finalkan,
       );
+
+  test(
+    'impor memvalidasi dahulu, meminta konfirmasi, lalu membuat salinan lokal',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'cadangan-pemuda-test-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final lokal = CadanganLokal(db, folderAplikasi: () async => dir);
+      final impor = '${dir.path}/impor.db';
+      await buka();
+      await anggota('Anggota dari cadangan');
+      await db.cadangkan(impor);
+      await anggota('Anggota di perangkat');
+      final rusak = await File(
+        '${dir.path}/rusak.db',
+      ).writeAsString('bukan sqlite');
+      var konfirmasi = 0;
+      Future<void> salin() async {
+        await lokal.simpan(JenisCadanganLokal.sebelumImpor);
+      }
+
+      final salinan = await lokal.file(JenisCadanganLokal.sebelumImpor);
+      await expectLater(
+        db.pulihkan(
+          rusak.path,
+          konfirmasi: () async {
+            konfirmasi++;
+            return true;
+          },
+          cadangkanSebelum: salin,
+        ),
+        throwsFormatException,
+      );
+      expect(konfirmasi, 0);
+      expect(
+        await db.pulihkan(
+          impor,
+          konfirmasi: () async => false,
+          cadangkanSebelum: salin,
+        ),
+        isFalse,
+      );
+      expect(await salinan.exists(), isFalse);
+      Future<List<String>> nama() async => [
+        for (final r in await db.baca('SELECT nama FROM anggota ORDER BY id'))
+          r.s('nama'),
+      ];
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+      await expectLater(
+        db.pulihkan(
+          impor,
+          konfirmasi: () async => true,
+          cadangkanSebelum: () async => throw StateError('Penyimpanan penuh'),
+        ),
+        throwsStateError,
+      );
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+      expect(
+        await db.pulihkan(
+          impor,
+          konfirmasi: () async => true,
+          cadangkanSebelum: salin,
+        ),
+        isTrue,
+      );
+      expect(await nama(), ['Anggota dari cadangan']);
+      expect(await salinan.exists(), isTrue);
+      await db.pulihkan(salinan.path);
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+    },
+  );
+
+  test('salinan otomatis tutup buku tidak menandai ekspor', () async {
+    final dir = await Directory.systemTemp.createTemp('cadangan-pemuda-test-');
+    addTearDown(() => dir.delete(recursive: true));
+    final lokal = CadanganLokal(db, folderAplikasi: () async => dir);
+    final id = await buka();
+    expect(await lokal.tutupBuku(id, hari), isTrue);
+    final snapshot = await lokal.file(JenisCadanganLokal.tutupBuku);
+    expect(await snapshot.exists(), isTrue);
+    expect(await db.cadanganTerakhir(), isEmpty);
+    await buka();
+    expect(await db.bukuAktif(), isNotNull);
+    await db.pulihkan(snapshot.path);
+    expect(await db.bukuAktif(), isNull);
+    expect(db.perluCadangan(await db.cadanganTerakhir()), isTrue);
+    expect(db.perluCadangan('2026-10-02'), isTrue);
+    expect(db.perluCadangan('2026-10-03'), isFalse);
+    await db.tandaiEksporCadangan();
+    expect(await db.cadanganTerakhir(), hari);
+    expect(db.perluCadangan(await db.cadanganTerakhir()), isFalse);
+  });
 
   test(
     'mutasi kas mencatat semua jenis dan penerimaan setelah tutup',

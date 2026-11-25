@@ -1,0 +1,200 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../../core/database/app_database.dart';
+import '../../core/services/cadangan_lokal.dart';
+import '../komponen.dart';
+
+class Cadangan extends StatefulWidget {
+  const Cadangan({super.key, required this.store});
+  final AppDatabase store;
+
+  @override
+  State<Cadangan> createState() => _CadanganState();
+}
+
+class _CadanganState extends State<Cadangan> {
+  bool sibuk = false;
+  AppDatabase get store => widget.store;
+  late final lokal = CadanganLokal(store);
+
+  Future<void> jalankan(Future<void> Function() aksi) async {
+    if (sibuk) return;
+    setState(() => sibuk = true);
+    try {
+      await aksi();
+    } catch (e) {
+      if (mounted) kabar(context, pesanError(e));
+    } finally {
+      if (mounted) setState(() => sibuk = false);
+    }
+  }
+
+  Future<void> ekspor({required bool bagikan}) async {
+    final izin = await konfirmasi(
+      context,
+      bagikan ? 'Kirim cadangan' : 'Ekspor cadangan',
+      'File tidak dienkripsi dan tidak dilindungi PIN. '
+      'Simpan di akun pribadi atau kirim hanya ke penerima tepercaya.',
+      tombol: bagikan ? 'Buka menu berbagi' : 'Pilih lokasi simpan',
+    );
+    if (!izin || !mounted) return;
+    final dir = await (await getTemporaryDirectory()).createTemp('cadangan-');
+    final nama = 'Cadangan_Pemuda_Masjid_${store.hariIni}.db';
+    final file = File(p.join(dir.path, nama));
+    var dibagikan = false;
+    try {
+      await store.cadangkan(file.path);
+      if (!mounted) return;
+      if (bagikan) {
+        final hasil = await Share.shareXFiles([
+          XFile(file.path, mimeType: 'application/octet-stream'),
+        ], subject: 'Cadangan Pemuda Masjid');
+        dibagikan = hasil.status != ShareResultStatus.dismissed;
+        if (hasil.status != ShareResultStatus.success) return;
+      } else {
+        final hasil = await FilePicker.platform.saveFile(
+          fileName: nama,
+          initialDirectory: Platform.isAndroid
+              ? 'content://com.android.providers.downloads.documents/root/downloads'
+              : null,
+          bytes: await file.readAsBytes(),
+        );
+        if (hasil == null) return;
+      }
+      await store.tandaiEksporCadangan();
+      if (!mounted) return;
+      kabar(
+        context,
+        bagikan
+            ? 'File diteruskan. Periksa apakah file sudah tersimpan di tujuan.'
+            : 'Cadangan berhasil disimpan. Salin juga ke luar HP.',
+      );
+    } finally {
+      if (!dibagikan) await dir.delete(recursive: true);
+    }
+  }
+
+  Future<void> pilihImpor() async {
+    final pilihan = await FilePicker.platform.pickFiles(type: FileType.any);
+    if (!mounted || pilihan == null) return;
+    final file = pilihan.files.single;
+    final path = file.path;
+    if (path != null) await impor(path, file.name);
+  }
+
+  Future<void> impor(String path, String nama) async {
+    final berhasil = await store.pulihkan(
+      path,
+      konfirmasi: () async =>
+          mounted &&
+          await konfirmasi(
+            context,
+            'Ganti data di HP ini?',
+            '$nama sudah diperiksa. Isi pembukuan saat ini akan diganti, '
+                'tetapi salinannya akan disimpan otomatis sebelum impor. PIN tidak berubah.',
+            tombol: 'Impor dan ganti data',
+          ),
+      cadangkanSebelum: () => lokal.simpan(JenisCadanganLokal.sebelumImpor),
+    );
+    if (berhasil && mounted) kabar(context, 'Cadangan berhasil diimpor.');
+  }
+
+  Future<List<(JenisCadanganLokal, File)>> salinanLokal() async {
+    final hasil = <(JenisCadanganLokal, File)>[];
+    for (final jenis in JenisCadanganLokal.values) {
+      final file = await lokal.file(jenis);
+      if (await file.exists()) hasil.add((jenis, file));
+    }
+    return hasil;
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Cadangan')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Simpan salinan di luar HP',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'File .db mencakup pembukuan, anggota, foto dan pengaturan. '
+              'File tidak dienkripsi dan tidak dilindungi PIN.',
+            ),
+          ),
+          if (sibuk) const LinearProgressIndicator(),
+          ListTile(
+            leading: const Icon(Icons.download_outlined),
+            title: const Text('Ekspor ke Download'),
+            subtitle: const Text(
+              'Simpan file .db ke HP atau pilih lokasi lain',
+            ),
+            onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: false)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.share_outlined),
+            title: const Text('Kirim cadangan'),
+            subtitle: const Text(
+              'Bagikan ke Google Drive, WhatsApp, atau email',
+            ),
+            onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: true)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.upload_file_outlined),
+            title: const Text('Impor cadangan'),
+            subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
+            onTap: sibuk ? null : () => jalankan(pilihImpor),
+          ),
+          const Divider(),
+          const ListTile(
+            leading: Icon(Icons.cloud_outlined),
+            title: Text('Cadangan otomatis Android'),
+            subtitle: Text(
+              'Aktifkan cadangan Google dan kunci layar di pengaturan Android. '
+              'Gunakan akun Google yang sama saat menyiapkan HP baru. '
+              'PIN aplikasi perlu dibuat kembali di HP baru.',
+            ),
+          ),
+          const ListTile(
+            leading: Icon(Icons.history),
+            title: Text('Salinan otomatis di HP ini'),
+            subtitle: Text(
+              'Dibuat saat tutup buku dan sebelum impor. '
+              'Salinan ini tidak melindungi data jika HP hilang atau rusak.',
+            ),
+          ),
+          FutureBuilder(
+            future: salinanLokal(),
+            builder: (context, data) => Column(
+              children: [
+                for (final (jenis, file)
+                    in data.data ?? const <(JenisCadanganLokal, File)>[])
+                  ListTile(
+                    leading: const Icon(Icons.restore),
+                    title: Text(
+                      jenis == JenisCadanganLokal.tutupBuku
+                          ? 'Pulihkan salinan tutup buku'
+                          : 'Pulihkan salinan sebelum impor',
+                    ),
+                    onTap: sibuk
+                        ? null
+                        : () => jalankan(() => impor(file.path, jenis.nama)),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}

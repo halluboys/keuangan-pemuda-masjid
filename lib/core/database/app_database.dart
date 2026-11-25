@@ -63,9 +63,12 @@ class AppDatabase extends ChangeNotifier {
   };
 
   Future<Database> get _db => _connection ??= _buka();
-  Future<Database> _buka() async => _factory.openDatabase(
+  Future<Database> _buka({
+    bool singleInstance = true,
+  }) async => _factory.openDatabase(
     _path ?? p.join(await _factory.getDatabasesPath(), 'pemuda_masjid.db'),
     options: OpenDatabaseOptions(
+      singleInstance: singleInstance,
       version: versi,
       onConfigure: (db) async {
         if (await db.getVersion() != 1) {
@@ -253,6 +256,25 @@ class AppDatabase extends ChangeNotifier {
     await db.insert('pengaturan', {
       'kunci': 'tema',
       'nilai': nilai,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  });
+
+  Future<String> cadanganTerakhir() async =>
+      (await baca(
+        "SELECT nilai FROM pengaturan WHERE kunci='ekspor_cadangan'",
+      )).firstOrNull?.s('nilai') ??
+      '';
+
+  bool perluCadangan(String tanggal) {
+    final terakhir = DateTime.tryParse('${tanggal}T00:00:00Z');
+    return terakhir == null ||
+        DateTime.parse('${hariIni}T00:00:00Z').difference(terakhir).inDays > 7;
+  }
+
+  Future<void> tandaiEksporCadangan() => _ubah((db) async {
+    await db.insert('pengaturan', {
+      'kunci': 'ekspor_cadangan',
+      'nilai': hariIni,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   });
 
@@ -1244,7 +1266,7 @@ class AppDatabase extends ChangeNotifier {
     }
   }
 
-  Future<void> pulihkan(String path) async {
+  Future<Map<String, List<Baris>>> _bacaCadangan(String path) async {
     final backup = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
@@ -1291,6 +1313,36 @@ class AppDatabase extends ChangeNotifier {
     } finally {
       await backup.close();
     }
+    return data;
+  }
+
+  Future<bool> pulihkan(
+    String path, {
+    Future<bool> Function()? konfirmasi,
+    Future<void> Function()? cadangkanSebelum,
+  }) async {
+    final Map<String, List<Baris>> data;
+    try {
+      data = await _bacaCadangan(path);
+      final pemeriksa = AppDatabase(
+        factory: _factory,
+        path: inMemoryDatabasePath,
+      );
+      final sementara = await pemeriksa._buka(singleInstance: false);
+      try {
+        await sementara.transaction((txn) => _tulis(txn, data));
+      } finally {
+        await sementara.close();
+        pemeriksa.dispose();
+      }
+    } on DatabaseException {
+      throw const FormatException(
+        'File bukan cadangan Pemuda Masjid yang sah.',
+      );
+    }
+    if (konfirmasi != null && !await konfirmasi()) return false;
+    await cadangkanSebelum?.call();
     await _ubah((txn) => _tulis(txn, data));
+    return true;
   }
 }

@@ -1,21 +1,20 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/skema.dart';
 import '../../core/keuangan/hitung.dart';
 import '../../core/security/pin_aplikasi.dart';
+import '../../core/services/cadangan_lokal.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
+import 'cadangan.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
   source: ImageSource.gallery,
@@ -74,8 +73,8 @@ class Penyiapan extends StatelessWidget {
         const SizedBox(height: 16),
         OutlinedButton.icon(
           icon: const Icon(Icons.restore),
-          label: const Text('Pulihkan cadangan'),
-          onPressed: () => pulihkanData(context, store),
+          label: const Text('Impor cadangan'),
+          onPressed: () => bukaHalaman(context, Cadangan(store: store)),
         ),
       ],
     ),
@@ -400,13 +399,9 @@ class Pengaturan extends StatelessWidget {
             ),
           ListTile(
             leading: const Icon(Icons.backup_outlined),
-            title: const Text('Cadangkan data'),
-            onTap: () => cadangkanData(context, store),
-          ),
-          ListTile(
-            leading: const Icon(Icons.restore),
-            title: const Text('Pulihkan cadangan'),
-            onTap: () => pulihkanData(context, store),
+            title: const Text('Cadangan'),
+            subtitle: const Text('Ekspor, kirim, atau impor data'),
+            onTap: () => bukaHalaman(context, Cadangan(store: store)),
           ),
           ListTile(
             leading: const Icon(Icons.info_outline),
@@ -583,8 +578,18 @@ class HasilBuku extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            simpan: (_) async {
-                              await store.tutupBuku(b.n('id'), tanggal);
+                            simpan: (context) async {
+                              final tersimpan = await CadanganLokal(
+                                store,
+                              ).tutupBuku(b.n('id'), tanggal);
+                              if (context.mounted) {
+                                kabar(
+                                  context,
+                                  tersimpan
+                                      ? 'Buku ditutup dan salinan di HP dibuat.'
+                                      : 'Buku ditutup, tetapi salinan di HP gagal dibuat. Ekspor cadangan dari Pengaturan.',
+                                );
+                              }
                               return true;
                             },
                           ),
@@ -738,53 +743,6 @@ class _AuditState extends State<Audit> {
       ],
     ),
   );
-}
-
-Future<void> cadangkanData(BuildContext context, AppDatabase store) async {
-  final setuju = await konfirmasi(
-    context,
-    'Cadangkan data',
-    'Cadangan berisi data keuangan dan anggota. Simpan di tempat yang hanya bisa diakses pengurus.',
-    tombol: 'Simpan cadangan',
-  );
-  if (!setuju || !context.mounted) return;
-  try {
-    final dir = await (await getTemporaryDirectory()).createTemp(
-      'cadangan-pemuda-',
-    );
-    final nama = 'Cadangan_Pemuda_Masjid_${store.hariIni}.db';
-    final file = File('${dir.path}/$nama');
-    await store.cadangkan(file.path);
-    if (!context.mounted) return;
-    final path = await FilePicker.platform.saveFile(
-      fileName: nama,
-      bytes: await file.readAsBytes(),
-    );
-    if (path != null && context.mounted) {
-      kabar(context, 'Cadangan berhasil disimpan.');
-    }
-  } catch (e) {
-    if (context.mounted) kabar(context, pesanError(e));
-  }
-}
-
-Future<void> pulihkanData(BuildContext context, AppDatabase store) async {
-  final setuju = await konfirmasi(
-    context,
-    'Pulihkan cadangan',
-    'Semua isi pembukuan saat ini akan diganti. PIN perangkat tidak ikut berubah.',
-    tombol: 'Pilih cadangan',
-  );
-  if (!setuju || !context.mounted) return;
-  try {
-    final pilihan = await FilePicker.platform.pickFiles(type: FileType.any);
-    final path = pilihan?.files.single.path;
-    if (path == null) return;
-    await store.pulihkan(path);
-    if (context.mounted) kabar(context, 'Cadangan berhasil dipulihkan.');
-  } catch (e) {
-    if (context.mounted) kabar(context, pesanError(e));
-  }
 }
 
 class PengaturanPin extends StatefulWidget {
