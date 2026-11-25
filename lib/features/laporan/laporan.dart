@@ -409,48 +409,48 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     : 'Sementara — periode belum ditutup',
               ),
               if (global) ...[
-                ListTile(
+                KartuBaris(
                   title: const Text('Pemasukan tercatat'),
                   trailing: Text(formatRupiah(data.tercatat)),
                 ),
-                ListTile(
+                KartuBaris(
                   title: const Text('Uang kas nyata'),
                   trailing: Text(formatRupiah(data.ringkas.kas)),
                 ),
                 for (final e in data.sisaMenurutJenis.entries)
-                  ListTile(
+                  KartuBaris(
                     title: Text(labelPiutang[e.key]!),
                     trailing: Text(formatRupiah(e.value)),
                   ),
                 for (final d in data.dana)
-                  ListTile(
+                  KartuBaris(
                     title: Text(d.s('nama')),
                     trailing: Text(
                       formatRupiah(data.ringkas.dana[d.n('dana_id')]!.saldo),
                     ),
                   ),
                 for (final r in data.piutang)
-                  ListTile(
+                  KartuBaris(
                     title: Text(r.s('pihak')),
                     subtitle: Text(r.s('nama')),
                     trailing: Text(formatRupiah(r.n('sisa'))),
                   ),
               ],
               if (global || kerja)
-                ListTile(
+                KartuBaris(
                   title: Text('${data.pekerjaan.length} pekerjaan'),
                   trailing: Text(
                     formatRupiah(kerja ? data.upahPekerjaan : data.upah),
                   ),
                 ),
               if (global || jenis == JenisLaporan.pengeluaran)
-                ListTile(
+                KartuBaris(
                   title: Text('${data.pengeluaran.length} pengeluaran'),
                   trailing: Text(formatRupiah(data.biaya)),
                 ),
               if (kerja)
                 for (final p in data.hariKerja)
-                  ListTile(
+                  KartuBaris(
                     title: Text(p.s('nama')),
                     subtitle: KeteranganBaris([
                       tanggalTeks(p.s('tanggal')),
@@ -461,13 +461,13 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   ),
               if (jenis == JenisLaporan.pengeluaran)
                 for (final e in data.pengeluaran)
-                  ListTile(
+                  KartuBaris(
                     title: Text(e.s('nama')),
                     subtitle: Text(e.s('kegiatan')),
                     trailing: Text(formatRupiah(e.n('nominal'))),
                   ),
               if (anggota) ...[
-                ListTile(
+                KartuBaris(
                   title: Text(widget.anggota!.s('nama')),
                   subtitle: Text(widget.anggota!.s('kode')),
                 ),
@@ -476,14 +476,14 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                         .rekapDendaAnggota(widget.anggota!.n('id'))
                         .rincian
                         .entries)
-                  ListTile(
+                  KartuBaris(
                     title: Text(e.key),
                     trailing: Text(formatRupiah(e.value)),
                   ),
                 for (final d in data.denda.where(
                   (d) => d.n('anggota_id') == widget.anggota!.n('id'),
                 ))
-                  ListTile(
+                  KartuBaris(
                     title: Text(d.s('nama')),
                     subtitle: Text(tanggalTeks(d.s('tanggal'))),
                     trailing: Text(formatRupiah(d.n('nominal'))),

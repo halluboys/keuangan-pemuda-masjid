@@ -304,6 +304,118 @@ class _HalamanFormState extends State<HalamanForm> {
 Widget ruang(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
 
+enum WarnaKartu {
+  kas(Icons.account_balance_wallet_rounded, Color(0xFF215F9A)),
+  pemasukan(Icons.south_west_rounded, Color(0xFF23704A)),
+  pengeluaran(Icons.north_east_rounded, Color(0xFFA23945)),
+  upah(Icons.request_quote_rounded, Color(0xFF975015)),
+  denda(Icons.pending_actions_rounded, Color(0xFF7047A1)),
+  anggota(Icons.groups_rounded, Color(0xFF356B75));
+
+  const WarnaKartu(this.ikon, this.warna);
+  final IconData ikon;
+  final Color warna;
+}
+
+WarnaKartu warnaArus(String tabel) => switch (tabel) {
+  'pengeluaran' => WarnaKartu.pengeluaran,
+  'pekerjaan' || 'penerimaan_upah' => WarnaKartu.upah,
+  'denda' || 'pembayaran_denda' => WarnaKartu.denda,
+  'pemasukan_lain' => WarnaKartu.pemasukan,
+  _ => WarnaKartu.kas,
+};
+
+class KartuBaris extends StatelessWidget {
+  const KartuBaris({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.enabled = true,
+    this.isThreeLine = false,
+    this.aksen,
+    this.ikon,
+  });
+
+  final Widget title;
+  final Widget? subtitle, leading, trailing;
+  final VoidCallback? onTap;
+  final bool enabled, isThreeLine;
+  final WarnaKartu? aksen;
+  final IconData? ikon;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final warna = aksen?.warna;
+    final gelap = tema.brightness == Brightness.dark;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, batas) {
+          final susun =
+              trailing != null &&
+              batas.maxWidth < 400 &&
+              MediaQuery.textScalerOf(context).scale(16) > 19;
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            horizontalTitleGap: 10,
+            title: title,
+            titleTextStyle: tema.textTheme.titleMedium,
+            subtitle: susun
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (subtitle != null) subtitle!,
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: trailing!,
+                      ),
+                    ],
+                  )
+                : subtitle,
+            leading:
+                leading ??
+                (warna == null
+                    ? null
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color.alphaBlend(
+                            warna.withValues(alpha: gelap ? 0.34 : 0.12),
+                            tema.colorScheme.surfaceContainerLow,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            ikon ?? aksen!.ikon,
+                            size: 20,
+                            color: gelap
+                                ? Color.lerp(warna, Colors.white, 0.62)
+                                : warna,
+                          ),
+                        ),
+                      )),
+            trailing: susun ? null : trailing,
+            enabled: enabled,
+            isThreeLine: isThreeLine && !susun,
+            onTap: onTap,
+          );
+        },
+      ),
+    );
+  }
+}
+
 class BagianForm extends StatelessWidget {
   const BagianForm(this.judul, this.isi, {super.key, this.petunjuk});
 

@@ -83,7 +83,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                       itemCount: hasil.length,
                       itemBuilder: (context, i) {
                         final a = hasil[i];
-                        return ListTile(
+                        return KartuBaris(
                           leading: const CircleAvatar(
                             child: Icon(Icons.person_rounded),
                           ),
@@ -235,14 +235,14 @@ class ProfilAnggota extends StatelessWidget {
       final daftar = [
         [
           for (final p in kerja)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
             ),
         ],
         [
           for (final p in kerja)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
               trailing: LencanaKehadiran(Kehadiran.values.byName(p.s('hadir'))),
@@ -250,7 +250,7 @@ class ProfilAnggota extends StatelessWidget {
         ],
         [
           for (final p in denda)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: KeteranganBaris([
                 tanggalTeks(p.s('tanggal')),
@@ -263,7 +263,7 @@ class ProfilAnggota extends StatelessWidget {
         ],
         [
           for (final p in bayar)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
               trailing: Text(formatRupiah(p.n('nominal'))),

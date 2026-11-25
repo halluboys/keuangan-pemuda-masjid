@@ -69,6 +69,9 @@ class _BerandaState extends State<Beranda> {
           },
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab,
+            labelTextStyle: WidgetStatePropertyAll(
+              Theme.of(context).textTheme.labelSmall?.copyWith(fontSize: 11),
+            ),
             onDestinationSelected: (v) => setState(() => _tab = v),
             destinations: const [
               NavigationDestination(
@@ -174,7 +177,7 @@ class Dasbor extends StatelessWidget {
       Widget nilaiDenganPanah(String nilai) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(nilai),
+          Flexible(child: Text(nilai, textAlign: TextAlign.end)),
           const SizedBox(width: 4),
           const Icon(Icons.chevron_right_rounded, size: 19),
         ],
@@ -209,11 +212,11 @@ class Dasbor extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 6),
-          for (final (label, nilai, icon, aksi) in [
+          for (final (label, nilai, aksen, aksi) in [
             (
               'Pemasukan tercatat',
               formatRupiah(r.tercatat),
-              Icons.receipt_long_rounded,
+              WarnaKartu.pemasukan,
               () => buka(
                 'Pemasukan tercatat',
                 DaftarPemasukanTercatat(store: store, buku: buku),
@@ -222,69 +225,53 @@ class Dasbor extends StatelessWidget {
             (
               'Uang kas nyata',
               formatRupiah(r.kas + data.setelahTutup),
-              Icons.account_balance_wallet_rounded,
+              WarnaKartu.kas,
               () =>
                   buka('Uang kas nyata', RiwayatKas(store: store, buku: buku)),
             ),
             (
               labelPiutang['upah']!,
               formatRupiah(data.piutang['upah']!),
-              Icons.request_quote_rounded,
+              WarnaKartu.upah,
               () => bukaPiutang('upah'),
             ),
             (
               labelPiutang['denda']!,
               formatRupiah(data.piutang['denda']!),
-              Icons.pending_actions_rounded,
+              WarnaKartu.denda,
               () => bukaPiutang('denda'),
             ),
             (
               'Total pengeluaran',
               formatRupiah(r.pengeluaran),
-              Icons.payments_rounded,
+              WarnaKartu.pengeluaran,
               () => bukaKas('Pengeluaran'),
             ),
             (
               'Anggota aktif',
               '${data.anggota}',
-              Icons.groups_rounded,
+              WarnaKartu.anggota,
               () => buka(
                 'Anggota aktif',
                 DaftarAnggota(store: store, hanyaAktif: true),
               ),
             ),
           ])
-            Card(
-              color: warna.surfaceContainerLow,
-              elevation: 1,
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                horizontalTitleGap: 10,
-                minLeadingWidth: 32,
-                leading: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: warna.secondaryContainer,
-                  foregroundColor: warna.onSecondaryContainer,
-                  child: Icon(icon, size: 20),
-                ),
-                title: Text(label),
-                trailing: nilaiDenganPanah(nilai),
-                onTap: aksi,
-              ),
+            KartuBaris(
+              aksen: aksen,
+              title: Text(label),
+              trailing: nilaiDenganPanah(nilai),
+              onTap: aksi,
             ),
           if (!r.seimbang)
-            const ListTile(
+            const KartuBaris(
               leading: Icon(Icons.warning_rounded),
               title: Text('Saldo dana, kas, dan piutang tidak seimbang.'),
             ),
           const SizedBox(height: 12),
           Text('Saldo dana', style: Theme.of(context).textTheme.titleLarge),
           for (final d in data.dana)
-            ListTile(
-              dense: true,
+            KartuBaris(
               leading: Icon(
                 Icons.circle_rounded,
                 color: warnaDana(d),
@@ -390,7 +377,8 @@ class Dasbor extends StatelessWidget {
           ),
           if (data.terbaru.isEmpty) const Text('Belum ada transaksi.'),
           for (final e in data.terbaru)
-            ListTile(
+            KartuBaris(
+              aksen: warnaArus(e.s('tabel')),
               title: Text(e.s('nama')),
               subtitle: Text(tanggalTeks(e.s('tanggal'))),
               trailing: nilaiDenganPanah(

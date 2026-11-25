@@ -63,9 +63,10 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                   itemCount: hasil.length,
                   itemBuilder: (context, i) {
                     final p = hasil[i];
-                    return ListTile(
+                    return KartuBaris(
                       title: Text(p.s('nama')),
-                      leading: const Icon(Icons.engineering_rounded),
+                      aksen: WarnaKartu.upah,
+                      ikon: Icons.engineering_rounded,
                       subtitle: KeteranganBaris([
                         'Pemberi kerja: ${_namaPemberiKerja(p)}',
                         tanggalTeks(p.s('tanggal')),
@@ -758,31 +759,34 @@ class DetailPekerjaan extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              'Pemberi kerja: ${_namaPemberiKerja(p)}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                TandaStatus(statusPekerjaan(p.s('status'))),
-                Text(tanggalTeks(p.s('tanggal'))),
-              ],
-            ),
-            Text('Upah untuk organisasi: ${formatRupiah(p.n('nominal'))}'),
-            if (p.s('catatan').isNotEmpty) Text(p.s('catatan')),
-            Text('${hariKerja.length} hari kerja'),
-            Text(
-              draf
-                  ? 'Denda belum dibukukan'
-                  : 'Total denda: ${formatRupiah(jumlah(peserta.map((e) => e.n('nominal'))))}',
-            ),
-            if (dapatUbahHari) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
+            BagianForm('Pemberi kerja: ${_namaPemberiKerja(p)}', [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TandaStatus(statusPekerjaan(p.s('status'))),
+                  Text(tanggalTeks(p.s('tanggal'))),
+                ],
               ),
+              const SizedBox(height: 8),
+              Text('Upah untuk organisasi: ${formatRupiah(p.n('nominal'))}'),
+              if (p.s('catatan').isNotEmpty) Text(p.s('catatan')),
+              Text('${hariKerja.length} hari kerja'),
+              Text(
+                draf
+                    ? 'Denda belum dibukukan'
+                    : 'Total denda: ${formatRupiah(jumlah(peserta.map((e) => e.n('nominal'))))}',
+              ),
+              if (dapatUbahHari) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ]),
+            if (dapatUbahHari) ...[
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_rounded),

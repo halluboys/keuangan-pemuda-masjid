@@ -7,6 +7,7 @@ import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
+import 'package:pemudamasjid/core/theme/app_theme.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
 import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
@@ -172,8 +173,15 @@ void main() {
     await tester.pump();
     expect(statusBudi('Alpa'), findsOneWidget);
     await tester.tap(find.text('Simpan kehadiran'));
+    final gulirRincian = find.descendant(
+      of: find.byType(DetailPekerjaan),
+      matching: find.byType(Scrollable),
+    );
+    await tunggu(tester, () => tambah.hitTestable().evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    await tunggu(tester, () => gulirRincian.evaluate().length == 1);
     final hariTiga = find.text('Hari 3');
-    await tunggu(tester, () => hariTiga.evaluate().isNotEmpty);
+    await tester.scrollUntilVisible(hariTiga, 120, scrollable: gulirRincian);
     expect(find.text('Rp 450.000 per orang'), findsNothing);
     expect(find.text('Rp 300.000 per orang'), findsNWidgets(2));
     final kartu = find.ancestor(of: hariTiga, matching: find.byType(Card));
@@ -190,23 +198,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tunggu(
       tester,
-      () => find.text('Tandai selesai').hitTestable().evaluate().isNotEmpty,
+      () => find.text('Simpan kehadiran').evaluate().isEmpty,
     );
     expect(
       (await tester.runAsync(() => store.baca('SELECT id FROM denda')))!,
       isEmpty,
     );
-    await tester.tap(find.text('Tandai selesai').hitTestable());
+    final selesai = find.text('Tandai selesai');
+    await tester.scrollUntilVisible(selesai, -120, scrollable: gulirRincian);
+    await tester.tap(selesai.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Tandai selesai'),
-      ),
+    final konfirmasiSelesai = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Tandai selesai'),
     );
-    await tunggu(
-      tester,
-      () => find.text('Penerimaan upah').evaluate().isNotEmpty,
+    await tester.tap(konfirmasiSelesai);
+    await tester.pumpAndSettle();
+    await tunggu(tester, () => selesai.evaluate().isEmpty);
+    await tester.scrollUntilVisible(
+      find.text('Penerimaan upah'),
+      -120,
+      scrollable: gulirRincian,
     );
     expect(find.text('Edit'), findsNothing);
     final denda = (await tester.runAsync(
@@ -577,6 +589,59 @@ void main() {
     expect(find.textContaining('11 Oktober 2024'), findsOneWidget);
     expect(find.text('+Rp 300.000'), findsOneWidget);
     expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
+  });
+
+  testWidgets('kartu beraksen tidak menumpuk pada 360 dp dan teks 130%', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    const judul = 'Piutang pemberi kerja';
+    const rincian = 'Pemeliharaan halaman Masjid Al-Ikhlas';
+    const jumlah = 'Rp 12.345.678.900';
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaPemuda(brightness: brightness),
+          home: Scaffold(
+            body: ListView(
+              children: const [
+                KartuBaris(
+                  aksen: WarnaKartu.upah,
+                  title: Text(judul),
+                  subtitle: Text(rincian),
+                  trailing: Text(jumlah),
+                ),
+                KartuBaris(
+                  aksen: WarnaKartu.denda,
+                  title: Text('Piutang anggota'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final kartu = find.byType(Card);
+      Rect batasKartu(Finder kartu) => tester.getRect(
+        find.descendant(of: kartu, matching: find.byType(Material)).first,
+      );
+      final rect = batasKartu(kartu.first);
+      final title = tester.getRect(find.text(judul));
+      final subtitle = tester.getRect(find.text(rincian));
+      final nominal = tester.getRect(find.text(jumlah));
+      expect(title.bottom, lessThanOrEqualTo(subtitle.top));
+      expect(subtitle.bottom, lessThan(nominal.top));
+      expect(rect.contains(nominal.bottomRight), isTrue);
+      expect(batasKartu(kartu.last).top - rect.bottom, 8);
+      expect(find.byIcon(WarnaKartu.upah.ikon), findsOneWidget);
+      expect(find.byIcon(WarnaKartu.denda.ikon), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (

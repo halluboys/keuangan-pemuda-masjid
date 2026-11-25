@@ -189,7 +189,7 @@ class _CadanganState extends State<Cadangan> {
             'Ekspor dan impor',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.download_rounded),
             title: const Text('Ekspor ke Download'),
             subtitle: const Text(
@@ -197,7 +197,7 @@ class _CadanganState extends State<Cadangan> {
             ),
             onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: false)),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.share_rounded),
             title: const Text('Kirim cadangan'),
             subtitle: const Text(
@@ -205,7 +205,7 @@ class _CadanganState extends State<Cadangan> {
             ),
             onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: true)),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.upload_file_rounded),
             title: const Text('Impor cadangan'),
             subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
@@ -216,7 +216,7 @@ class _CadanganState extends State<Cadangan> {
             'Cadangan otomatis',
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          const ListTile(
+          const KartuBaris(
             leading: Icon(Icons.cloud_rounded),
             title: Text('Cadangan otomatis Android'),
             subtitle: Text(
@@ -225,7 +225,7 @@ class _CadanganState extends State<Cadangan> {
               'PIN aplikasi perlu dibuat kembali di HP baru.',
             ),
           ),
-          const ListTile(
+          const KartuBaris(
             leading: Icon(Icons.history_rounded),
             title: Text('Salinan otomatis di HP ini'),
             subtitle: Text(
@@ -239,7 +239,7 @@ class _CadanganState extends State<Cadangan> {
               children: [
                 for (final (jenis, file)
                     in data.data ?? const <(JenisCadanganLokal, File)>[])
-                  ListTile(
+                  KartuBaris(
                     leading: const Icon(Icons.restore_rounded),
                     title: Text(
                       jenis == JenisCadanganLokal.tutupBuku

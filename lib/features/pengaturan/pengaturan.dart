@@ -53,7 +53,7 @@ class Penyiapan extends StatelessWidget {
           'Siapkan nama organisasi dan buka buku pertama untuk mulai mencatat keuangan.',
         ),
         const SizedBox(height: 20),
-        ListTile(
+        KartuBaris(
           leading: const CircleAvatar(child: Text('1')),
           title: const Text('Profil organisasi'),
           trailing: Icon(
@@ -63,7 +63,7 @@ class Penyiapan extends StatelessWidget {
           ),
           onTap: () => bukaHalaman(context, FormOrganisasi(store: store)),
         ),
-        ListTile(
+        KartuBaris(
           leading: const CircleAvatar(child: Text('2')),
           title: const Text('Buka buku pertama'),
           trailing: const Icon(Icons.chevron_right_rounded),
@@ -347,7 +347,7 @@ class Pengaturan extends StatelessWidget {
       ),
       builder: (context, data) => ListView(
         children: [
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.mosque_rounded),
             title: const Text('Profil organisasi'),
             onTap: () => bukaHalaman(
@@ -358,7 +358,7 @@ class Pengaturan extends StatelessWidget {
               ),
             ),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.brightness_6_rounded),
             title: const Text('Tema'),
             subtitle: Text(pilihanTema[data.$2]!),
@@ -379,35 +379,35 @@ class Pengaturan extends StatelessWidget {
               if (pilihan != null) await store.simpanTema(pilihan.name);
             },
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.menu_book_rounded),
             title: const Text('Periode buku, dana dan persentase'),
             onTap: () => bukaHalaman(context, PeriodeBuku(store: store)),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.category_rounded),
             title: const Text('Kategori pengeluaran'),
             onTap: () =>
                 bukaHalaman(context, KategoriPengeluaran(store: store)),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.history_rounded),
             title: const Text('Riwayat perubahan'),
             onTap: () => bukaHalaman(context, Audit(store: store)),
           ),
           if (pin case final p?)
-            ListTile(
+            KartuBaris(
               leading: const Icon(Icons.lock_rounded),
               title: const Text('Kunci PIN'),
               onTap: () => bukaHalaman(context, PengaturanPin(pin: p)),
             ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.backup_rounded),
             title: const Text('Cadangan'),
             subtitle: const Text('Ekspor, kirim, atau impor data'),
             onTap: () => bukaHalaman(context, Cadangan(store: store)),
           ),
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.info_rounded),
             title: const Text('Tentang aplikasi'),
             onTap: () => showAboutDialog(
@@ -441,13 +441,13 @@ class PeriodeBuku extends StatelessWidget {
       builder: (context, buku) => ListView(
         children: [
           if (buku.isEmpty || buku.first.s('tanggal_tutup').isNotEmpty)
-            ListTile(
+            KartuBaris(
               leading: const Icon(Icons.add_rounded),
               title: const Text('Buka buku baru'),
               onTap: () => bukaHalaman(context, FormBuku(store: store)),
             ),
           for (final b in buku)
-            ListTile(
+            KartuBaris(
               leading: Icon(
                 b.s('tanggal_tutup').isEmpty
                     ? Icons.menu_book_rounded
@@ -523,21 +523,21 @@ class HasilBuku extends StatelessWidget {
                   trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
                 ),
               ),
-            ListTile(
+            KartuBaris(
               title: const Text('Pemasukan tercatat'),
               trailing: Text(formatRupiah(r.tercatat)),
             ),
-            ListTile(
+            KartuBaris(
               title: const Text('Uang kas nyata'),
               trailing: Text(formatRupiah(r.kas)),
             ),
             for (final e in rekapPiutang(piutang).entries)
-              ListTile(
+              KartuBaris(
                 title: Text(labelPiutang[e.key]!),
                 trailing: Text(formatRupiah(e.value)),
               ),
             for (final p in piutang)
-              ListTile(
+              KartuBaris(
                 title: Text(p.s('pihak')),
                 subtitle: Text(
                   '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${p.s('nama')}',
@@ -630,13 +630,13 @@ class KategoriPengeluaran extends StatelessWidget {
       ),
       builder: (context, data) => ListView(
         children: [
-          ListTile(
+          KartuBaris(
             leading: const Icon(Icons.add_rounded),
             title: const Text('Tambah kategori'),
             onTap: () => tambahKategori(context, store, data.$2),
           ),
           for (final k in data.$1)
-            ListTile(title: Text(k.s('nama')), subtitle: Text(k.s('dana'))),
+            KartuBaris(title: Text(k.s('nama')), subtitle: Text(k.s('dana'))),
         ],
       ),
     ),
@@ -718,7 +718,7 @@ class _AuditState extends State<Audit> {
                     itemCount: data.length,
                     itemBuilder: (context, i) {
                       final r = data[i];
-                      return ListTile(
+                      return KartuBaris(
                         title: Text(
                           '${labelTabel[r.s('tabel')] ?? 'Data'} #${r.n('data_id')}',
                         ),

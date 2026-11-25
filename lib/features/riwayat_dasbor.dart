@@ -32,7 +32,8 @@ class DaftarPemasukanTercatat extends StatelessWidget {
         : ListView(
             children: [
               for (final r in rows)
-                ListTile(
+                KartuBaris(
+                  aksen: warnaArus(r.s('jenis')),
                   title: Text(r.s('nama')),
                   subtitle: KeteranganBaris([
                     tanggalTeks(r.s('tanggal')),
@@ -95,7 +96,14 @@ class RiwayatKas extends StatelessWidget {
             baris.add((r, saldo));
           }
         }
-        Widget entri(Baris r, [int? saldoBaris]) => ListTile(
+        Widget entri(Baris r, [int? saldoBaris]) => KartuBaris(
+          aksen: switch (r.s('jenis')) {
+            'Penerimaan upah' => WarnaKartu.upah,
+            'Pembayaran denda' => WarnaKartu.denda,
+            'Pemasukan lain' => WarnaKartu.pemasukan,
+            'Pengeluaran' => WarnaKartu.pengeluaran,
+            _ => WarnaKartu.kas,
+          },
           title: Text(r.s('jenis')),
           subtitle: Text(
             '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}'
@@ -114,7 +122,8 @@ class RiwayatKas extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             Text(buku.s('nama'), style: Theme.of(context).textTheme.titleLarge),
-            ListTile(
+            KartuBaris(
+              aksen: WarnaKartu.kas,
               title: const Text('Saldo kas awal'),
               trailing: Text(formatRupiah(awal)),
             ),
@@ -124,13 +133,14 @@ class RiwayatKas extends StatelessWidget {
                 subtitle: const Text('Sudah termasuk dalam saldo kas awal'),
                 children: [for (final r in sebelumBuka.reversed) entri(r)],
               ),
-            ListTile(
+            KartuBaris(
+              aksen: WarnaKartu.kas,
               title: const Text('Saldo kas akhir'),
               trailing: Text(formatRupiah(saldo)),
             ),
             const Divider(),
             if (baris.isEmpty && sebelumBuka.isEmpty)
-              const ListTile(title: Text('Belum ada mutasi kas.')),
+              const KartuBaris(title: Text('Belum ada mutasi kas.')),
             for (final (r, saldoBaris) in baris.reversed) entri(r, saldoBaris),
           ],
         );
@@ -189,18 +199,22 @@ class RiwayatDana extends StatelessWidget {
                 ('Penghapusan piutang', -saldo.penghapusan),
               ('Saldo dana', saldo.saldo),
             ])
-              ListTile(title: Text(judul), trailing: Text(formatRupiah(nilai))),
+              KartuBaris(
+                title: Text(judul),
+                trailing: Text(formatRupiah(nilai)),
+              ),
             const Divider(),
             Text(
               'Riwayat pengeluaran dan pindah dana',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (rows.isEmpty)
-              const ListTile(
+              const KartuBaris(
                 title: Text('Belum ada pengeluaran atau pindah dana.'),
               ),
             for (final r in rows)
-              ListTile(
+              KartuBaris(
+                aksen: warnaArus(r.s('tabel')),
                 title: Text(r.s('nama')),
                 subtitle: Text(tanggalTeks(r.s('tanggal'))),
                 trailing: Text(

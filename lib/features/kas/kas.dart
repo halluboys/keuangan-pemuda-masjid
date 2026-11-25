@@ -158,14 +158,17 @@ class DaftarPiutang extends StatelessWidget {
         ? daftarKosong('Tidak ada piutang yang belum diselesaikan.')
         : ListView(
             children: [
-              ListTile(
+              KartuBaris(
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
                 ),
               ),
               for (final r in data)
-                ListTile(
+                KartuBaris(
+                  aksen: r.s('jenis') == 'upah'
+                      ? WarnaKartu.upah
+                      : WarnaKartu.denda,
                   title: Text(r.s('pihak')),
                   subtitle: KeteranganBaris([
                     "${r.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${r.s('nama')}",
@@ -238,7 +241,8 @@ class _DaftarDendaState extends State<DaftarDenda> {
               itemCount: rows.length,
               itemBuilder: (context, i) {
                 final r = rows[i];
-                return ListTile(
+                return KartuBaris(
+                  aksen: WarnaKartu.denda,
                   title: Text(r.s('anggota')),
                   subtitle: KeteranganBaris([
                     r.s('pekerjaan'),
@@ -330,7 +334,7 @@ class DetailPiutang extends StatelessWidget {
           final bisaBatal =
               !batal &&
               (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
-          return ListTile(
+          return KartuBaris(
             title: Text(formatRupiah(r.n('nominal'))),
             subtitle: KeteranganBaris([
               tanggalTeks(r.s('tanggal')),
@@ -367,8 +371,8 @@ class DetailPiutang extends StatelessWidget {
               Text('Total: ${formatRupiah(p.n('nominal'))}'),
               Text('Diterima: ${formatRupiah(diterima)}'),
               if (dihapus > 0) Text('Dihapuskan: ${formatRupiah(dihapus)}'),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
+              KartuBaris(
+                aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
                 title: const Text('Sisa piutang'),
                 subtitle: Text(
                   p.s('status') == 'batal'
@@ -634,7 +638,8 @@ class _DaftarArusState extends State<DaftarArus> {
                 child: Text('Belum ada transaksi yang sesuai.'),
               ),
             for (final r in hasil)
-              ListTile(
+              KartuBaris(
+                aksen: warnaArus(t),
                 title: Text(
                   pindah
                       ? '${r.s('dari_nama')} → ${r.s('ke_nama')}'
@@ -1019,7 +1024,7 @@ class DaftarKegiatan extends StatelessWidget {
         : ListView(
             children: [
               for (final k in rows)
-                ListTile(
+                KartuBaris(
                   title: Text(k.s('nama')),
                   subtitle: Text(k.s('buku')),
                   trailing: Text(formatRupiah(k.n('total'))),
