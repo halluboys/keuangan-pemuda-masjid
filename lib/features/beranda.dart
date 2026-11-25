@@ -48,7 +48,7 @@ class _BerandaState extends State<Beranda> {
         child: Scaffold(
           appBar: AppBar(
             title: Text(
-              ['Pemuda Masjid', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
+              ['KasKita', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
             ),
             actions: [
               if (_tab == 0)

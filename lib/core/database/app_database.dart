@@ -49,7 +49,7 @@ class AppDatabase extends ChangeNotifier {
   final String? _path;
   final DateTime Function() _sekarang;
   Future<Database>? _connection;
-  static const versi = 4;
+  static const versi = 5;
   static const _kolomVersiDenda =
       'ALTER TABLE pekerjaan ADD COLUMN versi_denda INTEGER NOT NULL DEFAULT 1 CHECK(versi_denda IN (1,2))';
   static const _versiDendaDariCatatan = '''
@@ -95,6 +95,7 @@ class AppDatabase extends ChangeNotifier {
     'pemasukan_lain',
     'pemindahan_dana',
     'penghapusan_piutang',
+    'saldo_awal',
   };
 
   Future<Database> get _db => _connection ??= _buka();
@@ -113,7 +114,7 @@ class AppDatabase extends ChangeNotifier {
       },
       onOpen: (db) => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, _) async {
-        for (final sql in skema) {
+        for (final sql in [...skema, ...skemaSaldoAwal]) {
           await db.execute(sql);
         }
         await db.execute(_kolomVersiDenda);
@@ -187,6 +188,11 @@ class AppDatabase extends ChangeNotifier {
             await db.execute('ALTER TABLE denda ADD COLUMN $kolom');
           }
           await db.execute(_isiRincianDendaAktif);
+        }
+        if (lama < 5) {
+          for (final sql in skemaSaldoAwal) {
+            await db.execute(sql);
+          }
         }
       },
     ),
@@ -350,6 +356,7 @@ class AppDatabase extends ChangeNotifier {
     Map<int, int> persentase,
     Map<int, String> namaDana, {
     Set<int>? terkunci,
+    Map<int, int> saldoAwalPerDana = const {},
   }) => _ubah((db) async {
     if (await bukuAktif(db) != null) {
       throw StateError('Masih ada buku yang terbuka.');
@@ -360,6 +367,11 @@ class AppDatabase extends ChangeNotifier {
       limit: 1,
     )).firstOrNull;
     _tanggal(tanggal);
+    if (sebelumnya != null && saldoAwalPerDana.values.any((v) => v != 0)) {
+      throw StateError(
+        'Saldo lama buku baru berasal dari penutupan buku sebelumnya.',
+      );
+    }
     if (sebelumnya != null &&
         tanggal.compareTo(sebelumnya.s('tanggal_tutup')) < 0) {
       throw StateError(
@@ -378,11 +390,13 @@ class AppDatabase extends ChangeNotifier {
       'nama': _isi(nama, 'Nama periode'),
       'tanggal_buka': tanggal,
     });
+    final idDana = <int, int>{};
     for (final e in persentase.entries) {
       final label = _isi(namaDana[e.key] ?? '', 'Nama dana');
       final dana = e.key <= 0
           ? await db.insert('dana', {'nama': label})
           : e.key;
+      idDana[e.key] = dana;
       if (e.key > 0) {
         await db.update(
           'dana',
@@ -423,8 +437,144 @@ class AppDatabase extends ChangeNotifier {
       'buka buku',
       baru: await _baris(db, 'periode_buku', id),
     );
+    if (saldoAwalPerDana.keys.any((id) => !idDana.containsKey(id))) {
+      throw StateError('Dana saldo awal tidak aktif pada buku ini.');
+    }
+    await _simpanSaldoAwal(
+      db,
+      id,
+      tanggal,
+      saldoAwalPerDana.map((k, v) => MapEntry(idDana[k]!, v)),
+    );
     return id;
   });
+
+  Future<int?> _simpanSaldoAwal(
+    Transaction db,
+    int periode,
+    String tanggal,
+    Map<int, int> perDana,
+  ) async {
+    if (perDana.isEmpty) return null;
+    final persentase = await _persentase(db, periode);
+    if (perDana.entries.any(
+      (e) => !persentase.containsKey(e.key) || e.value < 0,
+    )) {
+      throw StateError(
+        'Saldo lama harus berupa nominal positif atau nol pada dana yang aktif.',
+      );
+    }
+    final nominal = jumlah(perDana.values);
+    if (nominal == 0) return null;
+    final id = await _transaksiBaru(db, 'saldo_awal', {
+      'periode_id': periode,
+      'tanggal': tanggal,
+      'nominal': nominal,
+    });
+    for (final e in perDana.entries.where((e) => e.value > 0)) {
+      await db.insert('rincian_saldo_awal', {
+        'saldo_awal_id': id,
+        'periode_id': periode,
+        'dana_id': e.key,
+        'nominal': e.value,
+      });
+    }
+    return id;
+  }
+
+  Future<void> koreksiSaldoAwal(
+    int periode,
+    Map<int, int> perDana,
+    String alasan, {
+    int? idSaldo,
+  }) => _ubah((db) async {
+    final buku = await _buku(db, periode);
+    final lama = (await db.query(
+      'saldo_awal',
+      where: "periode_id=? AND status='aktif'",
+      whereArgs: [periode],
+    )).firstOrNull;
+    if (lama?.n('id') != idSaldo) {
+      throw StateError('Saldo lama sudah berubah. Buka ulang formulir.');
+    }
+    if (lama == null &&
+        (await db.query(
+          'periode_buku',
+          columns: ['id'],
+          where: 'id<?',
+          whereArgs: [periode],
+          limit: 1,
+        )).isNotEmpty) {
+      throw StateError('Saldo lama berasal dari penutupan buku sebelumnya.');
+    }
+    alasan = _isi(alasan, 'Alasan koreksi');
+    if (!perDana.values.any((v) => v > 0)) {
+      throw StateError(
+        lama == null
+            ? 'Isi saldo lama pada setidaknya satu dana.'
+            : 'Gunakan Batalkan saldo lama jika semua nominalnya nol.',
+      );
+    }
+    final saldoLama = await _saldoAwalDana(db, periode);
+    if (lama != null) await _tandaiBatal(db, 'saldo_awal', lama, alasan);
+    final id = (await _simpanSaldoAwal(
+      db,
+      periode,
+      lama?.s('tanggal') ?? buku.s('tanggal_buka'),
+      perDana,
+    ))!;
+    final saldoBaru = await _saldoAwalDana(db, periode);
+    final dana =
+        (await db.query(
+          'persentase_periode',
+          columns: ['dana_id', 'nama'],
+          where: 'periode_id=?',
+          whereArgs: [periode],
+          orderBy: 'dana_id',
+        )).where(
+          (d) =>
+              saldoLama.containsKey(d.n('dana_id')) ||
+              saldoBaru.containsKey(d.n('dana_id')),
+        );
+    Baris rincian(Map<int, int> saldo) => {
+      'nominal': jumlah(saldo.values),
+      'per_dana': [
+        for (final d in dana) {...d, 'nominal': saldo[d.n('dana_id')] ?? 0},
+      ],
+    };
+    await _audit(
+      db,
+      'saldo_awal',
+      id,
+      lama == null ? 'tambah saldo lama' : 'koreksi saldo lama',
+      lama: rincian(saldoLama),
+      baru: rincian(saldoBaru),
+      alasan: alasan,
+    );
+  });
+
+  Future<Baris?> saldoAwalAktif(int periode) async => (await baca(
+    "SELECT * FROM saldo_awal WHERE periode_id=? AND status='aktif'",
+    [periode],
+  )).firstOrNull;
+
+  Future<Map<int, int>> saldoAwalDana(int periode) async =>
+      _saldoAwalDana(await _db, periode);
+
+  Future<Map<int, int>> _saldoAwalDana(
+    DatabaseExecutor db,
+    int periode,
+  ) async => {
+    for (final r in await db.rawQuery(
+      '''
+      SELECT d.dana_id,d.nominal FROM rincian_saldo_awal d
+      JOIN saldo_awal s ON s.id=d.saldo_awal_id
+      WHERE s.periode_id=? AND s.status='aktif'
+      ''',
+      [periode],
+    ))
+      r.n('dana_id'): r.n('nominal'),
+  };
 
   Future<int> simpanAnggota(Baris nilai, [int? id]) => _ubah((db) async {
     _tanggal(nilai.s('tanggal'));
@@ -876,7 +1026,10 @@ class AppDatabase extends ChangeNotifier {
     if (terkunci || baris.n('alokasi_aktif') == 0) {
       final ringkas = await _ringkasan(db, periode);
       final saldo = ringkas.dana[dana]!;
-      if (terkunci && nominal > saldoDariBukuTertutup(saldo)) {
+      final tambahan = terkunci
+          ? (await _saldoAwalDana(db, periode))[dana] ?? 0
+          : 0;
+      if (terkunci && nominal > saldoDariBukuTertutup(saldo) - tambahan) {
         throw StateError(
           '${baris.s('nama')} hanya boleh menggunakan saldo bawaan dari buku yang sudah ditutup.',
         );
@@ -1083,14 +1236,14 @@ class AppDatabase extends ChangeNotifier {
       [id, tanggal, id, tanggal],
     )).single.n('total');
     return ringkas.kas -
+        ((await saldoAwalAktif(id))?.n('nominal') ?? 0) -
         ringkas.diterima -
         ringkas.diterimaLama +
         ringkas.pengeluaran +
         penerimaan;
   }
 
-  Future<List<Baris>> mutasiKas(int periode) => baca(
-    '''
+  Future<List<Baris>> mutasiKas(int periode) => baca('''
     SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal perubahan,
       'Penerimaan upah' jenis,p.pemberi || ' · ' || p.nama nama
     FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id
@@ -1102,6 +1255,8 @@ class AppDatabase extends ChangeNotifier {
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama
     FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
+    UNION ALL SELECT id,tanggal,'',nominal,nominal,'Saldo lama','Kas dari luar aplikasi'
+    FROM saldo_awal WHERE periode_id=? AND status='aktif'
     UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,'Pengeluaran',nama
     FROM pengeluaran WHERE periode_id=? AND status='aktif'
     UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,0,'Pindah dana',
@@ -1111,9 +1266,7 @@ class AppDatabase extends ChangeNotifier {
     JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke
     WHERE x.periode_id=? AND x.status='aktif'
     ORDER BY tanggal,created_at,jenis,id
-    ''',
-    [periode, periode, periode, periode, periode, periode, periode],
-  );
+    ''', List.filled(8, periode));
 
   Future<Ringkasan?> _snapshot(DatabaseExecutor db, int id) async {
     final baris = (await db.query(
@@ -1259,14 +1412,23 @@ class AppDatabase extends ChangeNotifier {
         hapus.update(e.key, (v) => v + e.value, ifAbsent: () => e.value);
       }
     }
+    final saldoAwal = await total('saldo_awal');
+    final saldoPerDana = saldoAwal == 0
+        ? const <int, int>{}
+        : await _saldoAwalDana(db, id);
     return hitungBuku(
       tercatat: tercatat,
       diterima: diterima,
       persentase: await _persentase(db, id),
-      kasAwal: awal?.kas ?? 0,
+      kasAwal: (awal?.kas ?? 0) + saldoAwal,
       piutangAwal: awal?.piutang ?? 0,
       diterimaLama: diterimaLama,
-      saldoAwal: awal?.dana.map((id, d) => MapEntry(id, d.saldo)) ?? const {},
+      saldoAwal: {
+        for (final d in (awal?.dana ?? const <int, SaldoDana>{}).entries)
+          d.key: d.value.saldo,
+        for (final e in saldoPerDana.entries)
+          e.key: (awal?.dana[e.key]?.saldo ?? 0) + e.value,
+      },
       pengeluaran: await perDana('pengeluaran', 'dana_id'),
       pindahMasuk: await perDana('pemindahan_dana', 'ke'),
       pindahKeluar: await perDana('pemindahan_dana', 'dari'),
@@ -1367,6 +1529,8 @@ class AppDatabase extends ChangeNotifier {
     'dana',
     'periode_buku',
     'persentase_periode',
+    'saldo_awal',
+    'rincian_saldo_awal',
     'anggota',
     'kategori_pengeluaran',
     'kegiatan',
@@ -1387,10 +1551,15 @@ class AppDatabase extends ChangeNotifier {
 
   Future<Map<String, List<Baris>>> _salin(
     DatabaseExecutor db, {
-    bool lama = false,
+    int versiSumber = versi,
   }) async => {
     for (final t in _tabelBackup)
-      if (!lama || t != 'hari_pekerjaan') t: await db.query(t),
+      t:
+          ((versiSumber == 1 && t == 'hari_pekerjaan') ||
+              (versiSumber < 5 &&
+                  (t == 'saldo_awal' || t == 'rincian_saldo_awal')))
+          ? []
+          : await db.query(t),
   };
 
   Future<void> _tulis(Transaction db, Map<String, List<Baris>> data) async {
@@ -1406,6 +1575,16 @@ class AppDatabase extends ChangeNotifier {
     await batch.commit(noResult: true);
     await db.execute(_versiDendaDariCatatan);
     await db.execute(_isiRincianDendaAktif);
+    final saldoTidakSah = await db.rawQuery("""
+      SELECT s.id FROM saldo_awal s
+      JOIN periode_buku p ON p.id=s.periode_id
+      LEFT JOIN rincian_saldo_awal r ON r.saldo_awal_id=s.id
+      GROUP BY s.id
+      HAVING s.tanggal<>p.tanggal_buka OR s.nominal<>COALESCE(SUM(r.nominal),0)
+      """);
+    if (saldoTidakSah.isNotEmpty) {
+      throw const FormatException('Rincian saldo awal cadangan tidak sah.');
+    }
     if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
       throw const FormatException(
         'Cadangan memiliki hubungan data yang tidak sah.',
@@ -1439,10 +1618,10 @@ class AppDatabase extends ChangeNotifier {
           cek.length != 1 ||
           cek.single.values.single != 'ok') {
         throw const FormatException(
-          'File bukan cadangan Pemuda Masjid yang didukung.',
+          'File bukan cadangan KasKita yang didukung.',
         );
       }
-      data = await _salin(backup, lama: versiCadangan == 1);
+      data = await _salin(backup, versiSumber: versiCadangan);
       if (versiCadangan == 1) {
         final hari = {
           for (final p in data['pekerjaan']!) p.n('id'): p.s('tanggal'),
@@ -1496,9 +1675,7 @@ class AppDatabase extends ChangeNotifier {
         pemeriksa.dispose();
       }
     } on DatabaseException {
-      throw const FormatException(
-        'File bukan cadangan Pemuda Masjid yang sah.',
-      );
+      throw const FormatException('File bukan cadangan KasKita yang sah.');
     }
     if (konfirmasi != null && !await konfirmasi()) return false;
     await cadangkanSebelum?.call();

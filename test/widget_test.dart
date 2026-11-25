@@ -46,6 +46,152 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('bagi saldo lama mengisi kolom dana yang masih dapat diedit', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: FormBuku(store: store)));
+    Finder kolom(String teks) => find.widgetWithText(TextFormField, teks);
+    await tunggu(tester, () => kolom('Nama periode').evaluate().isNotEmpty);
+    await tester.enterText(kolom('Nama periode'), 'Buku saldo lama');
+    final saldo = kolom('Total untuk dibagi');
+    await tester.ensureVisible(saldo);
+    await tester.enterText(saldo, '103');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final tombol = find.text('Bagi sesuai persen');
+    await tester.ensureVisible(tombol);
+    await tester.pumpAndSettle();
+    await tester.tap(tombol);
+    await tester.pumpAndSettle();
+    final kolomDana = kolom('Saldo lama');
+    expect(kolomDana, findsNWidgets(3));
+    final nilai = tester
+        .widgetList<EditableText>(
+          find.descendant(of: kolomDana, matching: find.byType(EditableText)),
+        )
+        .map((w) => w.controller.text);
+    expect(nilai, ['41', '31', '31']);
+    await tester.ensureVisible(kolomDana.first);
+    await tester.enterText(kolomDana.first, '42');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Saldo lama yang dicatat: ${formatRupiah(104)}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'buka buku menolak saldo berbeda lalu membagi jika hanya total terisi',
+    (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+      );
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(builder: (_) => FormBuku(store: store)),
+      );
+      Finder kolom(String teks) => find.widgetWithText(TextFormField, teks);
+      await tunggu(tester, () => kolom('Nama periode').evaluate().isNotEmpty);
+      await tester.enterText(kolom('Nama periode'), 'Buku saldo lama');
+      final total = kolom('Total untuk dibagi');
+      final dana = kolom('Saldo lama').first;
+      final simpan = find.widgetWithText(FilledButton, 'Buka buku');
+      await tester.ensureVisible(total);
+      await tester.enterText(total, '103');
+      await tester.ensureVisible(dana);
+      await tester.enterText(dana, '41');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(simpan);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Jumlah saldo per dana harus sama'),
+        findsOneWidget,
+      );
+      expect(await tester.runAsync(store.bukuAktif), isNull);
+      await tester.ensureVisible(dana);
+      await tester.enterText(dana, '');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(simpan);
+      await tunggu(tester, () => simpan.evaluate().isEmpty);
+      final saldo = await tester.runAsync(() async {
+        final buku = (await store.bukuAktif())!;
+        return store.saldoAwalDana(buku.n('id'));
+      });
+      expect(saldo, {1: 41, 2: 31, 3: 31});
+    },
+  );
+
+  testWidgets('pratinjau buku pertama kosong menawarkan tambah saldo lama', (
+    tester,
+  ) async {
+    final buku = (await tester.runAsync(() async {
+      await store.bukaBuku('Buku', store.hariIni, danaBawaan, namaDanaBawaan);
+      return store.bukuAktif();
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HasilBuku(store: store, buku: buku),
+      ),
+    );
+    final tambah = find.widgetWithText(TextButton, 'Tambah saldo lama');
+    await tunggu(
+      tester,
+      () => find.text('Pratinjau tutup buku').evaluate().isNotEmpty,
+    );
+    await tester.scrollUntilVisible(tambah, 150);
+    await tester.ensureVisible(tambah);
+    await tester.pumpAndSettle();
+    await tester.tap(tambah);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Tambah saldo lama'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextFormField, 'Alasan koreksi'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('riwayat koreksi saldo lama menampilkan nilai tiap dana', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final id = await store.bukaBuku(
+        'Buku',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 100},
+      );
+      await store.koreksiSaldoAwal(
+        id,
+        {2: 100},
+        'Dana salah',
+        idSaldo: (await store.saldoAwalAktif(id))!.n('id'),
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final catatan = find.textContaining('koreksi saldo lama');
+    await tunggu(tester, () => catatan.evaluate().isNotEmpty);
+    await tester.tap(catatan);
+    await tester.pumpAndSettle();
+    final rincian = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data;
+    expect(
+      rincian,
+      contains(
+        'Sebelum:\n${namaDanaBawaan[1]}: Rp 100\n${namaDanaBawaan[2]}: Rp 0',
+      ),
+    );
+    expect(
+      rincian,
+      contains(
+        'Sesudah:\n${namaDanaBawaan[1]}: Rp 0\n${namaDanaBawaan[2]}: Rp 100',
+      ),
+    );
+  });
+
   testWidgets('tutup buku menautkan pekerjaan berjalan dengan nama lengkap', (
     tester,
   ) async {

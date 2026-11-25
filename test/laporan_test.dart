@@ -16,6 +16,87 @@ void main() {
   sqfliteFfiInit();
   setUpAll(() => initializeDateFormatting('id_ID'));
 
+  test(
+    'rekap saldo gabungan tidak menambahkan saldo awal ke pemasukan',
+    () async {
+      final hari = '2026-10-10';
+      final store = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        sekarang: () => DateTime.parse(hari),
+      );
+      addTearDown(() async {
+        await store.close();
+        store.dispose();
+      });
+      final pertama = await store.bukaBuku(
+        'Pertama',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 120, 2: 90, 3: 90},
+      );
+      await store.tutupBuku(pertama, '2026-10-03');
+      await store.bukaBuku('Kedua', '2026-10-04', danaBawaan, namaDanaBawaan);
+      await store.catatKas('pemasukan_lain', {
+        'nama': 'Sumbangan',
+        'jenis': 'Sumbangan',
+        'tanggal': hari,
+        'nominal': 50,
+      });
+      final buku = (await store.bukuAktif())!;
+      final laporan = await muatLaporan(store, (
+        buku: buku,
+        dari: buku.s('tanggal_buka'),
+        sampai: hari,
+        label: 'Kedua',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      expect(
+        (laporan.kasAwal, laporan.saldoAwal, laporan.tercatat),
+        (300, 0, 50),
+      );
+      expect(laporan.sudahDiterima, 50);
+      expect(laporan.ringkas.kas, 350);
+      expect(laporan.rekapSaldoDana.last, (
+        nama: 'Total',
+        lama: 300,
+        masuk: 50,
+        keluar: 0,
+        sisa: 350,
+      ));
+      expect(
+        (
+          laporan.totalDana.awal,
+          laporan.totalDana.alokasi,
+          laporan.totalDana.saldo,
+        ),
+        (300, 50, 350),
+      );
+      expect(
+        (await buatPdfGlobal(laporan, JenisLaporan.global)).bytes,
+        isNotEmpty,
+      );
+      final rentang = await muatLaporan(store, (
+        buku: null,
+        dari: '2026-10-01',
+        sampai: hari,
+        label: 'Oktober',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      expect(
+        (rentang.kasAwal, rentang.saldoAwal, rentang.tercatat),
+        (0, 300, 50),
+      );
+    },
+  );
+
   test('PDF dengan nama anggota sama tetap berbeda saat dibagikan', () {
     final pdf = [
       for (final (i, nama) in [

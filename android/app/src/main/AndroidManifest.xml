@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
-        android:label="Pemuda Masjid"
+        android:label="KasKita"
         android:name="${applicationName}"
         android:allowBackup="true"
         android:fullBackupContent="@xml/full_backup_content"

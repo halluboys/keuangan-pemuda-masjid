@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -28,9 +29,214 @@ void main() {
   Future<int> buka() => db.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
+
+  test('saldo awal menambah kas dan dana tanpa menjadi pemasukan', () async {
+    final pertama = await db.bukaBuku(
+      'Pertama',
+      '2026-10-01',
+      danaBawaan,
+      namaDanaBawaan,
+      saldoAwalPerDana: {1: 40, 2: 30, 3: 31},
+    );
+    final awal = await db.ringkasan(pertama);
+    expect(awal.kas, 101);
+    expect((awal.tercatat, awal.diterima, awal.piutang), (0, 0, 0));
+    expect(awal.seimbang, isTrue);
+    expect(await db.saldoAwalDana(pertama), {1: 40, 2: 30, 3: 31});
+    expect((await db.saldoPada('2026-09-30')).kas, 0);
+    expect((await db.mutasiKas(pertama)).single.s('jenis'), 'Saldo lama');
+    final lama = (await db.saldoAwalAktif(pertama))!.n('id');
+    await expectLater(
+      db.koreksiSaldoAwal(pertama, {2: 80}, '', idSaldo: lama),
+      throwsStateError,
+    );
+    await expectLater(
+      db.koreksiSaldoAwal(
+        pertama,
+        {2: -1, 3: 80},
+        'Rekonsiliasi',
+        idSaldo: lama,
+      ),
+      throwsStateError,
+    );
+    expect((await db.saldoAwalAktif(pertama))!.n('id'), lama);
+    await db.koreksiSaldoAwal(pertama, {2: 80}, 'Rekonsiliasi', idSaldo: lama);
+    expect((await db.ringkasan(pertama)).kas, 80);
+    final baru = (await db.saldoAwalAktif(pertama))!.n('id');
+    await db.batalkan('saldo_awal', baru, 'Kas tidak diterima');
+    expect((await db.ringkasan(pertama)).kas, 0);
+    expect(await db.saldoAwalAktif(pertama), isNull);
+    expect(
+      (await db.baca(
+        "SELECT alasan FROM log_audit WHERE tabel='saldo_awal' AND aksi='batal' ORDER BY id",
+      )).map((r) => r.s('alasan')),
+      ['Rekonsiliasi', 'Kas tidak diterima'],
+    );
+  });
+
+  test(
+    'saldo lama kosong bisa ditambahkan ke buku pertama dengan alasan',
+    () async {
+      final pertama = await buka();
+      expect(await db.saldoAwalAktif(pertama), isNull);
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 50}, ''),
+        throwsStateError,
+      );
+      await db.koreksiSaldoAwal(pertama, {2: 50}, 'Catatan lama ditemukan');
+      expect(await db.saldoAwalDana(pertama), {2: 50});
+      expect((await db.ringkasan(pertama)).tercatat, 0);
+      expect(
+        (await db.baca(
+          "SELECT alasan FROM log_audit WHERE aksi='tambah saldo lama'",
+        )).single.s('alasan'),
+        'Catatan lama ditemukan',
+      );
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 60}, 'Formulir lama'),
+        throwsStateError,
+      );
+      await db.tutupBuku(pertama, hari);
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 60}, 'Sudah tutup'),
+        throwsStateError,
+      );
+      final kedua = await buka();
+      await expectLater(
+        db.koreksiSaldoAwal(kedua, {2: 60}, 'Saldo bawaan'),
+        throwsStateError,
+      );
+    },
+  );
+
+  test(
+    'audit koreksi saldo lama menyimpan pemindahan nominal meski total tetap',
+    () async {
+      final buku = await db.bukaBuku(
+        'Buku',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 100},
+      );
+      await db.koreksiSaldoAwal(
+        buku,
+        {2: 100},
+        'Dana salah',
+        idSaldo: (await db.saldoAwalAktif(buku))!.n('id'),
+      );
+      final catatan = (await db.baca(
+        "SELECT * FROM log_audit WHERE tabel='saldo_awal' AND aksi='koreksi saldo lama'",
+      )).single;
+      expect(catatan.s('alasan'), 'Dana salah');
+      for (final (kolom, a, b) in [
+        ('data_lama', 100, 0),
+        ('data_baru', 0, 100),
+      ]) {
+        expect(jsonDecode(catatan.s(kolom)), {
+          'nominal': 100,
+          'per_dana': [
+            {'dana_id': 1, 'nama': namaDanaBawaan[1], 'nominal': a},
+            {'dana_id': 2, 'nama': namaDanaBawaan[2], 'nominal': b},
+          ],
+        });
+      }
+    },
+  );
+
+  test(
+    'buku berikutnya membawa saldo tutup tanpa catatan saldo lama baru',
+    () async {
+      final pertama = await db.bukaBuku(
+        'Pertama',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 40, 2: 30, 3: 31},
+      );
+      await db.tutupBuku(pertama, '2026-10-03');
+      expect((await db.ringkasan(pertama)).dana[3]!.alokasi, 0);
+      await expectLater(
+        db.bukaBuku(
+          'Kedua',
+          '2026-10-04',
+          danaBawaan,
+          namaDanaBawaan,
+          saldoAwalPerDana: {2: 90},
+        ),
+        throwsStateError,
+      );
+
+      final kedua = await db.bukaBuku(
+        'Kedua',
+        '2026-10-04',
+        {...danaBawaan, -1: 0},
+        {...namaDanaBawaan, -1: 'Peralatan'},
+      );
+      final danaBaru = (await db.danaPeriode(
+        kedua,
+      )).singleWhere((d) => d.s('nama') == 'Peralatan').n('id');
+      final gabung = await db.ringkasan(kedua);
+      expect(gabung.kas, 101);
+      expect(gabung.dana[2]!.awal, 30);
+      expect(gabung.dana[danaBaru]!.awal, 0);
+      expect(gabung.seimbang, isTrue);
+
+      expect(await db.saldoAwalAktif(kedua), isNull);
+    },
+  );
+
+  test(
+    'cadangan menyimpan saldo awal dan migrasi v4 memakai saldo kosong',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('saldo-awal-test-');
+      addTearDown(() => dir.delete(recursive: true));
+      final id = await buka();
+      final lama = '${dir.path}/v4.db';
+      await db.cadangkan(lama);
+      final raw = await databaseFactoryFfi.openDatabase(lama);
+      await raw.execute('DROP TABLE rincian_saldo_awal');
+      await raw.execute('DROP TABLE saldo_awal');
+      await raw.setVersion(4);
+      await raw.close();
+      final migrasi = AppDatabase(factory: databaseFactoryFfi, path: lama);
+      try {
+        expect(await migrasi.saldoAwalAktif(id), isNull);
+        expect((await migrasi.ringkasan(id)).kas, 0);
+      } finally {
+        await migrasi.close();
+        migrasi.dispose();
+      }
+      final denganSaldo = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: '${dir.path}/dengan-saldo.db',
+        sekarang: () => DateTime.parse(hari),
+      );
+      addTearDown(() async {
+        await denganSaldo.close();
+        denganSaldo.dispose();
+      });
+      final awal = await denganSaldo.bukaBuku(
+        'Pertama',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+        saldoAwalPerDana: {1: 40, 2: 30, 3: 30},
+      );
+      final backup = '${dir.path}/baru.db';
+      await denganSaldo.cadangkan(backup);
+      await db.pulihkan(lama);
+      expect(await db.saldoAwalAktif(id), isNull);
+      await db.pulihkan(backup);
+      expect((await db.ringkasan(awal)).kas, 100);
+      expect(await db.saldoAwalDana(awal), {1: 40, 2: 30, 3: 30});
+    },
+  );
   Future<Database> buatCadanganV2(String path) async {
     await db.cadangkan(path);
     final lama = await databaseFactoryFfi.openDatabase(path);
+    await lama.execute('DROP TABLE rincian_saldo_awal');
+    await lama.execute('DROP TABLE saldo_awal');
     await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
     for (final kolom in [
       'nama_pekerjaan',

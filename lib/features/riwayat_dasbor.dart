@@ -193,7 +193,7 @@ class RiwayatDana extends StatelessWidget {
           children: [
             Text(buku.s('nama'), style: Theme.of(context).textTheme.titleLarge),
             for (final (judul, nilai) in [
-              ('Saldo awal', saldo.awal),
+              ('Saldo lama', saldo.awal),
               ('Alokasi pemasukan buku ini', saldo.alokasi),
               if (saldo.penghapusan > 0)
                 ('Penghapusan piutang', -saldo.penghapusan),
