@@ -185,7 +185,7 @@ class _CadanganState extends State<Cadangan> {
           ),
           if (sibuk) const LinearProgressIndicator(),
           ListTile(
-            leading: const Icon(Icons.download_outlined),
+            leading: const Icon(Icons.download_rounded),
             title: const Text('Ekspor ke Download'),
             subtitle: const Text(
               'Simpan file .db ke HP atau pilih lokasi lain',
@@ -193,7 +193,7 @@ class _CadanganState extends State<Cadangan> {
             onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: false)),
           ),
           ListTile(
-            leading: const Icon(Icons.share_outlined),
+            leading: const Icon(Icons.share_rounded),
             title: const Text('Kirim cadangan'),
             subtitle: const Text(
               'Bagikan ke Google Drive, WhatsApp, atau email',
@@ -201,14 +201,14 @@ class _CadanganState extends State<Cadangan> {
             onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: true)),
           ),
           ListTile(
-            leading: const Icon(Icons.upload_file_outlined),
+            leading: const Icon(Icons.upload_file_rounded),
             title: const Text('Impor cadangan'),
             subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
             onTap: sibuk ? null : () => jalankan(pilihImpor),
           ),
           const Divider(),
           const ListTile(
-            leading: Icon(Icons.cloud_outlined),
+            leading: Icon(Icons.cloud_rounded),
             title: Text('Cadangan otomatis Android'),
             subtitle: Text(
               'Aktifkan cadangan Google dan kunci layar di pengaturan Android. '
@@ -217,7 +217,7 @@ class _CadanganState extends State<Cadangan> {
             ),
           ),
           const ListTile(
-            leading: Icon(Icons.history),
+            leading: Icon(Icons.history_rounded),
             title: Text('Salinan otomatis di HP ini'),
             subtitle: Text(
               'Dibuat saat tutup buku dan sebelum impor. '
@@ -231,7 +231,7 @@ class _CadanganState extends State<Cadangan> {
                 for (final (jenis, file)
                     in data.data ?? const <(JenisCadanganLokal, File)>[])
                   ListTile(
-                    leading: const Icon(Icons.restore),
+                    leading: const Icon(Icons.restore_rounded),
                     title: Text(
                       jenis == JenisCadanganLokal.tutupBuku
                           ? 'Pulihkan salinan tutup buku'

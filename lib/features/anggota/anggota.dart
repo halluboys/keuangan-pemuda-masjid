@@ -27,7 +27,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
     floatingActionButton: FloatingActionButton(
       tooltip: 'Tambah anggota',
       onPressed: () => bukaHalaman(context, FormAnggota(store: widget.store)),
-      child: const Icon(Icons.person_add_alt_1),
+      child: const Icon(Icons.person_add_rounded),
     ),
     body: Column(
       children: [
@@ -85,13 +85,13 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                         final a = hasil[i];
                         return ListTile(
                           leading: const CircleAvatar(
-                            child: Icon(Icons.person_outline),
+                            child: Icon(Icons.person_rounded),
                           ),
                           title: Text(a.s('nama')),
                           subtitle: Text(
                             '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'}\nDenda tersisa: ${formatRupiah(a.n('sisa'))}',
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => bukaHalaman(
                             context,
                             ProfilAnggota(store: widget.store, id: a.n('id')),
@@ -271,7 +271,7 @@ class ProfilAnggota extends StatelessWidget {
             actions: [
               IconButton(
                 tooltip: 'Edit anggota',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const Icon(Icons.edit_rounded),
                 onPressed: () =>
                     bukaHalaman(context, FormAnggota(store: store, awal: a)),
               ),
@@ -304,12 +304,12 @@ class ProfilAnggota extends StatelessWidget {
                       children: [
                         FilledButton.tonalIcon(
                           onPressed: () => pdf(AksiPdf.unduh),
-                          icon: const Icon(Icons.download),
+                          icon: const Icon(Icons.download_rounded),
                           label: const Text('Unduh PDF'),
                         ),
                         OutlinedButton.icon(
                           onPressed: () => pdf(AksiPdf.bagikan),
-                          icon: const Icon(Icons.share_outlined),
+                          icon: const Icon(Icons.share_rounded),
                           label: const Text('Bagikan ke WhatsApp'),
                         ),
                       ],

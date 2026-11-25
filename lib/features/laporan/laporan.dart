@@ -267,7 +267,7 @@ class _LaporanState extends State<Laporan> {
           Text(f.label),
           const SizedBox(height: 12),
           FilledButton.icon(
-            icon: const Icon(Icons.preview_outlined),
+            icon: const Icon(Icons.preview_rounded),
             label: const Text('Pratinjau laporan'),
             onPressed: _jenis == JenisLaporan.anggota && orang == null
                 ? null
@@ -507,12 +507,12 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
 
   Widget _tombolUnduh(DataLaporan data) => FilledButton.icon(
     onPressed: _sibuk ? null : () => _buat(data, AksiPdf.unduh),
-    icon: const Icon(Icons.download),
+    icon: const Icon(Icons.download_rounded),
     label: const Text('Unduh PDF'),
   );
   Widget _tombolBagikan(DataLaporan data) => OutlinedButton.icon(
     onPressed: _sibuk ? null : () => _buat(data, AksiPdf.bagikan),
-    icon: const Icon(Icons.share_outlined),
+    icon: const Icon(Icons.share_rounded),
     label: const Text('Bagikan ke WhatsApp'),
   );
 }

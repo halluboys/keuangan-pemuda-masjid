@@ -29,7 +29,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
       floatingActionButton: b.s('tanggal_tutup').isEmpty
           ? FloatingActionButton(
               tooltip: 'Tambah pekerjaan',
-              child: const Icon(Icons.add),
+              child: const Icon(Icons.add_rounded),
               onPressed: () => bukaHalaman(
                 context,
                 FormPekerjaan(store: widget.store, buku: b),
@@ -65,7 +65,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                     final p = hasil[i];
                     return ListTile(
                       title: Text(p.s('nama')),
-                      leading: const Icon(Icons.engineering_outlined),
+                      leading: const Icon(Icons.engineering_rounded),
                       subtitle: Text(
                         '${tanggalTeks(p.s('tanggal'))} • ${statusPekerjaan(p.s('status'))}${p.s('status') == 'final' ? ' • ${statusBayar(p.n('nominal'), p.n('diterima'), p.n('dihapus'))}' : ''}',
                       ),
@@ -333,13 +333,13 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
                         hariKerja.removeAt(hariAktif);
                         hariAktif = 0;
                       }),
-                icon: const Icon(Icons.remove_circle_outline),
+                icon: const Icon(Icons.remove_circle_rounded),
               ),
             ],
           ),
           OutlinedButton.icon(
             onPressed: _tanggalKosong == null ? null : _tambahHari,
-            icon: const Icon(Icons.add),
+            icon: const Icon(Icons.add_rounded),
             label: const Text('Tambah hari kerja'),
           ),
           Text(
@@ -353,7 +353,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
             'Denda hari ini: ${formatRupiah(dasar)} per anggota alpa. Total: ${formatRupiah(dasar * absen)}.',
           ),
           OutlinedButton.icon(
-            icon: const Icon(Icons.select_all),
+            icon: const Icon(Icons.select_all_rounded),
             label: const Text('Pilih semua anggota aktif'),
             onPressed: () => setState(() {
               for (final a in widget.anggota.where((a) => a.n('aktif') == 1)) {
@@ -453,7 +453,7 @@ class DetailPekerjaan extends StatelessWidget {
             if (dapatUbah)
               IconButton(
                 tooltip: 'Edit pekerjaan',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const Icon(Icons.edit_rounded),
                 onPressed: () => bukaHalaman(
                   context,
                   FormPekerjaan(store: store, buku: b, awal: p),
@@ -477,7 +477,7 @@ class DetailPekerjaan extends StatelessWidget {
             ),
             if (p.s('status') == 'final') ...[
               FilledButton.tonalIcon(
-                icon: const Icon(Icons.payments_outlined),
+                icon: const Icon(Icons.payments_rounded),
                 label: const Text('Penerimaan upah'),
                 onPressed: () => bukaHalaman(
                   context,
@@ -485,7 +485,7 @@ class DetailPekerjaan extends StatelessWidget {
                 ),
               ),
               OutlinedButton.icon(
-                icon: const Icon(Icons.picture_as_pdf),
+                icon: const Icon(Icons.picture_as_pdf_rounded),
                 label: const Text('Buat laporan pekerjaan'),
                 onPressed: () => bukaHalaman(
                   context,

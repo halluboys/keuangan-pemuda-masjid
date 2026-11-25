@@ -63,7 +63,7 @@ class _KasState extends State<Kas> {
       floatingActionButton: bisaTambah
           ? FloatingActionButton(
               tooltip: 'Tambah ${_bagian[bagian]!.toLowerCase()}',
-              child: const Icon(Icons.add),
+              child: const Icon(Icons.add_rounded),
               onPressed: () => bukaHalaman(
                 context,
                 FormKas(store: db, buku: buku, tabel: bagian),
@@ -333,7 +333,7 @@ class DetailPiutang extends StatelessWidget {
             trailing: bisaBatal
                 ? IconButton(
                     tooltip: 'Batalkan transaksi',
-                    icon: const Icon(Icons.cancel_outlined),
+                    icon: const Icon(Icons.cancel_rounded),
                     onPressed: () => batalkan(context, store, t, r.n('id')),
                   )
                 : null,
@@ -359,7 +359,7 @@ class DetailPiutang extends StatelessWidget {
               ),
               if (sisa > 0) ...[
                 FilledButton.icon(
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add_rounded),
                   label: Text(
                     upah ? 'Catat uang diterima' : 'Catat pembayaran',
                   ),
@@ -876,7 +876,7 @@ class _IsiKasState extends State<_IsiKas> {
                 ),
                 IconButton(
                   tooltip: 'Tambah kategori',
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(Icons.add_rounded),
                   onPressed: () =>
                       tambahKategori(context, widget.store, widget.dana),
                 ),
@@ -968,7 +968,7 @@ class _IsiKasState extends State<_IsiKas> {
                   if (context.mounted) kabar(context, pesanError(e));
                 }
               },
-              icon: const Icon(Icons.image_outlined),
+              icon: const Icon(Icons.image_rounded),
               label: const Text('Pilih foto bukti (opsional)'),
             ),
             if (nilai['foto'] case final Uint8List foto) ...[

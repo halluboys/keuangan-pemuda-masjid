@@ -28,17 +28,17 @@ class LencanaKehadiran extends StatelessWidget {
       Kehadiran.hadir => (
         gelap ? const Color(0xFF234337) : const Color(0xFFD7F1E2),
         gelap ? const Color(0xFFA6EAC0) : const Color(0xFF135A34),
-        Icons.check_circle_outline,
+        Icons.check_circle_rounded,
       ),
       Kehadiran.tidakHadir => (
         gelap ? const Color(0xFF552E38) : const Color(0xFFFCE0E3),
         gelap ? const Color(0xFFFFBBC4) : const Color(0xFF91283C),
-        Icons.cancel_outlined,
+        Icons.cancel_rounded,
       ),
       Kehadiran.izin || Kehadiran.sakit => (
         gelap ? const Color(0xFF503D22) : const Color(0xFFFFEDCC),
         gelap ? const Color(0xFFFFD899) : const Color(0xFF764800),
-        Icons.info_outline,
+        Icons.info_rounded,
       ),
     };
     final label = Text(labelKehadiran[status]!, style: TextStyle(color: teks));
@@ -337,7 +337,7 @@ Widget pilihTanggal(
   String? max,
 }) => ruang(
   OutlinedButton.icon(
-    icon: const Icon(Icons.calendar_today_outlined),
+    icon: const Icon(Icons.calendar_today_rounded),
     label: Text('$label: ${tanggalTeks(nilai)}'),
     onPressed: () async {
       final awal = DateTime.tryParse(min ?? '') ?? DateTime(1900);

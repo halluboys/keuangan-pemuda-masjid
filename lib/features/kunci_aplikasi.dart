@@ -196,7 +196,7 @@ class _KunciAplikasiState extends State<KunciAplikasi>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.lock_outline, size: 44),
+                  const Icon(Icons.lock_rounded, size: 44),
                   const SizedBox(height: 16),
                   Text(
                     'Buka Pemuda Masjid',

@@ -47,7 +47,7 @@ class _BerandaState extends State<Beranda> {
             if (_tab == 0)
               IconButton(
                 tooltip: 'Pengaturan',
-                icon: const Icon(Icons.settings_outlined),
+                icon: const Icon(Icons.settings_rounded),
                 onPressed: () => bukaHalaman(
                   context,
                   Pengaturan(store: db, pin: widget.pin),
@@ -67,23 +67,23 @@ class _BerandaState extends State<Beranda> {
           onDestinationSelected: (v) => setState(() => _tab = v),
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
+              icon: Icon(Icons.home_rounded),
               label: 'Beranda',
             ),
             NavigationDestination(
-              icon: Icon(Icons.people_outline),
+              icon: Icon(Icons.groups_rounded),
               label: 'Anggota',
             ),
             NavigationDestination(
-              icon: Icon(Icons.engineering_outlined),
+              icon: Icon(Icons.engineering_rounded),
               label: 'Pekerjaan',
             ),
             NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
+              icon: Icon(Icons.account_balance_wallet_rounded),
               label: 'Kas',
             ),
             NavigationDestination(
-              icon: Icon(Icons.description_outlined),
+              icon: Icon(Icons.description_rounded),
               label: 'Laporan',
             ),
           ],
@@ -170,7 +170,7 @@ class Dasbor extends StatelessWidget {
         children: [
           Text(nilai),
           const SizedBox(width: 4),
-          const Icon(Icons.chevron_right, size: 19),
+          const Icon(Icons.chevron_right_rounded, size: 19),
         ],
       );
       final bulan = data.bulan.reversed.toList();
@@ -188,7 +188,7 @@ class Dasbor extends StatelessWidget {
           ),
           if (resmi)
             OutlinedButton.icon(
-              icon: const Icon(Icons.book_outlined),
+              icon: const Icon(Icons.book_rounded),
               label: const Text('Buka buku baru'),
               onPressed: () => bukaHalaman(context, FormBuku(store: store)),
             ),
@@ -202,7 +202,7 @@ class Dasbor extends StatelessWidget {
             (
               'Pemasukan tercatat',
               formatRupiah(r.tercatat),
-              Icons.receipt_long_outlined,
+              Icons.receipt_long_rounded,
               () => buka(
                 'Pemasukan tercatat',
                 DaftarPemasukanTercatat(store: store, buku: buku),
@@ -211,32 +211,32 @@ class Dasbor extends StatelessWidget {
             (
               'Uang kas nyata',
               formatRupiah(r.kas + data.setelahTutup),
-              Icons.account_balance_wallet_outlined,
+              Icons.account_balance_wallet_rounded,
               () =>
                   buka('Uang kas nyata', RiwayatKas(store: store, buku: buku)),
             ),
             (
               labelPiutang['upah']!,
               formatRupiah(data.piutang['upah']!),
-              Icons.request_quote_outlined,
+              Icons.request_quote_rounded,
               () => bukaPiutang('upah'),
             ),
             (
               labelPiutang['denda']!,
               formatRupiah(data.piutang['denda']!),
-              Icons.pending_actions,
+              Icons.pending_actions_rounded,
               () => bukaPiutang('denda'),
             ),
             (
               'Total pengeluaran',
               formatRupiah(r.pengeluaran),
-              Icons.payments_outlined,
+              Icons.payments_rounded,
               () => bukaKas('Pengeluaran'),
             ),
             (
               'Anggota aktif',
               '${data.anggota}',
-              Icons.people_outline,
+              Icons.groups_rounded,
               () => buka(
                 'Anggota aktif',
                 DaftarAnggota(store: store, hanyaAktif: true),
@@ -259,7 +259,7 @@ class Dasbor extends StatelessWidget {
             ),
           if (!r.seimbang)
             const ListTile(
-              leading: Icon(Icons.warning_amber),
+              leading: Icon(Icons.warning_rounded),
               title: Text('Saldo dana, kas, dan piutang tidak seimbang.'),
             ),
           const SizedBox(height: 12),
@@ -267,7 +267,11 @@ class Dasbor extends StatelessWidget {
           for (final d in data.dana)
             ListTile(
               dense: true,
-              leading: Icon(Icons.circle, color: warnaDana(d), size: 12),
+              leading: Icon(
+                Icons.circle_rounded,
+                color: warnaDana(d),
+                size: 12,
+              ),
               title: Text(d.s('nama')),
               trailing: nilaiDenganPanah(
                 formatRupiah(r.dana[d.n('dana_id')]!.saldo),

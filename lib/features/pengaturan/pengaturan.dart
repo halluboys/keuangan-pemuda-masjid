@@ -39,7 +39,7 @@ class Penyiapan extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       children: [
         Icon(
-          Icons.engineering,
+          Icons.engineering_rounded,
           size: 72,
           color: Theme.of(context).colorScheme.primary,
         ),
@@ -57,14 +57,16 @@ class Penyiapan extends StatelessWidget {
           leading: const CircleAvatar(child: Text('1')),
           title: const Text('Profil organisasi'),
           trailing: Icon(
-            organisasiAda ? Icons.check_circle_outline : Icons.chevron_right,
+            organisasiAda
+                ? Icons.check_circle_rounded
+                : Icons.chevron_right_rounded,
           ),
           onTap: () => bukaHalaman(context, FormOrganisasi(store: store)),
         ),
         ListTile(
           leading: const CircleAvatar(child: Text('2')),
           title: const Text('Buka buku pertama'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(Icons.chevron_right_rounded),
           enabled: organisasiAda,
           onTap: organisasiAda
               ? () => bukaHalaman(context, FormBuku(store: store))
@@ -72,7 +74,7 @@ class Penyiapan extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         OutlinedButton.icon(
-          icon: const Icon(Icons.restore),
+          icon: const Icon(Icons.restore_rounded),
           label: const Text('Impor cadangan'),
           onPressed: () => bukaHalaman(context, Cadangan(store: store)),
         ),
@@ -113,7 +115,7 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
             ),
           ),
         OutlinedButton.icon(
-          icon: const Icon(Icons.image_outlined),
+          icon: const Icon(Icons.image_rounded),
           label: const Text('Pilih logo'),
           onPressed: () async {
             try {
@@ -258,7 +260,7 @@ class _IsiBukuState extends State<_IsiBuku> {
                       ),
                       IconButton(
                         tooltip: 'Hapus dana ${index + 1}',
-                        icon: const Icon(Icons.remove_circle_outline),
+                        icon: const Icon(Icons.remove_circle_rounded),
                         onPressed: poin.length == 1
                             ? null
                             : () => setState(() {
@@ -305,7 +307,7 @@ class _IsiBukuState extends State<_IsiBuku> {
             namaDana[_idBaru] = '';
             poin[_idBaru--] = 0;
           }),
-          icon: const Icon(Icons.add),
+          icon: const Icon(Icons.add_rounded),
           label: const Text('Tambah dana'),
         ),
         Text('Total: ${_teksPoin(_total)}%'),
@@ -344,7 +346,7 @@ class Pengaturan extends StatelessWidget {
       builder: (context, data) => ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.mosque_outlined),
+            leading: const Icon(Icons.mosque_rounded),
             title: const Text('Profil organisasi'),
             onTap: () => bukaHalaman(
               context,
@@ -355,7 +357,7 @@ class Pengaturan extends StatelessWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.brightness_6_outlined),
+            leading: const Icon(Icons.brightness_6_rounded),
             title: const Text('Tema'),
             subtitle: Text(pilihanTema[data.$2]!),
             onTap: () async {
@@ -376,41 +378,41 @@ class Pengaturan extends StatelessWidget {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.menu_book_outlined),
+            leading: const Icon(Icons.menu_book_rounded),
             title: const Text('Periode buku, dana dan persentase'),
             onTap: () => bukaHalaman(context, PeriodeBuku(store: store)),
           ),
           ListTile(
-            leading: const Icon(Icons.category_outlined),
+            leading: const Icon(Icons.category_rounded),
             title: const Text('Kategori pengeluaran'),
             onTap: () =>
                 bukaHalaman(context, KategoriPengeluaran(store: store)),
           ),
           ListTile(
-            leading: const Icon(Icons.history),
+            leading: const Icon(Icons.history_rounded),
             title: const Text('Riwayat perubahan'),
             onTap: () => bukaHalaman(context, Audit(store: store)),
           ),
           if (pin case final p?)
             ListTile(
-              leading: const Icon(Icons.lock_outline),
+              leading: const Icon(Icons.lock_rounded),
               title: const Text('Kunci PIN'),
               onTap: () => bukaHalaman(context, PengaturanPin(pin: p)),
             ),
           ListTile(
-            leading: const Icon(Icons.backup_outlined),
+            leading: const Icon(Icons.backup_rounded),
             title: const Text('Cadangan'),
             subtitle: const Text('Ekspor, kirim, atau impor data'),
             onTap: () => bukaHalaman(context, Cadangan(store: store)),
           ),
           ListTile(
-            leading: const Icon(Icons.info_outline),
+            leading: const Icon(Icons.info_rounded),
             title: const Text('Tentang aplikasi'),
             onTap: () => showAboutDialog(
               context: context,
               applicationName: 'Pemuda Masjid',
               applicationVersion: '1.0.0',
-              applicationIcon: const Icon(Icons.engineering),
+              applicationIcon: const Icon(Icons.engineering_rounded),
               children: [
                 const Text(
                   'Pembukuan organisasi. Data tersimpan di perangkat ini.',
@@ -438,7 +440,7 @@ class PeriodeBuku extends StatelessWidget {
         children: [
           if (buku.isEmpty || buku.first.s('tanggal_tutup').isNotEmpty)
             ListTile(
-              leading: const Icon(Icons.add),
+              leading: const Icon(Icons.add_rounded),
               title: const Text('Buka buku baru'),
               onTap: () => bukaHalaman(context, FormBuku(store: store)),
             ),
@@ -446,14 +448,14 @@ class PeriodeBuku extends StatelessWidget {
             ListTile(
               leading: Icon(
                 b.s('tanggal_tutup').isEmpty
-                    ? Icons.menu_book
-                    : Icons.book_outlined,
+                    ? Icons.menu_book_rounded
+                    : Icons.book_rounded,
               ),
               title: Text(b.s('nama')),
               subtitle: Text(
                 '${tanggalTeks(b.s('tanggal_buka'))} • ${b.s('tanggal_tutup').isEmpty ? 'Masih terbuka' : tanggalTeks(b.s('tanggal_tutup'))}',
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () =>
                   bukaHalaman(context, HasilBuku(store: store, buku: b)),
             ),
@@ -538,7 +540,7 @@ class HasilBuku extends StatelessWidget {
               ),
             if (tutup)
               FilledButton.icon(
-                icon: const Icon(Icons.picture_as_pdf_outlined),
+                icon: const Icon(Icons.picture_as_pdf_rounded),
                 label: const Text('Buat PDF hasil tutup buku'),
                 onPressed: () => bukaHalaman(
                   context,
@@ -550,7 +552,7 @@ class HasilBuku extends StatelessWidget {
               )
             else
               FilledButton.icon(
-                icon: const Icon(Icons.lock_outline),
+                icon: const Icon(Icons.lock_rounded),
                 label: const Text('Tutup buku'),
                 onPressed: !r.seimbang
                     ? null
@@ -623,7 +625,7 @@ class KategoriPengeluaran extends StatelessWidget {
       builder: (context, data) => ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.add),
+            leading: const Icon(Icons.add_rounded),
             title: const Text('Tambah kategori'),
             onTap: () => tambahKategori(context, store, data.$2),
           ),
@@ -717,7 +719,7 @@ class _AuditState extends State<Audit> {
                         subtitle: Text(
                           '${tanggalTeks(r.s('waktu'))}${r.s('alasan').isEmpty ? '' : ' • ${r.s('alasan')}'}',
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => showDialog<void>(
                           context: context,
                           builder: (context) => AlertDialog(

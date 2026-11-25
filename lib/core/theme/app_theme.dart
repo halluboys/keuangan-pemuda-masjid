@@ -46,13 +46,19 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: latar,
-    fontFamily: 'Poppins',
+    fontFamily: 'Plus Jakarta Sans',
+    textTheme: const TextTheme(
+      bodyLarge: TextStyle(fontSize: 17),
+      bodyMedium: TextStyle(fontSize: 15),
+      titleLarge: TextStyle(fontWeight: FontWeight.w700),
+      titleMedium: TextStyle(fontWeight: FontWeight.w600),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: latar,
       foregroundColor: colors.onSurface,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        fontFamily: 'Poppins',
+        fontFamily: 'Plus Jakarta Sans',
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: colors.onSurface,
