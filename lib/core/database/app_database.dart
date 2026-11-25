@@ -291,13 +291,26 @@ class AppDatabase extends ChangeNotifier {
     }
     if (lama?.s('status') == 'final') {
       _isi(alasan, 'Alasan koreksi');
-      await _batalDendaPekerjaan(db, id!, alasan);
-      final terselesaikan = await _diselesaikan(db, 'upah', id);
+      final terselesaikan = await _diselesaikan(db, 'upah', id!);
       if ((!finalkan && terselesaikan > 0) || terselesaikan > upah) {
         throw StateError(
           'Batalkan penerimaan atau penghapusan terkait terlebih dahulu.',
         );
       }
+      final tanggalPelunasan = (await db.rawQuery(
+        """SELECT MIN(tanggal) tanggal FROM (
+        SELECT tanggal FROM penerimaan_upah WHERE sumber_id=? AND status='aktif'
+        UNION ALL SELECT tanggal FROM penghapusan_piutang
+        WHERE jenis='upah' AND sumber_id=? AND status='aktif')""",
+        [id, id],
+      )).single.s('tanggal');
+      if (tanggalPelunasan.isNotEmpty &&
+          nilai.s('tanggal').compareTo(tanggalPelunasan) > 0) {
+        throw StateError(
+          'Tanggal pekerjaan tidak boleh melewati tanggal penerimaan atau penghapusan upah.',
+        );
+      }
+      await _batalDendaPekerjaan(db, id, alasan);
     }
     final data = {
       'periode_id': buku.n('id'),

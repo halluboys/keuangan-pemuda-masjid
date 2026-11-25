@@ -106,6 +106,38 @@ void main() {
   );
 
   test(
+    'tanggal pekerjaan tidak boleh melewati tanggal pelunasan aktif',
+    () async {
+      await db.bukaBuku('Buku', '2026-10-01', danaBawaan, namaDanaBawaan);
+      final a = await anggota('Ali');
+      final data = {
+        'nama': 'Macul',
+        'jenis': 'Sawah',
+        'pemberi': 'Pak Amir',
+        'nominal': 10000000,
+        'tanggal': '2026-10-03',
+      };
+      final p = await db.simpanPekerjaan(data, {
+        a: Kehadiran.hadir,
+      }, finalkan: true);
+      final receipt = await db.terima('upah', p, '2026-10-05', 3000000);
+      await db.terima('upah', p, '2026-10-07', 500000, hapus: 'Tidak tertagih');
+      Future<int> koreksi(String tanggal) => db.simpanPekerjaan(
+        {...data, 'tanggal': tanggal},
+        {a: Kehadiran.hadir},
+        id: p,
+        finalkan: true,
+        alasan: 'Salah tanggal',
+      );
+      await expectLater(koreksi('2026-10-06'), throwsStateError);
+      await koreksi('2026-10-05');
+      await db.batalkan('penerimaan_upah', receipt, 'Salah catat');
+      await koreksi('2026-10-07');
+      await expectLater(koreksi('2026-10-08'), throwsStateError);
+    },
+  );
+
+  test(
     'penghapusan piutang lama mengurangi hak dana tanpa mengurangi kas',
     () async {
       final pertama = await buka();
