@@ -1004,7 +1004,12 @@ class _AuditState extends State<Audit> {
     Baris data,
     String tabel,
     Map<(String, int), String> nama,
-  ) {
+    Map<(int, int), String> namaDanaBuku, {
+    required int? idBuku,
+  }) {
+    final buku = data['periode_id'] is int ? data.n('periode_id') : idBuku;
+    String? namaDana(int id) =>
+        (buku == null ? null : namaDanaBuku[(buku, id)]) ?? nama[('dana', id)];
     const teks = {
       'nama': 'Nama',
       'pemberi': 'Pemberi kerja',
@@ -1080,7 +1085,8 @@ class _AuditState extends State<Audit> {
           '${e.value}: ${tanggalTeks(data.s(e.key))}',
       for (final e in relasi.entries)
         if (data[e.key] case final int id)
-          if (nama[(e.value.$2, id)] case final String nilai)
+          if ((e.value.$2 == 'dana' ? namaDana(id) : nama[(e.value.$2, id)])
+              case final String nilai)
             '${e.value.$1}: $nilai',
       if (data['status'] case final String status)
         if (tabel == 'pekerjaan')
@@ -1106,20 +1112,21 @@ class _AuditState extends State<Audit> {
       if (data['dana'] case final Map dana)
         for (final MapEntry(:key, :value) in dana.entries)
           if (int.tryParse('$key') case final int id)
-            if (nama[('dana', id)] case final String label)
-              if (value is Map<String, dynamic>) ...[
-                label,
-                if (value['awal'] case final int awal)
-                  'Saldo awal: ${formatRupiah(awal)}',
-                if (value.containsKey('alokasi') || value.containsKey('masuk'))
-                  'Masuk: ${formatRupiah(value.n('alokasi') + value.n('masuk'))}',
-                if (value.containsKey('pengeluaran') ||
-                    value.containsKey('keluar') ||
-                    value.containsKey('penghapusan'))
-                  'Keluar: ${formatRupiah(value.n('pengeluaran') + value.n('keluar') + value.n('penghapusan'))}',
-                if (value['saldo'] case final int saldo)
-                  'Sisa: ${formatRupiah(saldo)}',
-              ],
+            if (value is Map<String, dynamic>) ...[
+              value.s('nama').isNotEmpty
+                  ? value.s('nama')
+                  : namaDana(id) ?? 'Dana tidak ditemukan',
+              if (value['awal'] case final int awal)
+                'Saldo awal: ${formatRupiah(awal)}',
+              if (value.containsKey('alokasi') || value.containsKey('masuk'))
+                'Masuk: ${formatRupiah(value.n('alokasi') + value.n('masuk'))}',
+              if (value.containsKey('pengeluaran') ||
+                  value.containsKey('keluar') ||
+                  value.containsKey('penghapusan'))
+                'Keluar: ${formatRupiah(value.n('pengeluaran') + value.n('keluar') + value.n('penghapusan'))}',
+              if (value['saldo'] case final int saldo)
+                'Sisa: ${formatRupiah(saldo)}',
+            ],
       for (final tanggal in hari) ...[
         'Hari kerja: ${tanggalTeks(tanggal)}',
         for (final e in (peserta[tanggal] ?? const <int, String>{}).entries)
@@ -1175,12 +1182,19 @@ class _AuditState extends State<Audit> {
                 UNION ALL SELECT 'dana', id, nama FROM dana
                 UNION ALL SELECT 'denda', d.id, a.nama FROM denda d JOIN anggota a ON a.id=d.anggota_id
               '''),
+              await widget.store.baca(
+                'SELECT periode_id, dana_id, nama FROM persentase_periode',
+              ),
             ),
             builder: (context, hasil) {
-              final (data, relasi) = hasil;
+              final (data, relasi, dana) = hasil;
               if (data.isEmpty) return daftarKosong('Belum ada perubahan.');
               final nama = {
                 for (final r in relasi) (r.s('jenis'), r.n('id')): r.s('nama'),
+              };
+              final namaDanaBuku = {
+                for (final r in dana)
+                  (r.n('periode_id'), r.n('dana_id')): r.s('nama'),
               };
               return ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1188,6 +1202,9 @@ class _AuditState extends State<Audit> {
                 itemBuilder: (context, i) {
                   final r = data[i];
                   final tabel = r.s('tabel');
+                  final idBuku = tabel == 'periode_buku'
+                      ? r.n('data_id')
+                      : null;
                   final jenis = labelTabel[tabel] ?? 'Data';
                   final lama = _dataAudit(r.s('data_lama'));
                   final baru = _dataAudit(r.s('data_baru'));
@@ -1223,8 +1240,20 @@ class _AuditState extends State<Audit> {
                               if (r.s('alasan').isNotEmpty)
                                 Text('Alasan: ${r.s('alasan')}'),
                               for (final (judul, isi) in [
-                                ('Sebelum', _isiAudit(lama, tabel, nama)),
-                                ('Sesudah', _isiAudit(baru, tabel, nama)),
+                                for (final (label, data) in [
+                                  ('Sebelum', lama),
+                                  ('Sesudah', baru),
+                                ])
+                                  (
+                                    label,
+                                    _isiAudit(
+                                      data,
+                                      tabel,
+                                      nama,
+                                      namaDanaBuku,
+                                      idBuku: idBuku,
+                                    ),
+                                  ),
                               ])
                                 BagianForm(judul, [
                                   SelectableText(

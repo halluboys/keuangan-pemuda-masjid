@@ -437,6 +437,37 @@ void main() {
     );
   });
 
+  testWidgets('audit pindah dana memakai nama dana dari buku transaksi', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.bukaBuku(
+        'Buku dengan nama dana khusus',
+        store.hariIni,
+        danaBawaan,
+        {...namaDanaBawaan, danaKas: 'Dana perawatan'},
+        saldoAwalPerDana: {danaKas: 100000},
+      );
+      await store.catatKas('pemindahan_dana', {
+        'dari': danaKas,
+        'ke': danaSosial,
+        'tanggal': store.hariIni,
+        'nominal': 1000,
+        'alasan': 'Bantuan warga',
+      });
+    });
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final pindah = find.text('Pindah dana');
+    await tunggu(tester, () => pindah.evaluate().isNotEmpty);
+    await tester.tap(pindah);
+    await tester.pumpAndSettle();
+    final isi = tester
+        .widget<SelectableText>(find.byType(SelectableText).last)
+        .data;
+    expect(isi, contains('Dari dana: Dana perawatan'));
+    expect(isi, isNot(contains('Dari dana: Kas Pemuda')));
+  });
+
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
     tester,
   ) async {
