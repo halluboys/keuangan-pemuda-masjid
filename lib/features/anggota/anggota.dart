@@ -200,16 +200,16 @@ class ProfilAnggota extends StatelessWidget {
         [id],
       ),
       await store.baca(
-        """SELECT d.*,p.nama,
+        """SELECT d.*,$namaPekerjaanDenda nama,
         COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
         COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
-        FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND d.status='aktif'
+        FROM denda d WHERE d.anggota_id=? AND d.status='aktif'
         ORDER BY d.tanggal DESC,d.id DESC""",
         [id],
       ),
       await store.baca(
-        """SELECT b.*,p.nama FROM pembayaran_denda b JOIN denda d ON d.id=b.sumber_id
-        JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND b.status='aktif' ORDER BY b.tanggal DESC""",
+        """SELECT b.*,$namaPekerjaanDenda nama FROM pembayaran_denda b JOIN denda d ON d.id=b.sumber_id
+        WHERE d.anggota_id=? AND b.status='aktif' ORDER BY b.tanggal DESC""",
         [id],
       ),
       await store.baca('SELECT * FROM periode_buku ORDER BY id DESC'),

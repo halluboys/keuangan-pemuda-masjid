@@ -218,10 +218,10 @@ class _DaftarDendaState extends State<DaftarDenda> {
         child: DataView(
           store: widget.store,
           muat: () => widget.store.baca(
-            """SELECT d.*,a.nama anggota,p.nama pekerjaan,$rincianHariDenda,
+            """SELECT d.*,a.nama anggota,$namaPekerjaanDenda pekerjaan,
       COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
       COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
-      FROM denda d JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
+      FROM denda d JOIN anggota a ON a.id=d.anggota_id
       ORDER BY d.tanggal DESC,d.id DESC""",
           ),
           builder: (context, data) {
@@ -294,8 +294,8 @@ class DetailPiutang extends StatelessWidget {
         (await store.baca(
           upah
               ? 'SELECT * FROM pekerjaan WHERE id=?'
-              : """SELECT d.*,a.nama pihak,p.nama,$rincianHariDenda FROM denda d
-          JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.id=?""",
+              : """SELECT d.*,a.nama pihak,$namaPekerjaanDenda nama FROM denda d
+          JOIN anggota a ON a.id=d.anggota_id WHERE d.id=?""",
           [id],
         )).single,
         await store.baca(

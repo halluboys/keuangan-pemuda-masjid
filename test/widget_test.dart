@@ -8,6 +8,8 @@ import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
+import 'package:pemudamasjid/core/utils/date.dart';
+import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
 import 'package:pemudamasjid/features/pekerjaan/pekerjaan.dart';
@@ -39,6 +41,64 @@ void main() {
   tearDown(() async {
     await store.close();
     store.dispose();
+  });
+
+  testWidgets('rincian denda batal menyimpan konteks sebelum koreksi', (
+    tester,
+  ) async {
+    final id = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      final awal = tanggalIso(
+        DateTime.parse(hari).subtract(const Duration(days: 1)),
+      );
+      await store.bukaBuku('Buku', awal, danaBawaan, namaDanaBawaan);
+      Future<int> anggota(String nama) =>
+          store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': awal});
+      final ali = await anggota('Ali');
+      final budi = await anggota('Budi');
+      final pekerjaan = await store.simpanPekerjaan(
+        {'nama': 'Macul', 'pemberi': 'Pak Amir', 'nominal': 2000000},
+        {
+          awal: {ali: Kehadiran.hadir, budi: Kehadiran.hadir},
+          hari: {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+        },
+        finalkan: true,
+      );
+      final denda = (await store.baca('SELECT id FROM denda')).single.n('id');
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih kebun', 'pemberi': 'Pak Yanto', 'nominal': 1500000},
+        {
+          hari: {ali: Kehadiran.hadir, budi: Kehadiran.hadir},
+        },
+        id: pekerjaan,
+        finalkan: true,
+        alasan: 'Perbaiki data pekerjaan dan kehadiran',
+      );
+      return denda;
+    }))!;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailPiutang(store: store, jenis: 'denda', id: id),
+      ),
+    );
+    await tunggu(
+      tester,
+      () => find.text('Pembayaran denda').evaluate().isNotEmpty,
+    );
+    expect(find.text('Macul'), findsOneWidget);
+    expect(find.text('Pemberi kerja: Pak Amir'), findsOneWidget);
+    expect(
+      find.text('Hari ke-2, ${tanggalTeks(store.hariIni)}'),
+      findsOneWidget,
+    );
+    expect(find.text('Kehadiran: Alpa'), findsOneWidget);
+    expect(
+      find.text('Rp 2.000.000 ÷ 2 hari ÷ 1 hadir = Rp 1.000.000'),
+      findsOneWidget,
+    );
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Kehadiran: Hadir'), findsNothing);
   });
 
   testWidgets('rincian draf menambah dan mengedit kehadiran per hari', (
@@ -115,12 +175,13 @@ void main() {
     await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
     expect(statusBudi('Alpa'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 400));
-    await tunggu(tester, () => find.byType(BackButton).evaluate().isNotEmpty);
-    await tester.tap(find.byType(BackButton));
+    final kembali = find.byType(BackButton).hitTestable();
+    await tunggu(tester, () => kembali.evaluate().length == 1);
+    await tester.tap(kembali);
     await tester.pump(const Duration(milliseconds: 400));
     await tunggu(
       tester,
-      () => find.text('Tandai selesai').evaluate().isNotEmpty,
+      () => find.text('Tandai selesai').hitTestable().evaluate().isNotEmpty,
     );
     expect(
       (await tester.runAsync(() => store.baca('SELECT id FROM denda')))!,

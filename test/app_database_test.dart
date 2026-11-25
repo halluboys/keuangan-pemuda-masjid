@@ -28,6 +28,25 @@ void main() {
   Future<int> buka() => db.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
+  Future<Database> buatCadanganV2(String path) async {
+    await db.cadangkan(path);
+    final lama = await databaseFactoryFfi.openDatabase(path);
+    await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
+    for (final kolom in [
+      'nama_pekerjaan',
+      'pemberi',
+      'upah',
+      'hari_ke',
+      'jumlah_hari',
+      'jumlah_hadir',
+      'kehadiran',
+    ]) {
+      await lama.execute('ALTER TABLE denda DROP COLUMN $kolom');
+    }
+    await lama.setVersion(2);
+    return lama;
+  }
+
   Future<int> pekerjaan(Map<int, Kehadiran> peserta, {bool finalkan = true}) =>
       db.simpanPekerjaan(
         {
@@ -560,11 +579,8 @@ void main() {
       c: Kehadiran.izin,
     };
     final id = await pekerjaan(peserta);
-    await db.cadangkan(path);
-    final lama = await databaseFactoryFfi.openDatabase(path);
+    final lama = await buatCadanganV2(path);
     await lama.delete('denda', where: 'anggota_id=?', whereArgs: [c]);
-    await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
-    await lama.setVersion(2);
     await lama.close();
 
     Future<void> koreksi(AppDatabase store) async {
@@ -614,14 +630,15 @@ void main() {
       final b = await anggota('Budi');
       final peserta = {a: Kehadiran.hadir, b: Kehadiran.izin};
       final id = await pekerjaan(peserta);
-      await db.cadangkan(path);
-      final lama = await databaseFactoryFfi.openDatabase(path);
-      await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
-      await lama.setVersion(2);
-      await lama.close();
+      await (await buatCadanganV2(path)).close();
 
       Future<void> koreksi(AppDatabase store) async {
         final p = (await store.baca('SELECT * FROM pekerjaan')).single;
+        final lama = (await store.baca('SELECT * FROM denda')).single;
+        expect(lama.s('nama_pekerjaan'), 'Macul');
+        expect(lama.s('pemberi'), 'Pak Amir');
+        expect(lama.s('kehadiran'), 'izin');
+        expect(lama.n('jumlah_hadir'), 1);
         await store.simpanPekerjaan(
           {...p, 'pemberi': 'Pak Yanto'},
           {hari: peserta},

@@ -28,14 +28,10 @@ const labelPiutang = {
   'denda': 'Piutang anggota',
 };
 
-const rincianHariDenda = '''
-  p.pemberi,
-  p.nominal AS upah,
-  (SELECT COUNT(*) FROM hari_pekerjaan h WHERE h.pekerjaan_id=d.pekerjaan_id AND h.tanggal<=d.tanggal) AS hari_ke,
-  (SELECT COUNT(*) FROM hari_pekerjaan h WHERE h.pekerjaan_id=d.pekerjaan_id) AS jumlah_hari,
-  (SELECT COUNT(*) FROM peserta_pekerjaan s WHERE s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.hadir='hadir') AS jumlah_hadir,
-  (SELECT s.hadir FROM peserta_pekerjaan s WHERE s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.anggota_id=d.anggota_id) AS kehadiran
-''';
+const namaPekerjaanDenda =
+    "COALESCE(d.nama_pekerjaan,'Nama pekerjaan tidak tercatat')";
+const _rincianHariDenda =
+    'd.pemberi,d.upah,d.hari_ke,d.jumlah_hari,d.jumlah_hadir,d.kehadiran';
 
 String tanggalIso(DateTime tanggal) =>
     tanggal.toIso8601String().split('T').first;
@@ -53,7 +49,7 @@ class AppDatabase extends ChangeNotifier {
   final String? _path;
   final DateTime Function() _sekarang;
   Future<Database>? _connection;
-  static const versi = 3;
+  static const versi = 4;
   static const _kolomVersiDenda =
       'ALTER TABLE pekerjaan ADD COLUMN versi_denda INTEGER NOT NULL DEFAULT 1 CHECK(versi_denda IN (1,2))';
   static const _versiDendaDariCatatan = '''
@@ -63,6 +59,29 @@ class AppDatabase extends ChangeNotifier {
         ON s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.anggota_id=d.anggota_id
       WHERE d.pekerjaan_id=pekerjaan.id AND d.status='aktif' AND s.hadir='izin'
     )
+  ''';
+  static const _kolomRincianDenda = [
+    'nama_pekerjaan TEXT',
+    'pemberi TEXT',
+    'upah INTEGER',
+    'hari_ke INTEGER',
+    'jumlah_hari INTEGER',
+    'jumlah_hadir INTEGER',
+    'kehadiran TEXT',
+  ];
+  static const _isiRincianDendaAktif = '''
+    UPDATE denda SET
+      nama_pekerjaan=(SELECT p.nama FROM pekerjaan p WHERE p.id=denda.pekerjaan_id),
+      pemberi=(SELECT p.pemberi FROM pekerjaan p WHERE p.id=denda.pekerjaan_id),
+      upah=(SELECT p.nominal FROM pekerjaan p WHERE p.id=denda.pekerjaan_id),
+      hari_ke=(SELECT COUNT(*) FROM hari_pekerjaan h
+        WHERE h.pekerjaan_id=denda.pekerjaan_id AND h.tanggal<=denda.tanggal),
+      jumlah_hari=(SELECT COUNT(*) FROM hari_pekerjaan h WHERE h.pekerjaan_id=denda.pekerjaan_id),
+      jumlah_hadir=(SELECT COUNT(*) FROM peserta_pekerjaan s
+        WHERE s.pekerjaan_id=denda.pekerjaan_id AND s.tanggal=denda.tanggal AND s.hadir='hadir'),
+      kehadiran=(SELECT s.hadir FROM peserta_pekerjaan s
+        WHERE s.pekerjaan_id=denda.pekerjaan_id AND s.tanggal=denda.tanggal AND s.anggota_id=denda.anggota_id)
+    WHERE nama_pekerjaan IS NULL AND status='aktif'
   ''';
   static const _bebas = 0;
   static const _setelahTutup = 1;
@@ -98,6 +117,9 @@ class AppDatabase extends ChangeNotifier {
           await db.execute(sql);
         }
         await db.execute(_kolomVersiDenda);
+        for (final kolom in _kolomRincianDenda) {
+          await db.execute('ALTER TABLE denda ADD COLUMN $kolom');
+        }
         for (final e in namaDanaBawaan.entries) {
           await db.insert('dana', {'id': e.key, 'nama': e.value});
         }
@@ -158,9 +180,13 @@ class AppDatabase extends ChangeNotifier {
             throw StateError('Hubungan data pembukuan tidak sah.');
           }
         }
-        if (lama < 3) {
-          await db.execute(_kolomVersiDenda);
+        if (lama < 3) await db.execute(_kolomVersiDenda);
+        if (lama < 4) {
           await db.execute(_versiDendaDariCatatan);
+          for (final kolom in _kolomRincianDenda) {
+            await db.execute('ALTER TABLE denda ADD COLUMN $kolom');
+          }
+          await db.execute(_isiRincianDendaAktif);
         }
       },
     ),
@@ -554,7 +580,11 @@ class AppDatabase extends ChangeNotifier {
     }
     for (final (index, hari) in tanggal.indexed) {
       await db.insert('hari_pekerjaan', {'pekerjaan_id': pk, 'tanggal': hari});
-      for (final e in hariKerja[hari]!.entries) {
+      final pesertaHari = hariKerja[hari]!;
+      final hadir = pesertaHari.values
+          .where((s) => s == Kehadiran.hadir)
+          .length;
+      for (final e in pesertaHari.entries) {
         await db.insert('peserta_pekerjaan', {
           'pekerjaan_id': pk,
           'tanggal': hari,
@@ -568,6 +598,13 @@ class AppDatabase extends ChangeNotifier {
             'anggota_id': e.key,
             'periode_id': buku.n('id'),
             'nominal': denda[index][e.key],
+            'nama_pekerjaan': data['nama'],
+            'pemberi': data['pemberi'],
+            'upah': upah,
+            'hari_ke': index + 1,
+            'jumlah_hari': tanggal.length,
+            'jumlah_hadir': hadir,
+            'kehadiran': e.value.name,
           });
         }
       }
@@ -932,9 +969,8 @@ class AppDatabase extends ChangeNotifier {
     if (resmi && periode != null) {
       return db.rawQuery(
         '''
-        SELECT s.*,d.tanggal,d.nominal,$rincianHariDenda FROM piutang_tutup_buku s
+        SELECT s.*,d.tanggal,d.nominal,$_rincianHariDenda FROM piutang_tutup_buku s
         LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
-        LEFT JOIN pekerjaan p ON p.id=d.pekerjaan_id
         WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
         ''',
         [periode],
@@ -958,9 +994,9 @@ class AppDatabase extends ChangeNotifier {
             ? """SELECT p.id,p.periode_id,p.nominal,p.nama,p.tanggal,
                COALESCE(NULLIF(p.pemberi,''),'Pemberi kerja belum diisi') pihak
                FROM pekerjaan p WHERE p.status='final'"""
-            : """SELECT d.id,d.periode_id,d.nominal,p.nama,d.tanggal,a.nama pihak,
-               $rincianHariDenda FROM denda d
-               JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
+            : """SELECT d.id,d.periode_id,d.nominal,$namaPekerjaanDenda nama,d.tanggal,a.nama pihak,
+               $_rincianHariDenda FROM denda d
+               JOIN anggota a ON a.id=d.anggota_id
                WHERE d.status='aktif'""",
       )) {
         if (periode != null && sumber.n('periode_id') > periode) continue;
@@ -1058,9 +1094,9 @@ class AppDatabase extends ChangeNotifier {
     FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal,
-      'Pembayaran denda',a.nama || ' · ' || p.nama
+      'Pembayaran denda',a.nama || ' · ' || $namaPekerjaanDenda
     FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
-    JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
+    JOIN anggota a ON a.id=d.anggota_id
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama
     FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
@@ -1367,6 +1403,7 @@ class AppDatabase extends ChangeNotifier {
     }
     await batch.commit(noResult: true);
     await db.execute(_versiDendaDariCatatan);
+    await db.execute(_isiRincianDendaAktif);
     if ((await db.rawQuery('PRAGMA foreign_key_check')).isNotEmpty) {
       throw const FormatException(
         'Cadangan memiliki hubungan data yang tidak sah.',
