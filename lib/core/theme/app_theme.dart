@@ -48,10 +48,21 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     scaffoldBackgroundColor: latar,
     fontFamily: 'Plus Jakarta Sans',
     textTheme: const TextTheme(
-      bodyLarge: TextStyle(fontSize: 17),
-      bodyMedium: TextStyle(fontSize: 15),
-      titleLarge: TextStyle(fontWeight: FontWeight.w700),
-      titleMedium: TextStyle(fontWeight: FontWeight.w600),
+      bodyLarge: TextStyle(fontSize: 17, height: 1.45),
+      bodyMedium: TextStyle(fontSize: 15, height: 1.45),
+      bodySmall: TextStyle(fontSize: 13, height: 1.4),
+      titleLarge: TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+      labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: latar,
@@ -64,18 +75,24 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
         color: colors.onSurface,
       ),
     ),
-    cardTheme: gelap
-        ? null
-        : CardThemeData(
-            color: colors.surface,
-            elevation: 1,
-            shadowColor: const Color(0x1C173B63),
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: colors.outlineVariant),
-            ),
-          ),
+    cardTheme: CardThemeData(
+      color: gelap ? colors.surfaceContainerLow : colors.surface,
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minVerticalPadding: 8,
+      subtitleTextStyle: TextStyle(
+        color: colors.onSurfaceVariant,
+        fontSize: 13,
+        height: 1.4,
+      ),
+    ),
     navigationBarTheme: NavigationBarThemeData(
       elevation: 0,
       backgroundColor: gelap ? colors.surfaceContainer : colors.surface,
@@ -98,7 +115,7 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: gelap ? colors.surfaceContainerLow : colors.surface,
+      fillColor: gelap ? colors.surfaceContainer : const Color(0xFFF8FAFD),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

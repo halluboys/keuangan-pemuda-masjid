@@ -34,13 +34,14 @@ class DaftarPemasukanTercatat extends StatelessWidget {
               for (final r in rows)
                 ListTile(
                   title: Text(r.s('nama')),
-                  subtitle: Text(
-                    '${tanggalTeks(r.s('tanggal'))} • ${switch (r.s('jenis')) {
+                  subtitle: KeteranganBaris([
+                    tanggalTeks(r.s('tanggal')),
+                    switch (r.s('jenis')) {
                       'pekerjaan' => 'Upah borongan',
                       'denda' => 'Denda',
                       _ => 'Pemasukan lain',
-                    }}',
-                  ),
+                    },
+                  ]),
                   trailing: Text(formatRupiah(r.n('nominal'))),
                   onTap: () => bukaHalaman(context, switch (r.s('jenis')) {
                     'pekerjaan' => DetailPekerjaan(

@@ -7,6 +7,7 @@ import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/services/laporan_pdf.dart';
+import 'package:pemudamasjid/core/utils/rincian_denda.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -109,6 +110,20 @@ void main() {
       expect(data.pekerjaan.single.s('pemberi'), 'Pak Amir');
       expect(data.pekerjaan.single.n('id'), pekerjaan);
       expect(data.denda.single.n('nominal'), 52632);
+      final rincian = data.denda.single;
+      expect(rincian.s('nama'), 'Macul');
+      expect(pemberiDenda(rincian), 'Pemberi kerja: Pak Amir');
+      expect(rincian.n('hari_ke'), 2);
+      expect(rincian.s('tanggal'), '2026-10-06');
+      expect(sebabDenda(rincian), 'Kehadiran: Alpa');
+      expect(
+        caraHitungDenda(rincian),
+        'Rp 2.000.000 ÷ 2 hari ÷ 19 hadir = Rp 52.632',
+      );
+      expect(
+        caraHitungDenda({...rincian, 'nominal': 50000}),
+        'Nominal sesuai catatan: Rp 50.000.',
+      );
       expect(data.hariKerja.single.n('hadir'), 19);
       expect(data.hariKerja.single.n('denda'), 52632);
       expect(data.sisaMenurutJenis, {'upah': 1000000, 'denda': 319300});

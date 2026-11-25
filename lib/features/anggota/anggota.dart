@@ -88,10 +88,15 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                             child: Icon(Icons.person_rounded),
                           ),
                           title: Text(a.s('nama')),
-                          subtitle: Text(
-                            '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'}\nDenda tersisa: ${formatRupiah(a.n('sisa'))}',
+                          subtitle: KeteranganBaris([
+                            a.s('kode'),
+                            a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
+                          ]),
+                          trailing: Text(
+                            formatRupiah(a.n('sisa')),
+                            semanticsLabel:
+                                'Sisa denda ${formatRupiah(a.n('sisa'))}',
                           ),
-                          trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => bukaHalaman(
                             context,
                             ProfilAnggota(store: widget.store, id: a.n('id')),
@@ -247,9 +252,10 @@ class ProfilAnggota extends StatelessWidget {
           for (final p in denda)
             ListTile(
               title: Text(p.s('nama')),
-              subtitle: Text(
-                '${tanggalTeks(p.s('tanggal'))} • Dibebankan ${formatRupiah(p.n('nominal'))}',
-              ),
+              subtitle: KeteranganBaris([
+                tanggalTeks(p.s('tanggal')),
+                'Denda awal: ${formatRupiah(p.n('nominal'))}',
+              ]),
               trailing: Text(
                 formatRupiah(p.n('nominal') - p.n('dibayar') - p.n('dihapus')),
               ),
@@ -281,20 +287,27 @@ class ProfilAnggota extends StatelessWidget {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Gabung ${tanggalTeks(a.s('tanggal'))}',
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(a.s('kode')),
+                        TandaStatus(a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'),
+                      ],
                     ),
+                    Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
                     if (a.s('no_hp').isNotEmpty)
                       Text('Nomor HP: ${a.s('no_hp')}'),
                     if (a.s('alamat').isNotEmpty)
                       Text('Alamat: ${a.s('alamat')}'),
                     if (a.s('catatan').isNotEmpty) Text(a.s('catatan')),
+                    Text('${kerja.length} hari kerja tercatat'),
                     Text(
-                      '${kerja.length} pekerjaan • Denda dibayar ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
+                      'Denda dibayar: ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
                     ),
                     Text(
                       'Sisa denda: ${formatRupiah(sisa)}',

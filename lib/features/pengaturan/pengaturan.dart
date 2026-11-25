@@ -236,6 +236,8 @@ class _IsiBukuState extends State<_IsiBuku> {
           min: widget.sebelumnya?.s('tanggal_tutup'),
           max: widget.store.hariIni,
         ),
+        const SizedBox(height: 12),
+        Text('Pembagian dana', style: Theme.of(context).textTheme.titleMedium),
         const Text(
           'Atur dana dan persentasenya. Total harus 100%. Jika dana dihapus, saldo lama tetap tersedia tanpa alokasi baru.',
         ),
@@ -452,9 +454,12 @@ class PeriodeBuku extends StatelessWidget {
                     : Icons.book_rounded,
               ),
               title: Text(b.s('nama')),
-              subtitle: Text(
-                '${tanggalTeks(b.s('tanggal_buka'))} • ${b.s('tanggal_tutup').isEmpty ? 'Masih terbuka' : tanggalTeks(b.s('tanggal_tutup'))}',
-              ),
+              subtitle: KeteranganBaris([
+                'Dibuka ${tanggalTeks(b.s('tanggal_buka'))}',
+                b.s('tanggal_tutup').isEmpty
+                    ? 'Masih terbuka'
+                    : 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}',
+              ]),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () =>
                   bukaHalaman(context, HasilBuku(store: store, buku: b)),
@@ -511,9 +516,10 @@ class HasilBuku extends StatelessWidget {
               Card(
                 child: ListTile(
                   title: Text(d.s('nama')),
-                  subtitle: Text(
-                    'Alokasi ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)} • Pengeluaran ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
-                  ),
+                  subtitle: KeteranganBaris([
+                    'Alokasi: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
+                    'Pengeluaran: ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
+                  ]),
                   trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
                 ),
               ),
@@ -534,7 +540,7 @@ class HasilBuku extends StatelessWidget {
               ListTile(
                 title: Text(p.s('pihak')),
                 subtitle: Text(
-                  '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'} • ${p.s('nama')}',
+                  '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${p.s('nama')}',
                 ),
                 trailing: Text(formatRupiah(p.n('sisa'))),
               ),
@@ -714,11 +720,13 @@ class _AuditState extends State<Audit> {
                       final r = data[i];
                       return ListTile(
                         title: Text(
-                          '${labelTabel[r.s('tabel')] ?? 'Data'} #${r.n('data_id')} • ${r.s('aksi').replaceAll('_', ' ')}',
+                          '${labelTabel[r.s('tabel')] ?? 'Data'} #${r.n('data_id')}',
                         ),
-                        subtitle: Text(
-                          '${tanggalTeks(r.s('waktu'))}${r.s('alasan').isEmpty ? '' : ' • ${r.s('alasan')}'}',
-                        ),
+                        subtitle: KeteranganBaris([
+                          tanggalTeks(r.s('waktu')),
+                          r.s('aksi').replaceAll('_', ' '),
+                          r.s('alasan'),
+                        ]),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => showDialog<void>(
                           context: context,

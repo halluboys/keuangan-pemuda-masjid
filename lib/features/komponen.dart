@@ -227,7 +227,23 @@ class _HalamanFormState extends State<HalamanForm> {
   bool _sibuk = false;
 
   Future<void> _jalan(Future<bool> Function(BuildContext) aksi) async {
-    if (_sibuk || !_form.currentState!.validate()) return;
+    if (_sibuk) return;
+    FocusScope.of(context).unfocus();
+    final tidakValid = _form.currentState!.validateGranularly();
+    if (tidakValid.isNotEmpty) {
+      final pertama = tidakValid.first;
+      kabar(context, pertama.errorText ?? 'Periksa isian yang ditandai.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (pertama.mounted) {
+          Scrollable.ensureVisible(
+            pertama.context,
+            alignment: 0.15,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+      return;
+    }
     setState(() => _sibuk = true);
     try {
       if (await aksi(context) && mounted) Navigator.pop(context, true);
@@ -272,7 +288,7 @@ class _HalamanFormState extends State<HalamanForm> {
         ),
         bottomNavigationBar: widget.aksiTetap
             ? SafeArea(
-                minimum: const EdgeInsets.all(12),
+                minimum: const EdgeInsets.all(16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,6 +303,76 @@ class _HalamanFormState extends State<HalamanForm> {
 
 Widget ruang(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+
+class BagianForm extends StatelessWidget {
+  const BagianForm(this.judul, this.isi, {super.key, this.petunjuk});
+
+  final String judul;
+  final String? petunjuk;
+  final List<Widget> isi;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(judul, style: tema.textTheme.titleMedium),
+            if (petunjuk != null) ...[
+              const SizedBox(height: 4),
+              Text(petunjuk!, style: tema.textTheme.bodySmall),
+            ],
+            const SizedBox(height: 12),
+            ...isi,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class KeteranganBaris extends StatelessWidget {
+  const KeteranganBaris(this.baris, {super.key});
+  final List<String> baris;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final isi in baris)
+        if (isi.isNotEmpty) Text(isi),
+    ],
+  );
+}
+
+class TandaStatus extends StatelessWidget {
+  const TandaStatus(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          label,
+          style: tema.textTheme.labelSmall?.copyWith(
+            color: tema.colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 final _hurufAwal = RegExp(r'\p{L}', unicode: true);
 
@@ -335,12 +421,13 @@ Widget kolom(
       labelText: label,
       hintText: hint,
       prefixText: nominal ? 'Rp ' : null,
-      border: const OutlineInputBorder(),
     ),
     validator: (s) {
-      if (wajib && (s == null || s.trim().isEmpty)) return 'Wajib diisi';
+      if (wajib && (s == null || s.trim().isEmpty)) {
+        return '$label wajib diisi.';
+      }
       if (nominal && (parseWholeAmountInput(s ?? '') ?? 0) <= 0) {
-        return 'Nominal harus lebih dari nol';
+        return '$label harus lebih dari nol.';
       }
       return null;
     },
@@ -357,10 +444,7 @@ Widget pilih<T>(
     key: ValueKey((label, nilai)),
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(
           (e) => DropdownMenuItem(
@@ -459,6 +543,13 @@ Future<void> batalkan(
 Widget daftarKosong(String pesan) => Center(
   child: Padding(
     padding: const EdgeInsets.all(24),
-    child: Text(pesan, textAlign: TextAlign.center),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.inbox_outlined, size: 32),
+        const SizedBox(height: 12),
+        Text(pesan, textAlign: TextAlign.center),
+      ],
+    ),
   ),
 );

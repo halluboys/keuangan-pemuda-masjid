@@ -66,10 +66,17 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                     return ListTile(
                       title: Text(p.s('nama')),
                       leading: const Icon(Icons.engineering_rounded),
-                      subtitle: Text(
-                        'Pemberi kerja: ${_namaPemberiKerja(p)}\n'
-                        '${tanggalTeks(p.s('tanggal'))} • ${statusPekerjaan(p.s('status'))}${p.s('status') == 'final' ? ' • ${statusBayar(p.n('nominal'), p.n('diterima'), p.n('dihapus'))}' : ''}',
-                      ),
+                      subtitle: KeteranganBaris([
+                        'Pemberi kerja: ${_namaPemberiKerja(p)}',
+                        tanggalTeks(p.s('tanggal')),
+                        statusPekerjaan(p.s('status')),
+                        if (p.s('status') == 'final')
+                          statusBayar(
+                            p.n('nominal'),
+                            p.n('diterima'),
+                            p.n('dihapus'),
+                          ),
+                      ]),
                       isThreeLine: true,
                       trailing: Text(formatRupiah(p.n('nominal'))),
                       onTap: () => bukaHalaman(
@@ -181,6 +188,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
       }),
   ];
   int hariAktif = 0;
+  final _bagianHari = GlobalKey();
   Map<int, Kehadiran> get peserta => hariKerja[hariAktif].peserta;
   List<int> get jumlahHadir => [
     for (final h in hariKerja)
@@ -188,6 +196,8 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
   ];
   String cari = '';
   String alasan = '';
+  bool get dendaIzin =>
+      widget.awal?.s('status') != 'final' || widget.awal!.n('versi_denda') == 2;
 
   void _ubahTanggal(_HariKerja hari, String tanggal) {
     if (hariKerja.any((h) => h != hari && h.tanggal == tanggal)) {
@@ -217,10 +227,22 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
   }
 
   Future<bool> _simpan(BuildContext context, bool finalkan) async {
-    if (finalkan && jumlahHadir.contains(0)) {
-      throw StateError(
-        'Setiap hari kerja harus memiliki anggota yang hadir. Periksa kehadiran atau simpan sebagai draf.',
+    final tanpaHadir = jumlahHadir.indexOf(0);
+    if (finalkan && tanpaHadir >= 0) {
+      setState(() => hariAktif = tanpaHadir);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_bagianHari.currentContext case final bagian?) {
+          Scrollable.ensureVisible(
+            bagian,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+      kabar(
+        context,
+        'Hari ${tanpaHadir + 1} (${tanggalTeks(hariKerja[tanpaHadir].tanggal)}) harus memiliki setidaknya satu anggota berstatus Hadir.',
       );
+      return false;
     }
     if (!await cekNominal(context, nilai.n('nominal')) || !context.mounted) {
       return false;
@@ -229,7 +251,9 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
         !await konfirmasi(
           context,
           'Finalkan pekerjaan',
-          'Seluruh upah dicatat sebagai pemasukan organisasi. Denda dibuat otomatis untuk anggota yang tidak hadir.',
+          dendaIzin
+              ? 'Upah dicatat sebagai pemasukan organisasi. Denda dibukukan untuk anggota berstatus Alpa atau Izin.'
+              : 'Pekerjaan ini tetap memakai aturan awal: hanya anggota berstatus Alpa yang dikenai denda.',
           tombol: 'Finalkan',
         )) {
       return false;
@@ -256,48 +280,66 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
         : 0;
     final hari = hariKerja[hariAktif];
     final koreksi = widget.awal?.s('status') == 'final';
+    final editDraf = widget.awal?.s('status') == 'draf';
     return HalamanForm(
       judul: widget.awal == null
           ? 'Tambah pekerjaan'
           : (koreksi ? 'Koreksi pekerjaan' : 'Edit draf'),
-      label: koreksi ? 'Simpan dan finalkan ulang' : 'Finalkan pekerjaan',
-      simpan: (context) => _simpan(context, true),
-      labelKedua: 'Simpan draf',
-      aksiKedua: koreksi ? null : (context) => _simpan(context, false),
+      label: koreksi
+          ? 'Simpan dan finalkan ulang'
+          : editDraf
+          ? 'Simpan perubahan'
+          : 'Finalkan pekerjaan',
+      simpan: (context) => _simpan(context, !editDraf),
+      labelKedua: editDraf ? 'Finalkan pekerjaan' : 'Simpan draf',
+      aksiKedua: koreksi ? null : (context) => _simpan(context, editDraf),
+      aksiTetap: true,
       isi: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          kolom(
-            'Nama pekerjaan',
-            nilai.s('nama'),
-            (v) => nilai['nama'] = v,
-            wajib: true,
-          ),
-          kolom(
-            'Nama pemberi kerja',
-            nilai.s('pemberi'),
-            (v) => nilai['pemberi'] = v,
-          ),
-          kolom(
-            'Total upah borongan',
-            nilai.n('nominal') == 0
-                ? ''
-                : formatRupiahInput(nilai.n('nominal')),
-            (v) => setState(
-              () => nilai['nominal'] = parseWholeAmountInput(v) ?? 0,
+          BagianForm('Informasi pekerjaan', [
+            kolom(
+              'Nama pekerjaan',
+              nilai.s('nama'),
+              (v) => nilai['nama'] = v,
+              wajib: true,
             ),
-            nominal: true,
+            kolom(
+              'Nama pemberi kerja',
+              nilai.s('pemberi'),
+              (v) => nilai['pemberi'] = v,
+            ),
+            kolom(
+              'Total upah borongan',
+              nilai.n('nominal') == 0
+                  ? ''
+                  : formatRupiahInput(nilai.n('nominal')),
+              (v) => setState(
+                () => nilai['nominal'] = parseWholeAmountInput(v) ?? 0,
+              ),
+              nominal: true,
+            ),
+            kolom(
+              'Keterangan',
+              nilai.s('catatan'),
+              (v) => nilai['catatan'] = v,
+              baris: 2,
+            ),
+            if (koreksi)
+              kolom(
+                'Alasan koreksi',
+                '',
+                (v) => alasan = v,
+                wajib: true,
+                hint: 'Jelaskan alasan perubahan',
+              ),
+          ]),
+          const SizedBox(height: 16),
+          Text(
+            'Hari kerja',
+            key: _bagianHari,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-          kolom(
-            'Keterangan',
-            nilai.s('catatan'),
-            (v) => nilai['catatan'] = v,
-            baris: 2,
-          ),
-          if (koreksi)
-            kolom('Alasan koreksi', '', (v) => alasan = v, wajib: true),
-          const Divider(),
-          Text('Hari kerja', style: Theme.of(context).textTheme.titleMedium),
           Wrap(
             spacing: 8,
             children: [
@@ -342,13 +384,12 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
             'Peserta pada hari ini',
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          Text('${peserta.length} peserta'),
+          _JumlahKehadiran(hadir, absen, izin, sakit),
           Text(
-            '${peserta.length} peserta • $hadir hadir • $absen alpa • $izin izin • $sakit sakit',
+            'Perkiraan denda: ${formatRupiah(dasar)} per anggota yang dikenai denda. Total: ${formatRupiah(dasar * (absen + (dendaIzin ? izin : 0)))}.',
           ),
-          Text(
-            'Perkiraan denda: ${formatRupiah(dasar)} per anggota Alpa atau Izin. Total: ${formatRupiah(dasar * (absen + izin))}.',
-          ),
-          const _LegendaKehadiran(),
+          _LegendaKehadiran(dendaIzin: dendaIzin),
           OutlinedButton.icon(
             icon: const Icon(Icons.select_all_rounded),
             label: const Text('Pilih semua anggota aktif'),
@@ -442,7 +483,8 @@ Future<String?> _pilihHariTambahan(
 }
 
 class _LegendaKehadiran extends StatelessWidget {
-  const _LegendaKehadiran();
+  const _LegendaKehadiran({this.dendaIzin = true});
+  final bool dendaIzin;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -450,7 +492,11 @@ class _LegendaKehadiran extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Status kehadiran'),
+        Text(
+          'Status kehadiran',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 6),
         Wrap(
           spacing: 6,
           runSpacing: 6,
@@ -458,7 +504,12 @@ class _LegendaKehadiran extends StatelessWidget {
             for (final status in Kehadiran.values) LencanaKehadiran(status),
           ],
         ),
-        const Text('Alpa dan Izin didenda. Sakit tidak didenda.'),
+        const SizedBox(height: 6),
+        Text(
+          dendaIzin
+              ? 'Alpa dan Izin didenda. Sakit tidak didenda.'
+              : 'Aturan awal: Alpa didenda. Izin dan Sakit tidak didenda.',
+        ),
       ],
     ),
   );
@@ -710,15 +761,21 @@ class DetailPekerjaan extends StatelessWidget {
               'Pemberi kerja: ${_namaPemberiKerja(p)}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text(
-              '${statusPekerjaan(p.s('status'))} • ${tanggalTeks(p.s('tanggal'))}',
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TandaStatus(statusPekerjaan(p.s('status'))),
+                Text(tanggalTeks(p.s('tanggal'))),
+              ],
             ),
             Text('Upah untuk organisasi: ${formatRupiah(p.n('nominal'))}'),
             if (p.s('catatan').isNotEmpty) Text(p.s('catatan')),
+            Text('${hariKerja.length} hari kerja'),
             Text(
               draf
-                  ? '${hariKerja.length} hari kerja • Denda belum dibukukan'
-                  : '${hariKerja.length} hari kerja • Total denda ${formatRupiah(jumlah(peserta.map((e) => e.n('nominal'))))}',
+                  ? 'Denda belum dibukukan'
+                  : 'Total denda: ${formatRupiah(jumlah(peserta.map((e) => e.n('nominal'))))}',
             ),
             if (dapatUbahHari) ...[
               OutlinedButton.icon(
@@ -900,10 +957,17 @@ class _RingkasanHariKerja extends StatelessWidget {
           Icons.calendar_today_rounded,
           color: Theme.of(context).colorScheme.primary,
         ),
-        title: Text('Hari $nomor • ${tanggalTeks(tanggal)}'),
-        subtitle: Text(
-          '$hadir hadir • $alpa alpa • $izin izin • $sakit sakit'
-          '${denda == null ? '' : '\n${finalkan ? 'Denda tercatat' : 'Perkiraan denda'}: ${formatRupiah(denda)}/orang'}',
+        title: Text('Hari $nomor'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tanggalTeks(tanggal)),
+            _JumlahKehadiran(hadir, alpa, izin, sakit),
+            if (denda != null)
+              Text(
+                '${finalkan ? 'Denda tercatat' : 'Perkiraan denda'}: ${formatRupiah(denda)}/orang',
+              ),
+          ],
         ),
         trailing: edit == null
             ? null
@@ -911,4 +975,24 @@ class _RingkasanHariKerja extends StatelessWidget {
       ),
     );
   }
+}
+
+class _JumlahKehadiran extends StatelessWidget {
+  const _JumlahKehadiran(this.hadir, this.alpa, this.izin, this.sakit);
+  final int hadir, alpa, izin, sakit;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 10,
+    runSpacing: 4,
+    children: [
+      for (final (label, nilai) in [
+        ('Hadir', hadir),
+        ('Alpa', alpa),
+        ('Izin', izin),
+        ('Sakit', sakit),
+      ])
+        Text('$label: $nilai'),
+    ],
+  );
 }

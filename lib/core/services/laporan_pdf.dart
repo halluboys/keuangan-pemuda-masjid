@@ -11,6 +11,7 @@ import '../database/app_database.dart';
 import '../keuangan/hitung.dart';
 import '../utils/currency.dart';
 import '../utils/date.dart';
+import '../utils/rincian_denda.dart';
 import 'data_laporan.dart';
 
 const _warna = [
@@ -214,16 +215,6 @@ Future<BerkasPdf> buatPdfAnggota(
       .where((r) => r.n('anggota_id') == id)
       .toList();
   final rekap = data.rekapDendaAnggota(id);
-  final riwayat = [
-    for (final d in denda)
-      [
-        d.s('tanggal'),
-        'Denda — ${d.s('nama')}',
-        _uang(d.n('nominal')),
-        _uang(d.n('dibayar')),
-        _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
-      ],
-  ]..sort((a, b) => a.first.compareTo(b.first));
   final dok = await _dokumen();
   dok.addPage(
     _halaman(data, 'Laporan Anggota', [
@@ -270,9 +261,30 @@ Future<BerkasPdf> buatPdfAnggota(
       ),
       _judul('Riwayat denda'),
       _tabel(
-        ['Tanggal', 'Keterangan', 'Dibebankan', 'Dibayar', 'Sisa'],
         [
-          for (final r in riwayat) [_tanggal(r.first), ...r.skip(1)],
+          'Hari kerja',
+          'Pekerjaan dan perhitungan',
+          'Dibebankan',
+          'Dibayar',
+          'Sisa',
+        ],
+        [
+          for (final d in denda)
+            [
+              [
+                if (d.n('hari_ke') > 0) 'Hari ke-${d.n('hari_ke')}',
+                _tanggal(d.s('tanggal')),
+              ].join('\n'),
+              [
+                d.s('nama'),
+                pemberiDenda(d),
+                sebabDenda(d),
+                caraHitungDenda(d),
+              ].join('\n'),
+              _uang(d.n('nominal')),
+              _uang(d.n('dibayar')),
+              _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
+            ],
         ],
       ),
       _judul('Pembayaran denda pada periode laporan'),

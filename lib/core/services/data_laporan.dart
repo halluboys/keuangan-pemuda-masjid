@@ -203,7 +203,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
       ? 'd.tanggal BETWEEN ? AND ?'
       : 'd.periode_id=?';
   final denda = await store.baca(
-    """SELECT d.*,p.nama,
+    """SELECT d.*,p.nama,$rincianHariDenda,
     COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif' AND $batasPenerimaan),0) dibayar,
     COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif' AND $batasPenerimaan),0) dihapus
     FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.status='aktif' AND $batasDenda$hanyaPekerjaan

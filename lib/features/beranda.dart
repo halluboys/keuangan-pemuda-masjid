@@ -38,55 +38,61 @@ class _BerandaState extends State<Beranda> {
       if (profil.isEmpty || buku.isEmpty) {
         return Penyiapan(store: db, organisasiAda: profil.isNotEmpty);
       }
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(
-            ['Pemuda Masjid', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
-          ),
-          actions: [
-            if (_tab == 0)
-              IconButton(
-                tooltip: 'Pengaturan',
-                icon: const Icon(Icons.settings_rounded),
-                onPressed: () => bukaHalaman(
-                  context,
-                  Pengaturan(store: db, pin: widget.pin),
-                ),
-              ),
-          ],
-        ),
-        body: switch (_tab) {
-          1 => DaftarAnggota(store: db),
-          2 => DaftarPekerjaan(store: db, buku: buku),
-          3 => Kas(store: db, buku: buku),
-          4 => Laporan(store: db, buku: buku),
-          _ => Dasbor(store: db, buku: buku.first),
+      return PopScope(
+        canPop: _tab == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _tab != 0) setState(() => _tab = 0);
         },
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (v) => setState(() => _tab = v),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_rounded),
-              label: 'Beranda',
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              ['Pemuda Masjid', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.groups_rounded),
-              label: 'Anggota',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.engineering_rounded),
-              label: 'Pekerjaan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_rounded),
-              label: 'Kas',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.description_rounded),
-              label: 'Laporan',
-            ),
-          ],
+            actions: [
+              if (_tab == 0)
+                IconButton(
+                  tooltip: 'Pengaturan',
+                  icon: const Icon(Icons.settings_rounded),
+                  onPressed: () => bukaHalaman(
+                    context,
+                    Pengaturan(store: db, pin: widget.pin),
+                  ),
+                ),
+            ],
+          ),
+          body: switch (_tab) {
+            1 => DaftarAnggota(store: db),
+            2 => DaftarPekerjaan(store: db, buku: buku),
+            3 => Kas(store: db, buku: buku),
+            4 => Laporan(store: db, buku: buku),
+            _ => Dasbor(store: db, buku: buku.first),
+          },
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (v) => setState(() => _tab = v),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_rounded),
+                label: 'Beranda',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.groups_rounded),
+                label: 'Anggota',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.engineering_rounded),
+                label: 'Pekerjaan',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.account_balance_wallet_rounded),
+                label: 'Kas',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.description_rounded),
+                label: 'Laporan',
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -181,10 +187,15 @@ class Dasbor extends StatelessWidget {
             buku.s('nama'),
             style: Theme.of(context).textTheme.headlineSmall,
           ),
-          Text(
-            resmi
-                ? 'Buku ditutup • angka resmi'
-                : 'Buku terbuka • alokasi perkiraan',
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TandaStatus(resmi ? 'Buku ditutup' : 'Buku terbuka'),
+              Text(resmi ? 'Angka resmi' : 'Alokasi sementara'),
+            ],
           ),
           if (resmi)
             OutlinedButton.icon(
@@ -247,7 +258,14 @@ class Dasbor extends StatelessWidget {
               color: warna.surfaceContainerLow,
               elevation: 1,
               child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                horizontalTitleGap: 10,
+                minLeadingWidth: 32,
                 leading: CircleAvatar(
+                  radius: 16,
                   backgroundColor: warna.secondaryContainer,
                   foregroundColor: warna.onSecondaryContainer,
                   child: Icon(icon, size: 20),

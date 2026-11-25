@@ -65,7 +65,7 @@ class _LaporanState extends State<Laporan> {
         buku: b,
         dari: dari,
         sampai: sampai,
-        label: '${b.s('nama')} • ${tanggalTeks(dari)} – ${tanggalTeks(sampai)}',
+        label: '${b.s('nama')} (${tanggalTeks(dari)} – ${tanggalTeks(sampai)})',
         pekerjaan: _jenis == JenisLaporan.pekerjaan
             ? widget.pekerjaan ?? _pekerjaan
             : null,
@@ -217,10 +217,10 @@ class _LaporanState extends State<Laporan> {
           if (_jenis == JenisLaporan.anggota && widget.anggota == null)
             pilih('Anggota', _orang, {
               for (final a in anggota)
-                a.n('id'): '${a.s('nama')} • ${a.s('kode')}',
+                a.n('id'): '${a.s('nama')} (${a.s('kode')})',
             }, (v) => setState(() => _orang = v)),
           if (orang != null && _jenis == JenisLaporan.anggota)
-            Text('${orang.s('nama')} • ${orang.s('kode')}'),
+            KeteranganBaris([orang.s('nama'), orang.s('kode')]),
           if (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null)
             pilih(
               'Pekerjaan',
@@ -242,7 +242,7 @@ class _LaporanState extends State<Laporan> {
                   0: 'Semua kegiatan',
                   for (final k in kegiatan)
                     if (periode == null || k.n('periode_id') == periode)
-                      k.n('id'): '${k.s('nama')} • ${k.s('buku')}',
+                      k.n('id'): '${k.s('nama')} (${k.s('buku')})',
                 },
                 (v) => setState(() => _kegiatan = v == 0 ? null : v),
               ),
@@ -452,9 +452,11 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                 for (final p in data.hariKerja)
                   ListTile(
                     title: Text(p.s('nama')),
-                    subtitle: Text(
-                      '${tanggalTeks(p.s('tanggal'))} • ${p.n('hadir')} hadir • ${p.n('absen')} alpa',
-                    ),
+                    subtitle: KeteranganBaris([
+                      tanggalTeks(p.s('tanggal')),
+                      'Hadir: ${p.n('hadir')}, Alpa: ${p.n('absen')}',
+                      'Izin: ${p.n('izin')}, Sakit: ${p.n('sakit')}',
+                    ]),
                     trailing: Text(formatRupiah(p.n('denda'))),
                   ),
               if (jenis == JenisLaporan.pengeluaran)
@@ -488,7 +490,9 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   ),
               ],
               if (semua)
-                Text('${data.anggota.length} anggota • satu PDF per anggota'),
+                Text(
+                  'Satu PDF untuk masing-masing dari ${data.anggota.length} anggota.',
+                ),
               const SizedBox(height: 12),
               if (_sibuk) const LinearProgressIndicator(),
               if (widget.aksiAwal == AksiPdf.bagikan) ...[

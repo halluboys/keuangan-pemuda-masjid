@@ -184,6 +184,11 @@ class _CadanganState extends State<Cadangan> {
             },
           ),
           if (sibuk) const LinearProgressIndicator(),
+          const SizedBox(height: 16),
+          Text(
+            'Ekspor dan impor',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           ListTile(
             leading: const Icon(Icons.download_rounded),
             title: const Text('Ekspor ke Download'),
@@ -206,7 +211,11 @@ class _CadanganState extends State<Cadangan> {
             subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
             onTap: sibuk ? null : () => jalankan(pilihImpor),
           ),
-          const Divider(),
+          const Divider(height: 32),
+          Text(
+            'Cadangan otomatis',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const ListTile(
             leading: Icon(Icons.cloud_rounded),
             title: Text('Cadangan otomatis Android'),

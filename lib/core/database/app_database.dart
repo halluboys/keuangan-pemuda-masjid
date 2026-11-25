@@ -28,8 +28,14 @@ const labelPiutang = {
   'denda': 'Piutang anggota',
 };
 
-const urutanHariDenda = '''(SELECT COUNT(*) FROM hari_pekerjaan h
-  WHERE h.pekerjaan_id=d.pekerjaan_id AND h.tanggal<=d.tanggal)''';
+const rincianHariDenda = '''
+  p.pemberi,
+  p.nominal AS upah,
+  (SELECT COUNT(*) FROM hari_pekerjaan h WHERE h.pekerjaan_id=d.pekerjaan_id AND h.tanggal<=d.tanggal) AS hari_ke,
+  (SELECT COUNT(*) FROM hari_pekerjaan h WHERE h.pekerjaan_id=d.pekerjaan_id) AS jumlah_hari,
+  (SELECT COUNT(*) FROM peserta_pekerjaan s WHERE s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.hadir='hadir') AS jumlah_hadir,
+  (SELECT s.hadir FROM peserta_pekerjaan s WHERE s.pekerjaan_id=d.pekerjaan_id AND s.tanggal=d.tanggal AND s.anggota_id=d.anggota_id) AS kehadiran
+''';
 
 String tanggalIso(DateTime tanggal) =>
     tanggal.toIso8601String().split('T').first;
@@ -915,8 +921,9 @@ class AppDatabase extends ChangeNotifier {
     if (resmi && periode != null) {
       return db.rawQuery(
         '''
-        SELECT s.*,d.tanggal,$urutanHariDenda hari_ke FROM piutang_tutup_buku s
+        SELECT s.*,d.tanggal,d.nominal,$rincianHariDenda FROM piutang_tutup_buku s
         LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
+        LEFT JOIN pekerjaan p ON p.id=d.pekerjaan_id
         WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
         ''',
         [periode],
@@ -941,7 +948,7 @@ class AppDatabase extends ChangeNotifier {
                COALESCE(NULLIF(p.pemberi,''),'Pemberi kerja belum diisi') pihak
                FROM pekerjaan p WHERE p.status='final'"""
             : """SELECT d.id,d.periode_id,d.nominal,p.nama,d.tanggal,a.nama pihak,
-               $urutanHariDenda hari_ke FROM denda d
+               $rincianHariDenda FROM denda d
                JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
                WHERE d.status='aktif'""",
       )) {
@@ -970,10 +977,18 @@ class AppDatabase extends ChangeNotifier {
             'pihak': sumber.s('pihak'),
             'nama': sumber.s('nama'),
             'sisa': sisa,
-            if (jenis == 'denda') ...{
-              'tanggal': sumber.s('tanggal'),
-              'hari_ke': sumber.n('hari_ke'),
-            },
+            if (jenis == 'denda')
+              for (final k in [
+                'tanggal',
+                'nominal',
+                'pemberi',
+                'upah',
+                'hari_ke',
+                'jumlah_hari',
+                'jumlah_hadir',
+                'kehadiran',
+              ])
+                k: sumber[k],
           });
         }
       }
