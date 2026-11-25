@@ -952,26 +952,56 @@ class _RingkasanHariKerja extends StatelessWidget {
         ? perkiraan
         : null;
     return Card(
-      child: ListTile(
-        leading: Icon(
-          Icons.calendar_today_rounded,
-          color: Theme.of(context).colorScheme.primary,
-        ),
-        title: Text('Hari $nomor'),
-        subtitle: Column(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tanggalTeks(tanggal)),
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_rounded,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Hari $nomor',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        tanggalTeks(tanggal),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (edit != null)
+                  TextButton(onPressed: edit, child: const Text('Edit')),
+              ],
+            ),
+            const SizedBox(height: 8),
             _JumlahKehadiran(hadir, alpa, izin, sakit),
-            if (denda != null)
-              Text(
-                '${finalkan ? 'Denda tercatat' : 'Perkiraan denda'}: ${formatRupiah(denda)}/orang',
+            if (denda != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(finalkan ? 'Denda tercatat' : 'Perkiraan denda'),
+                  Text(
+                    '${formatRupiah(denda)} per orang',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ],
               ),
+            ],
           ],
         ),
-        trailing: edit == null
-            ? null
-            : TextButton(onPressed: edit, child: const Text('Edit')),
       ),
     );
   }

@@ -90,7 +90,7 @@ void main() {
     await tunggu(tester, () => tambah.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
-    expect(find.textContaining('Rp 450.000/orang'), findsOneWidget);
+    expect(find.text('Rp 450.000 per orang'), findsOneWidget);
     await tester.tap(tambah);
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
@@ -108,8 +108,8 @@ void main() {
     await tester.tap(find.text('Simpan kehadiran'));
     final hariTiga = find.text('Hari 3');
     await tunggu(tester, () => hariTiga.evaluate().isNotEmpty);
-    expect(find.textContaining('Rp 450.000/orang'), findsNothing);
-    expect(find.textContaining('Rp 300.000/orang'), findsNWidgets(2));
+    expect(find.text('Rp 450.000 per orang'), findsNothing);
+    expect(find.text('Rp 300.000 per orang'), findsNWidgets(2));
     final kartu = find.ancestor(of: hariTiga, matching: find.byType(Card));
     await tester.tap(find.descendant(of: kartu, matching: find.text('Edit')));
     await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
