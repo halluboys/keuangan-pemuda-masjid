@@ -5,6 +5,21 @@ import { createHash } from 'node:crypto';
 import worker, { parseRange } from '../worker.mjs';
 import release from '../release.json' with { type: 'json' };
 
+// Node's streams have no native FixedLengthStream; model its byte-count guard.
+globalThis.FixedLengthStream = class extends TransformStream {
+  constructor(length) {
+    let written = 0;
+    super({
+      transform(value, controller) {
+        written += value.byteLength;
+        if (written > length) throw new Error('Too many bytes');
+        controller.enqueue(value);
+      },
+      flush() { if (written !== length) throw new Error('Too few bytes'); },
+    });
+  }
+};
+
 const assets = {
   async fetch(request) {
     const pathname = new URL(request.url).pathname;

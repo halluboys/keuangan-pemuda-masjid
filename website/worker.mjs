@@ -70,6 +70,9 @@ export default {
       },
       async cancel(reason) { await reader?.cancel(reason); },
     });
-    return new Response(body, { status: partial ? 206 : 200, headers });
+    // Workers only preserves Content-Length for a known-length response body.
+    const fixed = new FixedLengthStream(end - start + 1);
+    body.pipeTo(fixed.writable).catch(() => {}); // pipeTo also errors the readable side.
+    return new Response(fixed.readable, { status: partial ? 206 : 200, headers });
   },
 };
