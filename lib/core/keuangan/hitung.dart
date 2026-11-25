@@ -1,7 +1,7 @@
 enum Kehadiran { hadir, tidakHadir, izin, sakit }
 
-bool dikenaiDenda(Kehadiran status) =>
-    status == Kehadiran.tidakHadir || status == Kehadiran.izin;
+bool dikenaiDenda(Kehadiran status, {bool dendaIzin = true}) =>
+    status == Kehadiran.tidakHadir || (dendaIzin && status == Kehadiran.izin);
 
 const labelKehadiran = {
   Kehadiran.hadir: 'Hadir',
@@ -35,8 +35,9 @@ List<int> hitungDendaHarian(int upah, List<int> hadir) {
 
 List<Map<int, int>> hitungDendaPesertaHarian(
   int upah,
-  List<Map<int, Kehadiran>> hari,
-) {
+  List<Map<int, Kehadiran>> hari, {
+  bool dendaIzin = true,
+}) {
   final dasar = hitungDendaHarian(upah, [
     for (final peserta in hari)
       peserta.values.where((status) => status == Kehadiran.hadir).length,
@@ -45,7 +46,7 @@ List<Map<int, int>> hitungDendaPesertaHarian(
     for (final (i, peserta) in hari.indexed)
       {
         for (final e in peserta.entries)
-          if (dikenaiDenda(e.value)) e.key: dasar[i],
+          if (dikenaiDenda(e.value, dendaIzin: dendaIzin)) e.key: dasar[i],
       },
   ];
 }

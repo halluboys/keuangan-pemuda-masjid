@@ -47,7 +47,9 @@ class AppDatabase extends ChangeNotifier {
   final String? _path;
   final DateTime Function() _sekarang;
   Future<Database>? _connection;
-  static const versi = 2;
+  static const versi = 3;
+  static const _kolomVersiDenda =
+      'ALTER TABLE pekerjaan ADD COLUMN versi_denda INTEGER NOT NULL DEFAULT 1 CHECK(versi_denda IN (1,2))';
   static const _bebas = 0;
   static const _setelahTutup = 1;
   static const _liburanLama = 2;
@@ -81,6 +83,7 @@ class AppDatabase extends ChangeNotifier {
         for (final sql in skema) {
           await db.execute(sql);
         }
+        await db.execute(_kolomVersiDenda);
         for (final e in namaDanaBawaan.entries) {
           await db.insert('dana', {'id': e.key, 'nama': e.value});
         }
@@ -141,6 +144,7 @@ class AppDatabase extends ChangeNotifier {
             throw StateError('Hubungan data pembukuan tidak sah.');
           }
         }
+        if (lama < 3) await db.execute(_kolomVersiDenda);
       },
     ),
   );
@@ -446,10 +450,13 @@ class AppDatabase extends ChangeNotifier {
     for (final hari in tanggal) {
       _tanggal(hari, awal: buku.s('tanggal_buka'));
     }
+    final versiDenda = lama?.s('status') == 'final'
+        ? lama!.n('versi_denda')
+        : 2;
     final denda = finalkan
         ? hitungDendaPesertaHarian(upah, [
             for (final hari in tanggal) hariKerja[hari]!,
-          ])
+          ], dendaIzin: versiDenda == 2)
         : const <Map<int, int>>[];
     if (lama?.s('status') == 'batal') {
       throw StateError('Pekerjaan sudah dibatalkan.');
@@ -484,6 +491,7 @@ class AppDatabase extends ChangeNotifier {
       'tanggal': tanggal.first,
       'nominal': upah,
       'status': finalkan ? 'final' : 'draf',
+      'versi_denda': versiDenda,
     };
     final pk = id ?? await _transaksiBaru(db, 'pekerjaan', data);
     final pesertaAudit = {
@@ -1360,7 +1368,8 @@ class AppDatabase extends ChangeNotifier {
     try {
       final cek = await backup.rawQuery('PRAGMA quick_check');
       final versiCadangan = await backup.getVersion();
-      if ((versiCadangan != 1 && versiCadangan != versi) ||
+      if (versiCadangan < 1 ||
+          versiCadangan > versi ||
           cek.length != 1 ||
           cek.single.values.single != 'ok') {
         throw const FormatException(
