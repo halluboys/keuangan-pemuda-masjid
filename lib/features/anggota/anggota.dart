@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/keuangan/hitung.dart';
 import '../../core/utils/currency.dart';
+import '../../core/utils/rincian_denda.dart';
 import '../komponen.dart';
 import '../laporan/laporan.dart';
 
@@ -216,9 +219,7 @@ class ProfilAnggota extends StatelessWidget {
     ),
     builder: (context, data) {
       final (a, kerja, denda, bayar, buku) = data;
-      final sisa = jumlah(
-        denda.map((d) => d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
-      );
+      final sisa = jumlah(denda.map(_sisaDenda));
       void pdf(AksiPdf aksi) => bukaHalaman(
         context,
         Scaffold(
@@ -313,6 +314,15 @@ class ProfilAnggota extends StatelessWidget {
                       'Sisa denda: ${formatRupiah(sisa)}',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
+                    if (sisa > 0)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _tinjauTagihan(context, a, denda),
+                          icon: const Icon(Icons.chat_rounded),
+                          label: const Text('Tagih denda'),
+                        ),
+                      ),
                     Wrap(
                       spacing: 8,
                       children: [
@@ -355,4 +365,61 @@ class ProfilAnggota extends StatelessWidget {
       );
     },
   );
+}
+
+int _sisaDenda(Baris d) => d.n('nominal') - d.n('dibayar') - d.n('dihapus');
+
+Future<void> _tinjauTagihan(
+  BuildContext context,
+  Baris anggota,
+  List<Baris> denda,
+) async {
+  final terbuka = denda.where((d) => _sisaDenda(d) > 0).toList();
+  final pesan = [
+    'Assalamu’alaikum ${anggota.s('nama')}, berikut rincian sisa denda:',
+    '',
+    for (final d in terbuka)
+      '${d.s('nama')} — ${pemberiDenda(d)} — ${tanggalTeks(d.s('tanggal'))}: ${formatRupiah(_sisaDenda(d))}',
+    '',
+    'Total yang harus dibayar: ${formatRupiah(jumlah(terbuka.map(_sisaDenda)))}',
+    'Terima kasih.',
+  ].join('\n');
+  final digit = anggota.s('no_hp').replaceAll(RegExp(r'[^0-9]'), '');
+  final hp = digit.startsWith('0') ? '62${digit.substring(1)}' : digit;
+  final aksi = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Tinjau pesan tagihan'),
+      scrollable: true,
+      content: SelectableText(pesan),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        if (hp.isNotEmpty)
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Buka WhatsApp'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Bagikan pesan'),
+        ),
+      ],
+    ),
+  );
+  if (aksi == null || !context.mounted) return;
+  try {
+    if (aksi &&
+        await launchUrl(
+          Uri.https('wa.me', '/$hp', {'text': pesan}),
+          mode: LaunchMode.externalApplication,
+        )) {
+      return;
+    }
+    if (context.mounted) await Share.share(pesan);
+  } catch (e) {
+    if (context.mounted) kabar(context, pesanError(e));
+  }
 }

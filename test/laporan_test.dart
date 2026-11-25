@@ -220,7 +220,7 @@ void main() {
         data,
         data.anggota.singleWhere((r) => r.n('id') == b),
       );
-      expect(anggota.nama, 'Laporan_PM-0002_Budi_Oktober.pdf');
+      expect(anggota.nama, 'Laporan Budi Oktober.pdf');
       for (final file in [global, anggota]) {
         expect(ascii.decode(file.bytes.take(4).toList()), '%PDF');
         expect(file.bytes.length, greaterThan(10000));
@@ -244,6 +244,7 @@ void main() {
         data.anggota.singleWhere((r) => r.n('id') == b),
       );
       expect(rekapBudi.bytes, isNotEmpty);
+      expect(rekapBudi.nama, 'Laporan Budi Rentang tanggal.pdf');
       expect(sebelumLunas.rekapDendaAnggota(b).sisa, 2000000);
     },
   );

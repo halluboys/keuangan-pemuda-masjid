@@ -14,7 +14,7 @@ import '../../core/utils/currency.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
-import '../pekerjaan/pekerjaan.dart' show statusPekerjaan;
+import '../pekerjaan/pekerjaan.dart' show DetailPekerjaan, statusPekerjaan;
 import 'cadangan.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
@@ -495,10 +495,16 @@ class HasilBuku extends StatelessWidget {
           periode: id,
           resmi: b.s('tanggal_tutup').isNotEmpty,
         ),
+        b.s('tanggal_tutup').isNotEmpty
+            ? const <Baris>[]
+            : await store.baca(
+                "SELECT id,nama,pemberi FROM pekerjaan WHERE periode_id=? AND status='draf' ORDER BY tanggal,id",
+                [id],
+              ),
       );
     },
     builder: (context, data) {
-      final (b, r, dana, piutang) = data;
+      final (b, r, dana, piutang, berjalan) = data;
       final tutup = b.s('tanggal_tutup').isNotEmpty;
       return Scaffold(
         appBar: AppBar(
@@ -513,6 +519,24 @@ class HasilBuku extends StatelessWidget {
                   ? 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}'
                   : 'Perkiraan hingga buku ditutup',
             ),
+            if (berjalan.isNotEmpty) ...[
+              BagianForm('Buku belum bisa ditutup', [
+                const Text(
+                  'Selesaikan atau batalkan pekerjaan yang masih berjalan sebelum tutup buku.',
+                ),
+              ]),
+              for (final p in berjalan)
+                KartuBaris(
+                  ikon: Icons.engineering_rounded,
+                  title: Text(p.s('nama')),
+                  subtitle: Text(p.s('pemberi')),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => bukaHalaman(
+                    context,
+                    DetailPekerjaan(store: store, buku: b, id: p.n('id')),
+                  ),
+                ),
+            ],
             for (final d in dana)
               Card(
                 child: ListTile(
@@ -561,7 +585,7 @@ class HasilBuku extends StatelessWidget {
               FilledButton.icon(
                 icon: const Icon(Icons.lock_rounded),
                 label: const Text('Tutup buku'),
-                onPressed: !r.seimbang
+                onPressed: !r.seimbang || berjalan.isNotEmpty
                     ? null
                     : () {
                         var tanggal = store.hariIni;

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/database/app_database.dart';
 import '../core/keuangan/hitung.dart';
+import '../core/theme/warna_keuangan.dart';
 import '../core/utils/currency.dart';
 import '../core/utils/date.dart';
 import '../core/utils/whole_amount_input_formatter.dart';
@@ -305,11 +306,11 @@ Widget ruang(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
 
 enum WarnaKartu {
-  kas(Icons.account_balance_wallet_rounded, Color(0xFF215F9A)),
-  pemasukan(Icons.south_west_rounded, Color(0xFF23704A)),
-  pengeluaran(Icons.north_east_rounded, Color(0xFFA23945)),
-  upah(Icons.request_quote_rounded, Color(0xFF975015)),
-  denda(Icons.pending_actions_rounded, Color(0xFF7047A1)),
+  kas(Icons.account_balance_wallet_rounded, Color(WarnaKeuangan.kas)),
+  pemasukan(Icons.south_west_rounded, Color(WarnaKeuangan.pemasukan)),
+  pengeluaran(Icons.north_east_rounded, Color(WarnaKeuangan.pengeluaran)),
+  upah(Icons.request_quote_rounded, Color(WarnaKeuangan.upah)),
+  denda(Icons.pending_actions_rounded, Color(WarnaKeuangan.denda)),
   anggota(Icons.groups_rounded, Color(0xFF356B75));
 
   const WarnaKartu(this.ikon, this.warna);

@@ -44,6 +44,68 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('tutup buku menautkan pekerjaan berjalan dengan nama lengkap', (
+    tester,
+  ) async {
+    const nama = 'Penataan taman dan pembersihan lingkungan pemuda masjid';
+    final buku = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      final buku = await store.bukaBuku(
+        'Buku',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final ali = await store.simpanAnggota({
+        'nama': 'Ali',
+        'aktif': 1,
+        'tanggal': hari,
+      });
+      for (final finalkan in [false, true]) {
+        await store.simpanPekerjaan(
+          {
+            'nama': finalkan ? 'Pekerjaan selesai' : nama,
+            'pemberi': 'Pak Yanto',
+            'nominal': 100000,
+          },
+          {
+            hari: {ali: Kehadiran.hadir},
+          },
+          finalkan: finalkan,
+        );
+      }
+      return (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+        buku,
+      ])).single;
+    }))!;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.3,
+          child: child!,
+        ),
+        home: HasilBuku(store: store, buku: buku),
+      ),
+    );
+    await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
+    expect(find.text('Buku belum bisa ditutup'), findsOneWidget);
+    expect(find.text('Pekerjaan selesai'), findsNothing);
+    await tester.tap(find.text(nama));
+    await tunggu(
+      tester,
+      () => find.text('Rincian pekerjaan').evaluate().isNotEmpty,
+    );
+    final judul = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.byType(BagianForm), matching: find.text(nama)),
+    );
+    expect(judul.didExceedMaxLines, isFalse);
+    expect(judul.size.height, greaterThan(30));
+  });
+
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
     tester,
   ) async {
@@ -532,6 +594,28 @@ void main() {
         );
         await tunggu(tester, () => hari.evaluate().isNotEmpty);
         await tester.pumpAndSettle();
+        final lihat = find.text('Lihat denda anggota');
+        await tester.ensureVisible(lihat);
+        await tester.tap(lihat);
+        final tagih = find.text('Tagih denda');
+        await tunggu(tester, () => tagih.evaluate().isNotEmpty);
+        await tester.tap(tagih);
+        await tester.pumpAndSettle();
+        final pesan = tester
+            .widget<SelectableText>(
+              find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.byType(SelectableText),
+              ),
+            )
+            .data!;
+        expect(pesan, contains('Bersih halaman — Pemberi kerja: Pak Hasan'));
+        expect(pesan, contains('Total yang harus dibayar: Rp 2.000.000'));
+        expect(find.text('Bagikan pesan'), findsOneWidget);
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
       }
@@ -547,6 +631,12 @@ void main() {
       () => find.text('Alokasi pemasukan buku ini').evaluate().isNotEmpty,
     );
     expect(find.text('Buku dasbor'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final ringkasanGrafik = find.text('Pemasukan tercatat: Rp 4.000.000');
+    await tester.scrollUntilVisible(ringkasanGrafik, 200);
+    expect(ringkasanGrafik, findsOneWidget);
+    expect(find.text('Pengeluaran: Rp 0'), findsOneWidget);
   });
 
   testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (

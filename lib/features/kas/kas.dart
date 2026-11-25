@@ -7,6 +7,7 @@ import '../../core/keuangan/hitung.dart';
 import '../../core/utils/currency.dart';
 import '../../core/utils/rincian_denda.dart';
 import '../../core/utils/whole_amount_input_formatter.dart';
+import '../anggota/anggota.dart';
 import '../komponen.dart';
 import '../laporan/laporan.dart';
 import '../pengaturan/pengaturan.dart';
@@ -382,6 +383,15 @@ class DetailPiutang extends StatelessWidget {
                 trailing: Text(formatRupiah(sisa)),
               ),
               if (sisa > 0) ...[
+                if (!upah)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.person_rounded),
+                    label: const Text('Lihat denda anggota'),
+                    onPressed: () => bukaHalaman(
+                      context,
+                      ProfilAnggota(store: store, id: p.n('anggota_id')),
+                    ),
+                  ),
                 FilledButton.icon(
                   icon: const Icon(Icons.add_rounded),
                   label: Text(
