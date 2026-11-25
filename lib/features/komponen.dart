@@ -86,6 +86,11 @@ String tanggalTeks(String iso) {
   return tanggal == null ? '—' : formatTanggal(tanggal);
 }
 
+String waktuTeks(String iso) {
+  final waktu = DateTime.tryParse(iso)?.toLocal();
+  return waktu == null ? '—' : '${formatTanggal(waktu)} · ${formatJam(waktu)}';
+}
+
 String pesanError(Object e) => switch (e) {
   StateError() => e.message,
   FormatException() => e.message,
@@ -551,18 +556,35 @@ Widget pilih<T>(
   String label,
   T? nilai,
   Map<T, String> opsi,
-  ValueChanged<T?> berubah,
-) => ruang(
+  ValueChanged<T?> berubah, {
+  Map<T, String> rincian = const {},
+}) => ruang(
   DropdownButtonFormField<T>(
     key: ValueKey((label, nilai)),
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
+    itemHeight: rincian.isEmpty ? kMinInteractiveDimension : null,
     decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(
           (e) => DropdownMenuItem(
             value: e.key,
-            child: Text(e.value, overflow: TextOverflow.ellipsis),
+            child: rincian.containsKey(e.key)
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.value, overflow: TextOverflow.ellipsis),
+                        Text(
+                          rincian[e.key]!,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  )
+                : Text(e.value, overflow: TextOverflow.ellipsis),
           ),
         )
         .toList(),

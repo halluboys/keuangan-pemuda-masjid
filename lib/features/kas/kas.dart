@@ -76,44 +76,67 @@ class _KasState extends State<Kas> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: LayoutBuilder(
-              builder: (context, ukuran) => Wrap(
-                spacing: 6,
-                children: [
-                  for (final e in _bagian.entries)
-                    SizedBox(
-                      width: (ukuran.maxWidth - 13) / 3,
-                      child: Semantics(
-                        selected: bagian == e.key,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 6,
-                            ),
-                            minimumSize: const Size(0, 44),
-                            textStyle: Theme.of(context).textTheme.labelMedium,
-                            backgroundColor: bagian == e.key
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                            foregroundColor: bagian == e.key
-                                ? Theme.of(
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: LayoutBuilder(
+                  builder: (context, ukuran) {
+                    final kolom =
+                        ukuran.maxWidth <
+                            MediaQuery.textScalerOf(context).scale(252)
+                        ? 2
+                        : 3;
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      children: [
+                        for (final e in _bagian.entries)
+                          SizedBox(
+                            width:
+                                (ukuran.maxWidth - 6 * (kolom - 1) - 1) / kolom,
+                            child: Semantics(
+                              selected: bagian == e.key,
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: const Size(0, 44),
+                                  textStyle: Theme.of(
                                     context,
-                                  ).colorScheme.onPrimaryContainer
-                                : Theme.of(context).colorScheme.onSurface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                                  ).textTheme.labelMedium,
+                                  backgroundColor: bagian == e.key
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.primaryContainer
+                                      : null,
+                                  foregroundColor: bagian == e.key
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer
+                                      : Theme.of(context).colorScheme.onSurface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => setState(() => bagian = e.key),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    e.key == 'pemasukan_lain'
+                                        ? 'Pemasukan'
+                                        : e.value,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          onPressed: () => setState(() => bagian = e.key),
-                          child: Text(
-                            e.key == 'pemasukan_lain' ? 'Pemasukan' : e.value,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -209,14 +232,16 @@ class _DaftarDendaState extends State<DaftarDenda> {
     children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: pilih('Status denda', filter, const {
-          '': 'Semua',
-          'Belum dibayar': 'Belum dibayar',
-          'Sebagian': 'Sebagian',
-          'Lunas': 'Lunas',
-          'Diselesaikan': 'Diselesaikan',
-          'Dibatalkan': 'Dibatalkan',
-        }, (v) => setState(() => filter = v ?? '')),
+        child: BagianForm('Filter denda', [
+          pilih('Status denda', filter, const {
+            '': 'Semua',
+            'Belum dibayar': 'Belum dibayar',
+            'Sebagian': 'Sebagian',
+            'Lunas': 'Lunas',
+            'Diselesaikan': 'Diselesaikan',
+            'Dibatalkan': 'Dibatalkan',
+          }, (v) => setState(() => filter = v ?? '')),
+        ]),
       ),
       Expanded(
         child: DataView(
@@ -336,12 +361,19 @@ class DetailPiutang extends StatelessWidget {
               !batal &&
               (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
           return KartuBaris(
+            aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
             title: Text(formatRupiah(r.n('nominal'))),
             subtitle: KeteranganBaris([
               tanggalTeks(r.s('tanggal')),
               if (r.s('alasan').isNotEmpty) r.s('alasan'),
               if (batal) 'Dibatalkan: ${r.s('alasan_batal')}',
             ]),
+            onTap: t == tabel
+                ? () => bukaHalaman(
+                    context,
+                    DetailArus(store: store, tabel: t, id: r.n('id')),
+                  )
+                : null,
             trailing: bisaBatal
                 ? IconButton(
                     tooltip: 'Batalkan transaksi',
@@ -357,21 +389,6 @@ class DetailPiutang extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                p.s('nama'),
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              if (pihak.isNotEmpty) Text(pihak),
-              if (!upah)
-                KeteranganBaris([
-                  pemberiDenda(p),
-                  _hariDenda(p),
-                  sebabDenda(p),
-                  caraHitungDenda(p),
-                ]),
-              Text('Total: ${formatRupiah(p.n('nominal'))}'),
-              Text('Diterima: ${formatRupiah(diterima)}'),
-              if (dihapus > 0) Text('Dihapuskan: ${formatRupiah(dihapus)}'),
               KartuBaris(
                 aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
                 title: const Text('Sisa piutang'),
@@ -382,6 +399,23 @@ class DetailPiutang extends StatelessWidget {
                 ),
                 trailing: Text(formatRupiah(sisa)),
               ),
+              BagianForm(p.s('nama'), [
+                if (pihak.isNotEmpty)
+                  _NilaiDetail(upah ? 'Pemberi kerja' : 'Anggota', pihak),
+                if (!upah)
+                  KeteranganBaris([
+                    pemberiDenda(p),
+                    _hariDenda(p),
+                    sebabDenda(p),
+                    caraHitungDenda(p),
+                  ]),
+                _NilaiDetail('Total', formatRupiah(p.n('nominal'))),
+                _NilaiDetail('Diterima', formatRupiah(diterima)),
+                if (dihapus > 0)
+                  _NilaiDetail('Dihapuskan', formatRupiah(dihapus)),
+                if (p.s('status') == 'batal')
+                  _NilaiDetail('Alasan pembatalan', p.s('alasan_batal')),
+              ]),
               if (sisa > 0) ...[
                 if (!upah)
                   OutlinedButton.icon(
@@ -435,8 +469,6 @@ class DetailPiutang extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               for (final r in hapus) rincian('penghapusan_piutang', r),
-              if (p.s('status') == 'batal')
-                Text('Alasan pembatalan: ${p.s('alasan_batal')}'),
             ],
           ),
         );
@@ -474,33 +506,31 @@ class _FormPenerimaanState extends State<FormPenerimaan> {
         : (widget.jenis == 'upah'
               ? 'Catat penerimaan upah'
               : 'Catat pembayaran denda'),
-    isi: (context) => Column(
-      children: [
-        Text('Sisa piutang: ${formatRupiah(widget.sisa)}'),
-        const SizedBox(height: 12),
+    isi: (context) => BagianForm('Rincian pembayaran', [
+      Text('Sisa piutang: ${formatRupiah(widget.sisa)}'),
+      const SizedBox(height: 12),
+      kolom(
+        'Nominal',
+        formatRupiahInput(widget.sisa),
+        (v) => nominal = parseWholeAmountInput(v) ?? 0,
+        nominal: true,
+      ),
+      pilihTanggal(
+        context,
+        'Tanggal',
+        tanggal,
+        (v) => setState(() => tanggal = v),
+        max: widget.store.hariIni,
+      ),
+      if (widget.penghapusan)
         kolom(
-          'Nominal',
-          formatRupiahInput(widget.sisa),
-          (v) => nominal = parseWholeAmountInput(v) ?? 0,
-          nominal: true,
+          'Alasan penghapusan',
+          '',
+          (v) => alasan = v,
+          wajib: true,
+          baris: 2,
         ),
-        pilihTanggal(
-          context,
-          'Tanggal',
-          tanggal,
-          (v) => setState(() => tanggal = v),
-          max: widget.store.hariIni,
-        ),
-        if (widget.penghapusan)
-          kolom(
-            'Alasan penghapusan',
-            '',
-            (v) => alasan = v,
-            wajib: true,
-            baris: 2,
-          ),
-      ],
-    ),
+    ]),
     simpan: (context) async {
       if (nominal > widget.sisa) {
         throw StateError('Nominal melebihi sisa piutang.');
@@ -548,7 +578,6 @@ class _DaftarArusState extends State<DaftarArus> {
     final t = widget.tabel;
     final pengeluaran = t == 'pengeluaran';
     final pindah = t == 'pemindahan_dana';
-    final terbuka = widget.periode.s('tanggal_tutup').isEmpty;
     return DataView(
       store: widget.store,
       muat: () async => (
@@ -589,58 +618,64 @@ class _DaftarArusState extends State<DaftarArus> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
           children: [
-            pilih(
-              'Periode buku',
-              id,
-              {for (final b in widget.buku) b.n('id'): b.s('nama')},
-              (v) {
-                _mulai = null;
-                _akhir = null;
-                widget.pilihPeriode(v);
-              },
-            ),
+            BagianForm('Buku transaksi', [
+              pilih(
+                'Periode buku',
+                id,
+                {for (final b in widget.buku) b.n('id'): b.s('nama')},
+                (v) {
+                  _mulai = null;
+                  _akhir = null;
+                  widget.pilihPeriode(v);
+                },
+              ),
+            ]),
             if (pengeluaran)
-              ExpansionTile(
-                title: const Text('Filter pengeluaran'),
-                children: [
-                  pilih('Dana', _dana ?? 0, {
-                    0: 'Semua dana',
-                    for (final d in dana) d.n('dana_id'): d.s('nama'),
-                  }, (v) => setState(() => _dana = v == 0 ? null : v)),
-                  pilih(
-                    'Kategori',
-                    _kategori ?? 0,
-                    {
-                      0: 'Semua kategori',
-                      for (final k in kategori) k.n('id'): k.s('nama'),
-                    },
-                    (v) => setState(() => _kategori = v == 0 ? null : v),
-                  ),
-                  pilihTanggal(
-                    context,
-                    'Dari tanggal',
-                    _mulai ?? '',
-                    (v) => setState(() => _mulai = v),
-                    max: widget.store.hariIni,
-                  ),
-                  pilihTanggal(
-                    context,
-                    'Sampai tanggal',
-                    _akhir ?? '',
-                    (v) => setState(() => _akhir = v),
-                    min: _mulai,
-                    max: widget.store.hariIni,
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _mulai = null;
-                      _akhir = null;
-                      _dana = null;
-                      _kategori = null;
-                    }),
-                    child: const Text('Bersihkan filter'),
-                  ),
-                ],
+              Card(
+                child: ExpansionTile(
+                  shape: const Border(),
+                  childrenPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: const Text('Filter pengeluaran'),
+                  children: [
+                    pilih('Dana', _dana ?? 0, {
+                      0: 'Semua dana',
+                      for (final d in dana) d.n('dana_id'): d.s('nama'),
+                    }, (v) => setState(() => _dana = v == 0 ? null : v)),
+                    pilih(
+                      'Kategori',
+                      _kategori ?? 0,
+                      {
+                        0: 'Semua kategori',
+                        for (final k in kategori) k.n('id'): k.s('nama'),
+                      },
+                      (v) => setState(() => _kategori = v == 0 ? null : v),
+                    ),
+                    pilihTanggal(
+                      context,
+                      'Dari tanggal',
+                      _mulai ?? '',
+                      (v) => setState(() => _mulai = v),
+                      max: widget.store.hariIni,
+                    ),
+                    pilihTanggal(
+                      context,
+                      'Sampai tanggal',
+                      _akhir ?? '',
+                      (v) => setState(() => _akhir = v),
+                      min: _mulai,
+                      max: widget.store.hariIni,
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _mulai = null;
+                        _akhir = null;
+                        _dana = null;
+                        _kategori = null;
+                      }),
+                      child: const Text('Bersihkan filter'),
+                    ),
+                  ],
+                ),
               ),
             if (hasil.isEmpty)
               const Padding(
@@ -663,13 +698,7 @@ class _DaftarArusState extends State<DaftarArus> {
                 trailing: Text(formatRupiah(r.n('nominal'))),
                 onTap: () => bukaHalaman(
                   context,
-                  DetailArus(
-                    store: widget.store,
-                    tabel: t,
-                    id: r.n('id'),
-                    ringkas: r,
-                    terbuka: terbuka,
-                  ),
+                  DetailArus(store: widget.store, tabel: t, id: r.n('id')),
                 ),
               ),
           ],
@@ -685,65 +714,242 @@ class DetailArus extends StatelessWidget {
     required this.store,
     required this.tabel,
     required this.id,
-    required this.ringkas,
-    required this.terbuka,
   });
   final AppDatabase store;
   final String tabel;
   final int id;
-  final Baris ringkas;
-  final bool terbuka;
+
+  String get _judul => switch (tabel) {
+    'penerimaan_upah' => 'Penerimaan upah',
+    'pembayaran_denda' => 'Pembayaran denda',
+    'saldo_awal' => 'Saldo lama',
+    _ => _bagian[tabel]!,
+  };
+
+  Future<Baris> _muat() async => (await store.baca(
+    switch (tabel) {
+      'pengeluaran' =>
+        '''
+      SELECT x.*,k.nama kategori,d.nama dana,g.nama kegiatan
+      FROM pengeluaran x JOIN kategori_pengeluaran k ON k.id=x.kategori_id
+      JOIN persentase_periode d ON d.dana_id=x.dana_id AND d.periode_id=x.periode_id
+      LEFT JOIN kegiatan g ON g.id=x.kegiatan_id WHERE x.id=?
+    ''',
+      'pemindahan_dana' =>
+        '''
+      SELECT x.*,f.nama dari_nama,k.nama ke_nama FROM pemindahan_dana x
+      JOIN persentase_periode f ON f.dana_id=x.dari AND f.periode_id=x.periode_id
+      JOIN persentase_periode k ON k.dana_id=x.ke AND k.periode_id=x.periode_id
+      WHERE x.id=?
+    ''',
+      'penerimaan_upah' =>
+        '''
+      SELECT x.*,p.pemberi,p.nama pekerjaan FROM penerimaan_upah x
+      JOIN pekerjaan p ON p.id=x.sumber_id WHERE x.id=?
+    ''',
+      'pembayaran_denda' =>
+        '''
+      SELECT x.*,a.nama anggota,$namaPekerjaanDenda pekerjaan
+      FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
+      JOIN anggota a ON a.id=d.anggota_id WHERE x.id=?
+    ''',
+      'pemasukan_lain' => 'SELECT * FROM pemasukan_lain WHERE id=?',
+      'saldo_awal' => 'SELECT * FROM saldo_awal WHERE id=?',
+      _ => throw ArgumentError.value(tabel),
+    },
+    [id],
+  )).single;
+
+  Future<List<Baris>> _riwayatSaldo(int periode) => store.baca(
+    '''
+    SELECT s.id,s.status,s.nominal,s.alasan_batal,s.dibatalkan_at,
+      p.nama dana,d.nominal bagian
+    FROM saldo_awal s JOIN rincian_saldo_awal d ON d.saldo_awal_id=s.id
+    JOIN persentase_periode p ON p.periode_id=d.periode_id AND p.dana_id=d.dana_id
+    WHERE s.periode_id=? ORDER BY s.id DESC,p.dana_id
+  ''',
+    [periode],
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_bagian[tabel]!)),
+    appBar: AppBar(title: Text(_judul)),
     body: DataView(
       store: store,
-      muat: () async =>
-          (await store.baca('SELECT * FROM $tabel WHERE id=?', [id])).single,
-      builder: (context, r) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(
-            r.s('nama').isEmpty
-                ? '${ringkas.s('dari_nama')} → ${ringkas.s('ke_nama')}'
-                : r.s('nama'),
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          KeteranganBaris([r.s('kode'), tanggalTeks(r.s('tanggal'))]),
-          Text(
-            formatRupiah(r.n('nominal')),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          for (final (label, teks) in [
-            ('Kategori', ringkas.s('kategori')),
-            ('Dana', ringkas.s('dana')),
-            ('Kegiatan', ringkas.s('kegiatan')),
-            ('Jenis', r.s('jenis')),
-            ('Keterangan', r.s('catatan')),
-            ('Alasan', r.s('alasan')),
-          ])
-            if (teks.isNotEmpty) Text('$label: $teks'),
-          if (r['foto'] case final Uint8List foto)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Image.memory(
-                foto,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) =>
-                    const Text('Foto bukti tidak dapat dibuka.'),
+      muat: () async {
+        final r = await _muat();
+        return (
+          r,
+          await store.bukuAktif(),
+          tabel == 'saldo_awal'
+              ? await _riwayatSaldo(r.n('periode_id'))
+              : const <Baris>[],
+        );
+      },
+      builder: (context, data) {
+        final (r, buku, saldo) = data;
+        final batal = r.s('status') == 'batal';
+        final bisaBatal =
+            !batal &&
+            tabel != 'saldo_awal' &&
+            (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
+        final nama = switch (tabel) {
+          'penerimaan_upah' || 'pembayaran_denda' => r.s('pekerjaan'),
+          'pemindahan_dana' => '${r.s('dari_nama')} → ${r.s('ke_nama')}',
+          'saldo_awal' => 'Kas dari luar aplikasi',
+          _ => r.s('nama'),
+        };
+        final sebelumnya = <int, List<Baris>>{};
+        for (final s in saldo.where(
+          (s) => s.n('id') < id && s.s('status') == 'batal',
+        )) {
+          sebelumnya.putIfAbsent(s.n('id'), () => []).add(s);
+        }
+        final warna = Theme.of(context).colorScheme;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            KartuBaris(
+              aksen: warnaArus(tabel),
+              title: Text(nama),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  formatRupiah(r.n('nominal')),
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
               ),
             ),
-          if (r.s('status') == 'batal')
-            Text('Dibatalkan: ${r.s('alasan_batal')}')
-          else if (terbuka)
-            TextButton(
-              onPressed: () => batalkan(context, store, tabel, id),
-              child: const Text('Batalkan transaksi'),
-            ),
-        ],
-      ),
+            BagianForm('Rincian transaksi', [
+              _NilaiDetail('Tanggal', tanggalTeks(r.s('tanggal'))),
+              for (final (label, nilai) in [
+                ('Jenis', r.s('jenis')),
+                ('Kategori', r.s('kategori')),
+                ('Dana', r.s('dana')),
+                ('Dari dana', r.s('dari_nama')),
+                ('Ke dana', r.s('ke_nama')),
+                ('Kegiatan', r.s('kegiatan')),
+                ('Pekerjaan', r.s('pekerjaan')),
+                ('Pemberi kerja', r.s('pemberi')),
+                ('Anggota', r.s('anggota')),
+                ('Catatan', r.s('catatan')),
+                ('Alasan', r.s('alasan')),
+              ])
+                if (nilai.isNotEmpty) _NilaiDetail(label, nilai),
+              _NilaiDetail(
+                'Status',
+                batal ? 'Dibatalkan' : 'Aktif',
+                warna: batal ? warna.error : null,
+              ),
+              if (batal) _NilaiDetail('Alasan pembatalan', r.s('alasan_batal')),
+              if (r['foto'] case final Uint8List foto) ...[
+                const Divider(),
+                const Text('Bukti'),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    foto,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        const Text('Foto bukti tidak dapat dibuka.'),
+                  ),
+                ),
+              ],
+            ]),
+            if (tabel == 'saldo_awal')
+              BagianForm('Saldo lama per dana', [
+                for (final s in saldo.where((s) => s.n('id') == id))
+                  _NilaiDetail(s.s('dana'), formatRupiah(s.n('bagian'))),
+              ]),
+            if (sebelumnya.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Riwayat koreksi saldo lama',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              for (final bagian in sebelumnya.values)
+                BagianForm(
+                  'Sebelumnya · ${formatRupiah(bagian.first.n('nominal'))}',
+                  [
+                    _NilaiDetail(
+                      'Waktu koreksi',
+                      waktuTeks(bagian.first.s('dibatalkan_at')),
+                    ),
+                    _NilaiDetail('Alasan', bagian.first.s('alasan_batal')),
+                    for (final s in bagian)
+                      _NilaiDetail(s.s('dana'), formatRupiah(s.n('bagian'))),
+                  ],
+                ),
+            ],
+            if (tabel == 'penerimaan_upah' || tabel == 'pembayaran_denda')
+              OutlinedButton(
+                onPressed: () => bukaHalaman(
+                  context,
+                  DetailPiutang(
+                    store: store,
+                    jenis: tabel == 'penerimaan_upah' ? 'upah' : 'denda',
+                    id: r.n('sumber_id'),
+                  ),
+                ),
+                child: const Text('Lihat piutang terkait'),
+              ),
+            if (bisaBatal) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: warna.error,
+                  side: BorderSide(color: warna.error),
+                ),
+                onPressed: () => batalkan(context, store, tabel, id),
+                icon: const Icon(Icons.cancel_outlined),
+                label: const Text('Batalkan transaksi'),
+              ),
+            ],
+          ],
+        );
+      },
     ),
   );
+}
+
+class _NilaiDetail extends StatelessWidget {
+  const _NilaiDetail(this.label, this.nilai, {this.warna});
+  final String label, nilai;
+  final Color? warna;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: tema.textTheme.bodyMedium?.copyWith(
+                color: tema.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: Text(
+              nilai,
+              style: tema.textTheme.bodyMedium?.copyWith(
+                color: warna,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class FormKas extends StatelessWidget {

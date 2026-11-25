@@ -36,27 +36,20 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Column(
-            children: [
-              kolom(
-                'Cari anggota',
-                '',
-                (v) => setState(() => _cari = v),
-                hint: 'Nama atau ID anggota',
-              ),
-              if (!widget.hanyaAktif)
-                pilih(
-                  'Status anggota',
-                  _filter,
-                  const {
-                    'semua': 'Semua',
-                    'aktif': 'Aktif',
-                    'nonaktif': 'Nonaktif',
-                  },
-                  (v) => setState(() => _filter = v ?? 'semua'),
-                ),
-            ],
-          ),
+          child: BagianForm('Daftar anggota', [
+            kolom(
+              'Cari anggota',
+              '',
+              (v) => setState(() => _cari = v),
+              hint: 'Nama atau ID anggota',
+            ),
+            if (!widget.hanyaAktif)
+              pilih('Status anggota', _filter, const {
+                'semua': 'Semua',
+                'aktif': 'Aktif',
+                'nonaktif': 'Nonaktif',
+              }, (v) => setState(() => _filter = v ?? 'semua')),
+          ]),
         ),
         Expanded(
           child: DataView(
@@ -82,7 +75,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
               return hasil.isEmpty
                   ? daftarKosong('Tidak ada anggota yang sesuai.')
                   : ListView.builder(
-                      padding: const EdgeInsets.only(bottom: 80),
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 80),
                       itemCount: hasil.length,
                       itemBuilder: (context, i) {
                         final a = hasil[i];
@@ -92,7 +85,6 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                           ),
                           title: Text(a.s('nama')),
                           subtitle: KeteranganBaris([
-                            a.s('kode'),
                             a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
                           ]),
                           trailing: Text(
@@ -139,43 +131,47 @@ class _FormAnggotaState extends State<FormAnggota> {
     judul: widget.awal == null ? 'Tambah anggota' : 'Edit anggota',
     isi: (context) => Column(
       children: [
-        kolom(
-          'Nama lengkap',
-          nilai.s('nama'),
-          (v) => nilai['nama'] = v,
-          wajib: true,
-        ),
-        kolom(
-          'Nomor HP (opsional)',
-          nilai.s('no_hp'),
-          (v) => nilai['no_hp'] = v,
-          tipe: TextInputType.phone,
-        ),
-        kolom(
-          'Alamat (opsional)',
-          nilai.s('alamat'),
-          (v) => nilai['alamat'] = v,
-          baris: 2,
-        ),
-        pilih(
-          'Status keanggotaan',
-          nilai.n('aktif'),
-          const {1: 'Aktif', 0: 'Nonaktif'},
-          (v) => setState(() => nilai['aktif'] = v ?? 1),
-        ),
-        pilihTanggal(
-          context,
-          'Tanggal bergabung',
-          nilai.s('tanggal'),
-          (v) => setState(() => nilai['tanggal'] = v),
-          max: widget.store.hariIni,
-        ),
-        kolom(
-          'Catatan',
-          nilai.s('catatan'),
-          (v) => nilai['catatan'] = v,
-          baris: 3,
-        ),
+        BagianForm('Identitas dan kontak', [
+          kolom(
+            'Nama lengkap',
+            nilai.s('nama'),
+            (v) => nilai['nama'] = v,
+            wajib: true,
+          ),
+          kolom(
+            'Nomor HP (opsional)',
+            nilai.s('no_hp'),
+            (v) => nilai['no_hp'] = v,
+            tipe: TextInputType.phone,
+          ),
+          kolom(
+            'Alamat (opsional)',
+            nilai.s('alamat'),
+            (v) => nilai['alamat'] = v,
+            baris: 2,
+          ),
+        ]),
+        BagianForm('Keanggotaan', [
+          pilih(
+            'Status keanggotaan',
+            nilai.n('aktif'),
+            const {1: 'Aktif', 0: 'Nonaktif'},
+            (v) => setState(() => nilai['aktif'] = v ?? 1),
+          ),
+          pilihTanggal(
+            context,
+            'Tanggal bergabung',
+            nilai.s('tanggal'),
+            (v) => setState(() => nilai['tanggal'] = v),
+            max: widget.store.hariIni,
+          ),
+          kolom(
+            'Catatan',
+            nilai.s('catatan'),
+            (v) => nilai['catatan'] = v,
+            baris: 3,
+          ),
+        ]),
       ],
     ),
     simpan: (_) async {
@@ -285,81 +281,103 @@ class ProfilAnggota extends StatelessWidget {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(a.s('kode')),
-                        TandaStatus(a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'),
-                      ],
-                    ),
-                    Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
-                    if (a.s('no_hp').isNotEmpty)
-                      Text('Nomor HP: ${a.s('no_hp')}'),
-                    if (a.s('alamat').isNotEmpty)
-                      Text('Alamat: ${a.s('alamat')}'),
-                    if (a.s('catatan').isNotEmpty) Text(a.s('catatan')),
-                    Text('${kerja.length} hari kerja tercatat'),
-                    Text(
-                      'Denda dibayar: ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
-                    ),
-                    Text(
-                      'Sisa denda: ${formatRupiah(sisa)}',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (sisa > 0)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _tinjauTagihan(context, a, denda),
-                          icon: const Icon(Icons.chat_rounded),
-                          label: const Text('Tagih denda'),
+          body: NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                sliver: SliverToBoxAdapter(
+                  child: Column(
+                    children: [
+                      BagianForm('Profil anggota', [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TandaStatus(
+                            a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
+                          ),
                         ),
-                      ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        FilledButton.tonalIcon(
-                          onPressed: () => pdf(AksiPdf.unduh),
-                          icon: const Icon(Icons.download_rounded),
-                          label: const Text('Unduh PDF'),
+                        Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
+                        if (a.s('no_hp').isNotEmpty)
+                          Text('Nomor HP: ${a.s('no_hp')}'),
+                        if (a.s('alamat').isNotEmpty)
+                          Text('Alamat: ${a.s('alamat')}'),
+                        if (a.s('catatan').isNotEmpty) Text(a.s('catatan')),
+                      ]),
+                      BagianForm('Ringkasan keanggotaan', [
+                        Text('${kerja.length} hari kerja tercatat'),
+                        Text(
+                          'Denda dibayar: ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
                         ),
-                        OutlinedButton.icon(
-                          onPressed: () => pdf(AksiPdf.bagikan),
-                          icon: const Icon(Icons.share_rounded),
-                          label: const Text('Bagikan ke WhatsApp'),
+                        Text(
+                          'Sisa denda: ${formatRupiah(sisa)}',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const TabBar(
-                tabs: [
-                  Tab(text: 'Pekerjaan'),
-                  Tab(text: 'Kehadiran'),
-                  Tab(text: 'Denda'),
-                  Tab(text: 'Bayar'),
-                ],
-              ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    for (final item in daftar)
-                      item.isEmpty
-                          ? daftarKosong('Belum ada riwayat.')
-                          : ListView(children: item),
-                  ],
+                        if (sisa > 0)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _tinjauTagihan(context, a, denda),
+                              icon: const Icon(Icons.chat_rounded),
+                              label: const Text('Tagih denda'),
+                            ),
+                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: () => pdf(AksiPdf.unduh),
+                              icon: const Icon(Icons.download_rounded),
+                              label: const Text('Unduh PDF'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => pdf(AksiPdf.bagikan),
+                              icon: const Icon(Icons.share_rounded),
+                              label: const Text('Bagikan ke WhatsApp'),
+                            ),
+                          ],
+                        ),
+                      ]),
+                    ],
+                  ),
                 ),
               ),
             ],
+            body: Column(
+              children: [
+                const TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  labelPadding: EdgeInsets.symmetric(horizontal: 12),
+                  tabs: [
+                    Tab(text: 'Pekerjaan'),
+                    Tab(text: 'Kehadiran'),
+                    Tab(text: 'Denda'),
+                    Tab(text: 'Bayar'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      for (final item in daftar)
+                        ListView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          children: item.isEmpty
+                              ? [
+                                  const KartuBaris(
+                                    title: Text('Belum ada riwayat.'),
+                                  ),
+                                ]
+                              : item,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );

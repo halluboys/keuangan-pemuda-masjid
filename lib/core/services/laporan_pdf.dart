@@ -12,6 +12,7 @@ import '../keuangan/hitung.dart';
 import '../theme/warna_keuangan.dart';
 import '../utils/currency.dart';
 import '../utils/date.dart';
+import '../utils/identitas_anggota.dart';
 import '../utils/rincian_denda.dart';
 import 'data_laporan.dart';
 
@@ -211,6 +212,7 @@ Future<BerkasPdf> buatPdfAnggota(
   DataLaporan data,
   Baris anggota, {
   DateTime? dibuat,
+  List<Baris>? identitasAnggota,
 }) async {
   final a =
       data.anggota.where((r) => r.n('id') == anggota.n('id')).firstOrNull ??
@@ -223,12 +225,18 @@ Future<BerkasPdf> buatPdfAnggota(
       .toList();
   final rekap = data.rekapDendaAnggota(id);
   final namaBuku = data.filter.buku?.s('nama') ?? data.filter.label;
-  final judul = 'Laporan ${a.s('nama')} $namaBuku';
+  final identitas = namaAnggotaLaporan(
+    a,
+    identitasAnggota ?? await muatIdentitasAnggota(store),
+  );
+  final judul = 'Laporan $identitas $namaBuku';
+  final namaBerkas = 'Laporan ${a.s('nama')} $namaBuku';
   final dok = await _dokumen();
   dok.addPage(
     _halaman(data, judul, [
       _judul('Identitas anggota'),
-      pw.Text('${a.s('nama')} • ${a.s('kode')}'),
+      pw.Text(identitas),
+      if (a.s('no_hp').isNotEmpty) pw.Text(a.s('no_hp')),
       pw.Text(
         '${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Bergabung ${_tanggal(a.s('tanggal'))}',
       ),
@@ -332,7 +340,7 @@ Future<BerkasPdf> buatPdfAnggota(
   );
   return (
     nama:
-        '${judul.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf',
+        '${namaBerkas.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf',
     bytes: await dok.save(),
   );
 }

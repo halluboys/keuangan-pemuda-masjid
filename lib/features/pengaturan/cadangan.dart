@@ -148,17 +148,12 @@ class _CadanganState extends State<Cadangan> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Simpan salinan di luar HP',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text(
+          const BagianForm('Simpan salinan di luar HP', [
+            Text(
               'File .db mencakup pembukuan, anggota, foto dan pengaturan. '
               'File tidak dienkripsi dan tidak dilindungi PIN.',
             ),
-          ),
+          ]),
           FutureBuilder<String>(
             future: store.cadanganTerakhir(),
             builder: (context, snapshot) {
@@ -166,73 +161,68 @@ class _CadanganState extends State<Cadangan> {
               if (tanggal == null) return const SizedBox.shrink();
               final usia = store.usiaCadangan(tanggal);
               final perlu = store.perluCadangan(tanggal);
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    perlu ? Icons.warning_rounded : Icons.backup_rounded,
-                  ),
-                  title: Text(switch (usia) {
-                    null => 'Belum ada ekspor cadangan tercatat',
-                    <= 0 => 'Ekspor cadangan terakhir: hari ini',
-                    _ => 'Ekspor cadangan terakhir: $usia hari lalu',
-                  }),
-                  subtitle: perlu
-                      ? const Text('Simpan salinan baru di luar HP.')
-                      : null,
+              return KartuBaris(
+                leading: Icon(
+                  perlu ? Icons.warning_rounded : Icons.backup_rounded,
                 ),
+                title: Text(switch (usia) {
+                  null => 'Belum ada ekspor cadangan tercatat',
+                  <= 0 => 'Ekspor cadangan terakhir: hari ini',
+                  _ => 'Ekspor cadangan terakhir: $usia hari lalu',
+                }),
+                subtitle: perlu
+                    ? const Text('Simpan salinan baru di luar HP.')
+                    : null,
               );
             },
           ),
           if (sibuk) const LinearProgressIndicator(),
           const SizedBox(height: 16),
-          Text(
-            'Ekspor dan impor',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          KartuBaris(
-            leading: const Icon(Icons.download_rounded),
-            title: const Text('Ekspor ke Download'),
-            subtitle: const Text(
-              'Simpan file .db ke HP atau pilih lokasi lain',
+          BagianForm('Ekspor dan impor', [
+            KartuBaris(
+              leading: const Icon(Icons.download_rounded),
+              title: const Text('Ekspor ke Download'),
+              subtitle: const Text(
+                'Simpan file .db ke HP atau pilih lokasi lain',
+              ),
+              onTap: sibuk
+                  ? null
+                  : () => jalankan(() => ekspor(bagikan: false)),
             ),
-            onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: false)),
-          ),
-          KartuBaris(
-            leading: const Icon(Icons.share_rounded),
-            title: const Text('Kirim cadangan'),
-            subtitle: const Text(
-              'Bagikan ke Google Drive, WhatsApp, atau email',
+            KartuBaris(
+              leading: const Icon(Icons.share_rounded),
+              title: const Text('Kirim cadangan'),
+              subtitle: const Text(
+                'Bagikan ke Google Drive, WhatsApp, atau email',
+              ),
+              onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: true)),
             ),
-            onTap: sibuk ? null : () => jalankan(() => ekspor(bagikan: true)),
-          ),
-          KartuBaris(
-            leading: const Icon(Icons.upload_file_rounded),
-            title: const Text('Impor cadangan'),
-            subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
-            onTap: sibuk ? null : () => jalankan(pilihImpor),
-          ),
-          const Divider(height: 32),
-          Text(
-            'Cadangan otomatis',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const KartuBaris(
-            leading: Icon(Icons.cloud_rounded),
-            title: Text('Cadangan otomatis Android'),
-            subtitle: Text(
-              'Aktifkan cadangan Google dan kunci layar di pengaturan Android. '
-              'Gunakan akun Google yang sama saat menyiapkan HP baru. '
-              'PIN aplikasi perlu dibuat kembali di HP baru.',
+            KartuBaris(
+              leading: const Icon(Icons.upload_file_rounded),
+              title: const Text('Impor cadangan'),
+              subtitle: const Text('Pilih file dari HP atau penyimpanan awan'),
+              onTap: sibuk ? null : () => jalankan(pilihImpor),
             ),
-          ),
-          const KartuBaris(
-            leading: Icon(Icons.history_rounded),
-            title: Text('Salinan otomatis di HP ini'),
-            subtitle: Text(
-              'Dibuat saat tutup buku dan sebelum impor. '
-              'Salinan ini tidak melindungi data jika HP hilang atau rusak.',
+          ]),
+          BagianForm('Cadangan otomatis', [
+            const KartuBaris(
+              leading: Icon(Icons.cloud_rounded),
+              title: Text('Cadangan otomatis Android'),
+              subtitle: Text(
+                'Aktifkan cadangan Google dan kunci layar di pengaturan Android. '
+                'Gunakan akun Google yang sama saat menyiapkan HP baru. '
+                'PIN aplikasi perlu dibuat kembali di HP baru.',
+              ),
             ),
-          ),
+            const KartuBaris(
+              leading: Icon(Icons.history_rounded),
+              title: Text('Salinan otomatis di HP ini'),
+              subtitle: Text(
+                'Dibuat saat tutup buku dan sebelum impor. '
+                'Salinan ini tidak melindungi data jika HP hilang atau rusak.',
+              ),
+            ),
+          ]),
           FutureBuilder(
             future: salinanLokal(),
             builder: (context, data) => Column(
