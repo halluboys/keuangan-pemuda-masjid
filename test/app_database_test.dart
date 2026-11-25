@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/services/cadangan_lokal.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -27,6 +28,25 @@ void main() {
   Future<int> buka() => db.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
   Future<int> anggota(String nama) =>
       db.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
+  Future<Database> buatCadanganV2(String path) async {
+    await db.cadangkan(path);
+    final lama = await databaseFactoryFfi.openDatabase(path);
+    await lama.execute('ALTER TABLE pekerjaan DROP COLUMN versi_denda');
+    for (final kolom in [
+      'nama_pekerjaan',
+      'pemberi',
+      'upah',
+      'hari_ke',
+      'jumlah_hari',
+      'jumlah_hadir',
+      'kehadiran',
+    ]) {
+      await lama.execute('ALTER TABLE denda DROP COLUMN $kolom');
+    }
+    await lama.setVersion(2);
+    return lama;
+  }
+
   Future<int> pekerjaan(Map<int, Kehadiran> peserta, {bool finalkan = true}) =>
       db.simpanPekerjaan(
         {
@@ -36,9 +56,480 @@ void main() {
           'nominal': 10000000,
           'tanggal': hari,
         },
-        peserta,
+        {hari: peserta},
         finalkan: finalkan,
       );
+
+  test(
+    'impor memvalidasi dahulu, meminta konfirmasi, lalu membuat salinan lokal',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'cadangan-pemuda-test-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final lokal = CadanganLokal(db, folderAplikasi: () async => dir);
+      final impor = '${dir.path}/impor.db';
+      await buka();
+      await anggota('Anggota dari cadangan');
+      await db.cadangkan(impor);
+      await anggota('Anggota di perangkat');
+      final rusak = await File(
+        '${dir.path}/rusak.db',
+      ).writeAsString('bukan sqlite');
+      var konfirmasi = 0;
+      Future<void> salin() async {
+        await lokal.simpan(JenisCadanganLokal.sebelumImpor);
+      }
+
+      await expectLater(
+        db.pulihkan(
+          rusak.path,
+          konfirmasi: () async {
+            konfirmasi++;
+            return true;
+          },
+          cadangkanSebelum: salin,
+        ),
+        throwsFormatException,
+      );
+      expect(konfirmasi, 0);
+      expect(
+        await db.pulihkan(
+          impor,
+          konfirmasi: () async => false,
+          cadangkanSebelum: salin,
+        ),
+        isFalse,
+      );
+      expect(await lokal.daftar(JenisCadanganLokal.sebelumImpor), isEmpty);
+      Future<List<String>> nama() async => [
+        for (final r in await db.baca('SELECT nama FROM anggota ORDER BY id'))
+          r.s('nama'),
+      ];
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+      await expectLater(
+        db.pulihkan(
+          impor,
+          konfirmasi: () async => true,
+          cadangkanSebelum: () async => throw StateError('Penyimpanan penuh'),
+        ),
+        throwsStateError,
+      );
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+      expect(
+        await db.pulihkan(
+          impor,
+          konfirmasi: () async => true,
+          cadangkanSebelum: salin,
+        ),
+        isTrue,
+      );
+      expect(await nama(), ['Anggota dari cadangan']);
+      final salinan = (await lokal.daftar(
+        JenisCadanganLokal.sebelumImpor,
+      )).single;
+      final isiSalinan = await salinan.readAsBytes();
+      const jenis = JenisCadanganLokal.sebelumImpor;
+      for (var i = 1; i < CadanganLokal.batasSalinanImpor; i++) {
+        await lokal.simpan(jenis);
+      }
+      final lama = (await lokal.daftar(jenis)).map((f) => f.path).toSet();
+      await db.baca("""
+        CREATE TRIGGER gagal_impor BEFORE INSERT ON anggota
+        BEGIN SELECT RAISE(ABORT, 'impor gagal'); END
+        """);
+      await expectLater(
+        lokal.pulihkan(salinan.path),
+        throwsA(isA<DatabaseException>()),
+      );
+      expect(await nama(), ['Anggota dari cadangan']);
+      final setelahGagal = (await lokal.daftar(jenis)).map((f) => f.path);
+      expect(setelahGagal, containsAll(lama));
+      expect(setelahGagal, hasLength(lama.length + 1));
+      await db.baca('DROP TRIGGER gagal_impor');
+      expect(await lokal.pulihkan(salinan.path), isTrue);
+      expect(
+        await lokal.daftar(JenisCadanganLokal.sebelumImpor),
+        hasLength(CadanganLokal.batasSalinanImpor),
+      );
+      expect(await salinan.readAsBytes(), isiSalinan);
+      expect(await nama(), ['Anggota dari cadangan', 'Anggota di perangkat']);
+    },
+  );
+
+  test('salinan otomatis tutup buku tidak menandai ekspor', () async {
+    final dir = await Directory.systemTemp.createTemp('cadangan-pemuda-test-');
+    addTearDown(() => dir.delete(recursive: true));
+    final lokal = CadanganLokal(db, folderAplikasi: () async => dir);
+    final id = await buka();
+    expect(await lokal.tutupBuku(id, hari), isTrue);
+    final snapshot = await lokal.file(JenisCadanganLokal.tutupBuku);
+    expect(await snapshot.exists(), isTrue);
+    expect(await db.cadanganTerakhir(), isEmpty);
+    await buka();
+    expect(await db.bukuAktif(), isNotNull);
+    await db.pulihkan(snapshot.path);
+    expect(await db.bukuAktif(), isNull);
+    expect(db.perluCadangan(await db.cadanganTerakhir()), isTrue);
+    expect(db.perluCadangan('2026-10-02'), isTrue);
+    expect(db.perluCadangan('2026-10-03'), isFalse);
+    await db.tandaiEksporCadangan();
+    expect(await db.cadanganTerakhir(), hari);
+    expect(db.perluCadangan(await db.cadanganTerakhir()), isFalse);
+  });
+
+  test(
+    'mutasi kas mencatat semua jenis dan penerimaan setelah tutup',
+    () async {
+      final pertama = await buka();
+      final upah = await pekerjaan({
+        await anggota('Ali'): Kehadiran.hadir,
+        await anggota('Budi'): Kehadiran.tidakHadir,
+      });
+      final denda = (await db.piutang())
+          .singleWhere((r) => r.s('jenis') == 'denda')
+          .n('sumber_id');
+      await db.terima('upah', upah, hari, 800000);
+      await db.terima('denda', denda, hari, 200000);
+      await db.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi',
+        'tanggal': hari,
+        'nominal': 100000,
+      });
+      final kategori = await db.simpanKategori('Belanja', danaKas);
+      await db.catatKas('pengeluaran', {
+        'nama': 'Belanja',
+        'kategori_id': kategori,
+        'dana_id': danaKas,
+        'tanggal': hari,
+        'nominal': 50000,
+      });
+      await db.catatKas('pemindahan_dana', {
+        'dari': danaKas,
+        'ke': danaSosial,
+        'alasan': 'Uji',
+        'tanggal': hari,
+        'nominal': 30000,
+      });
+      final mutasi = await db.mutasiKas(pertama);
+      expect(
+        {for (final r in mutasi) r.s('jenis'): r.n('perubahan')},
+        {
+          'Penerimaan upah': 800000,
+          'Pembayaran denda': 200000,
+          'Pemasukan lain': 100000,
+          'Pengeluaran': -50000,
+          'Pindah dana': 0,
+        },
+      );
+      expect(
+        mutasi.singleWhere((r) => r.s('jenis') == 'Pindah dana').n('nominal'),
+        30000,
+      );
+      expect(
+        jumlah(mutasi.map((r) => r.n('perubahan'))),
+        (await db.ringkasan(pertama)).kas,
+      );
+
+      await db.tutupBuku(pertama, hari);
+      await db.terima('upah', upah, hari, 60000);
+      expect(await db.kasSetelahTutup(pertama), 60000);
+      expect((await db.mutasiKas(pertama)).length, 6);
+      final kedua = await buka();
+      expect(await db.kasSetelahTutup(pertama), 0);
+      expect((await db.mutasiKas(pertama)).length, 5);
+      expect((await db.mutasiKas(kedua)).single.n('perubahan'), 60000);
+    },
+  );
+
+  test(
+    'piutang denda yang sama dibedakan menurut hari di buku aktif dan resmi',
+    () async {
+      const kemarin = '2026-10-09';
+      final periode = await db.bukaBuku(
+        'Buku',
+        kemarin,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final hadir = await anggota('Ali');
+      final alpa = await anggota('Budi');
+      final peserta = {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir};
+      await db.simpanPekerjaan(
+        {'nama': 'Macul', 'nominal': 2000000},
+        {kemarin: peserta, hari: peserta},
+        finalkan: true,
+      );
+      Future<void> cek({bool resmi = false}) async {
+        final denda = (await db.piutang(
+          periode: periode,
+          resmi: resmi,
+        )).where((r) => r.s('jenis') == 'denda');
+        expect(
+          denda.map((r) => (r.n('hari_ke'), r.s('tanggal'), r.n('sisa'))),
+          [(1, kemarin, 1000000), (2, hari, 1000000)],
+        );
+      }
+
+      await cek();
+      await db.tutupBuku(periode, hari);
+      await cek(resmi: true);
+    },
+  );
+
+  test('grafik bulanan mencatat setiap denda di bulan hari kerjanya', () async {
+    const september = '2026-09-30';
+    final periode = await db.bukaBuku(
+      'Buku',
+      september,
+      danaBawaan,
+      namaDanaBawaan,
+    );
+    final hadir = await db.simpanAnggota({
+      'nama': 'Ali',
+      'aktif': 1,
+      'tanggal': september,
+    });
+    final alpa = await db.simpanAnggota({
+      'nama': 'Budi',
+      'aktif': 1,
+      'tanggal': september,
+    });
+    final peserta = {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir};
+    await db.simpanPekerjaan(
+      {'nama': 'Macul', 'nominal': 2000000},
+      {september: peserta, hari: peserta},
+      finalkan: true,
+    );
+    final bulan = await db.arusBulanan(periode);
+    expect(bulan.map((r) => (r.s('bulan'), r.n('masuk'))), [
+      ('2026-10', 1000000),
+      ('2026-09', 3000000),
+    ]);
+  });
+
+  test(
+    'lima dana dan dua kunci membatasi pengeluaran dan transfer pada saldo buku tertutup',
+    () async {
+      Future<int> bukaDana(
+        Map<int, int> alokasi,
+        Map<int, String> nama,
+        Set<int> kunci,
+      ) => db.bukaBuku('Dana mandiri', hari, alokasi, nama, terkunci: kunci);
+      final awal = await bukaDana(
+        {1: 4000, 2: 2000, 3: 1000, -1: 2000, -2: 1000},
+        {1: 'Kegiatan', 2: 'Sosial', 3: 'Kas', -1: 'Liburan', -2: 'Tabungan'},
+        {-1, -2},
+      );
+      final dana = await db.danaPeriode(awal);
+      final liburan = dana.singleWhere((d) => d.s('nama') == 'Liburan').n('id');
+      final tabungan = dana
+          .singleWhere((d) => d.s('nama') == 'Tabungan')
+          .n('id');
+      final kategori = await db.simpanKategori('Kategori Uji', liburan);
+      Future<int> donasi(int nominal) => db.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi/Infak',
+        'tanggal': hari,
+        'nominal': nominal,
+      });
+      Future<int> belanja(int id, int nominal) => db.catatKas('pengeluaran', {
+        'nama': 'Belanja',
+        'kategori_id': kategori,
+        'dana_id': id,
+        'tanggal': hari,
+        'nominal': nominal,
+      });
+      Future<int> pindah(int dari, int ke, int nominal) =>
+          db.catatKas('pemindahan_dana', {
+            'dari': dari,
+            'ke': ke,
+            'alasan': 'Uji',
+            'tanggal': hari,
+            'nominal': nominal,
+          });
+      await donasi(1000);
+      expect(dana.length, 5);
+      await expectLater(belanja(liburan, 1), throwsStateError);
+      await expectLater(belanja(tabungan, 1), throwsStateError);
+      await expectLater(pindah(liburan, 1, 1), throwsStateError);
+      await db.tutupBuku(awal, hari);
+      final baru = await bukaDana(
+        {1: 7000, tabungan: 3000},
+        {1: 'Kegiatan baru', tabungan: 'Tabungan'},
+        {tabungan},
+      );
+      await donasi(1000);
+      await pindah(1, tabungan, 10);
+      await belanja(tabungan, 100);
+      await expectLater(belanja(tabungan, 1), throwsStateError);
+      await pindah(liburan, 1, 200);
+      await expectLater(pindah(liburan, 1, 1), throwsStateError);
+      final ringkas = await db.ringkasan(baru);
+      expect(ringkas.dana[liburan]!.alokasi, 0);
+      expect(ringkas.dana[liburan]!.saldo, 0);
+      expect(ringkas.dana[tabungan]!.saldo, 310);
+      expect(ringkas.seimbang, isTrue);
+      expect((await db.danaPeriode(awal)).first.s('nama'), 'Kegiatan');
+    },
+  );
+
+  test(
+    'migrasi dan pemulihan v1 membawa tipe lama, hari kerja, denda, relasi, dan kunci liburan',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('pemuda-v1-');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/lama.db';
+      final lama = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 1,
+          onCreate: (db, _) async {
+            for (final sql in skema) {
+              if (sql == skemaHariPekerjaan) continue;
+              await db.execute(switch (sql) {
+                skemaPekerjaan => sql.replaceFirst(
+                  'nama TEXT NOT NULL,',
+                  'nama TEXT NOT NULL, jenis TEXT NOT NULL,',
+                ),
+                skemaPesertaPekerjaan =>
+                  '''
+              CREATE TABLE peserta_pekerjaan(pekerjaan_id INTEGER NOT NULL REFERENCES pekerjaan,
+                anggota_id INTEGER NOT NULL REFERENCES anggota, hadir TEXT NOT NULL,
+                PRIMARY KEY(pekerjaan_id,anggota_id))
+              ''',
+                indeksDendaAktif => sql.replaceFirst(
+                  'pekerjaan_id,tanggal,anggota_id',
+                  'pekerjaan_id,anggota_id',
+                ),
+                _ when sql.startsWith('CREATE TABLE persentase_periode') =>
+                  sql.replaceAll(
+                    RegExp(
+                      r'^.*(?:terkunci|alokasi_aktif).*\n',
+                      multiLine: true,
+                    ),
+                    '',
+                  ),
+                _ when sql.startsWith('CREATE TABLE denda') => sql.replaceFirst(
+                  ', tanggal TEXT NOT NULL,',
+                  ',',
+                ),
+                _ => sql,
+              });
+            }
+            await db.insert('periode_buku', {
+              'id': 1,
+              'nama': 'Lama',
+              'tanggal_buka': hari,
+            });
+            for (final e in namaDanaBawaan.entries) {
+              await db.insert('dana', {'id': e.key, 'nama': e.value});
+              await db.insert('persentase_periode', {
+                'periode_id': 1,
+                'dana_id': e.key,
+                'nama': e.value,
+                'basis_poin': danaBawaan[e.key],
+              });
+            }
+            for (final (id, nama) in [(1, 'Ali'), (2, 'Budi')]) {
+              await db.insert('anggota', {
+                'id': id,
+                'nama': nama,
+                'aktif': 1,
+                'tanggal': hari,
+                'no_hp': '',
+                'alamat': '',
+                'catatan': '',
+              });
+            }
+            await db.insert('pekerjaan', {
+              'id': 7,
+              'nama': 'Macul',
+              'jenis': 'Sawah',
+              'pemberi': '',
+              'tanggal': hari,
+              'nominal': 1000,
+              'periode_id': 1,
+              'status': 'final',
+              'catatan': '',
+              'created_at': hari,
+            });
+            await db.insert('peserta_pekerjaan', {
+              'pekerjaan_id': 7,
+              'anggota_id': 1,
+              'hadir': 'hadir',
+            });
+            await db.insert('peserta_pekerjaan', {
+              'pekerjaan_id': 7,
+              'anggota_id': 2,
+              'hadir': 'tidakHadir',
+            });
+            await db.insert('denda', {
+              'id': 9,
+              'pekerjaan_id': 7,
+              'periode_id': 1,
+              'anggota_id': 2,
+              'nominal': 1000,
+              'created_at': hari,
+            });
+            await db.insert('pembayaran_denda', {
+              'sumber_id': 9,
+              'periode_id': 1,
+              'tanggal': hari,
+              'nominal': 250,
+              'created_at': hari,
+            });
+          },
+        ),
+      );
+      await lama.close();
+      final upgrade = AppDatabase(factory: databaseFactoryFfi, path: path);
+      addTearDown(() async {
+        await upgrade.close();
+        upgrade.dispose();
+      });
+      Future<void> cek(AppDatabase tujuan) async {
+        expect(
+          (await tujuan.baca('SELECT * FROM pekerjaan')).single,
+          containsPair('nama', 'Macul'),
+        );
+        expect(
+          (await tujuan.baca('SELECT * FROM pekerjaan')).single,
+          isNot(contains('jenis')),
+        );
+        expect(
+          (await tujuan.baca(
+            'SELECT tanggal FROM hari_pekerjaan WHERE pekerjaan_id=7',
+          )).single.s('tanggal'),
+          hari,
+        );
+        expect(
+          (await tujuan.baca(
+            'SELECT tanggal FROM peserta_pekerjaan WHERE anggota_id=2',
+          )).single.s('tanggal'),
+          hari,
+        );
+        expect(
+          (await tujuan.baca(
+            'SELECT tanggal FROM denda WHERE id=9',
+          )).single.s('tanggal'),
+          hari,
+        );
+        expect(await tujuan.sisaPiutang('denda', 9), 750);
+        expect((await tujuan.danaPeriode(1)).first.n('terkunci'), 2);
+        expect(await tujuan.baca('PRAGMA foreign_key_check'), isEmpty);
+        expect(
+          (await tujuan.baca('PRAGMA foreign_keys')).single.values.single,
+          1,
+        );
+      }
+
+      await db.pulihkan(path);
+      await cek(db);
+      await cek(upgrade);
+    },
+  );
 
   test(
     'tutup buku menyimpan hak dana dan nama pemilik piutang; pelunasan tidak membagi ulang',
@@ -74,19 +565,129 @@ void main() {
     },
   );
 
+  test('koreksi pekerjaan final v2 tidak menagih denda izin', () async {
+    final dir = await Directory.systemTemp.createTemp('pemuda-v2-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/v2.db';
+    await buka();
+    final a = await anggota('Ali');
+    final b = await anggota('Budi');
+    final c = await anggota('Cahyo');
+    final peserta = {
+      a: Kehadiran.hadir,
+      b: Kehadiran.tidakHadir,
+      c: Kehadiran.izin,
+    };
+    final id = await pekerjaan(peserta);
+    final lama = await buatCadanganV2(path);
+    await lama.delete('denda', where: 'anggota_id=?', whereArgs: [c]);
+    await lama.close();
+
+    Future<void> koreksi(AppDatabase store) async {
+      final p = (await store.baca('SELECT * FROM pekerjaan')).single;
+      await store.simpanPekerjaan(
+        {...p, 'pemberi': 'Pak Amir'},
+        {hari: peserta},
+        id: id,
+        finalkan: true,
+        alasan: 'Perbarui nama pemberi kerja',
+      );
+      expect(
+        (await store.baca('SELECT pemberi FROM pekerjaan')).single.s('pemberi'),
+        'Pak Amir',
+      );
+      expect(
+        (await store.baca(
+          "SELECT anggota_id FROM denda WHERE status='aktif'",
+        )).map((r) => r.n('anggota_id')),
+        [b],
+      );
+    }
+
+    expect(await db.pulihkan(path), isTrue);
+    await koreksi(db);
+    final upgrade = AppDatabase(
+      factory: databaseFactoryFfi,
+      path: path,
+      sekarang: () => DateTime.parse(hari),
+    );
+    try {
+      await koreksi(upgrade);
+    } finally {
+      await upgrade.close();
+      upgrade.dispose();
+    }
+  });
+
   test(
-    'izin bebas denda; koreksi harus membatalkan pembayaran dahulu',
+    'upgrade dan impor v2 mempertahankan denda izin yang sudah dibukukan',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('pemuda-v2-izin-');
+      addTearDown(() => dir.delete(recursive: true));
+      final path = '${dir.path}/v2.db';
+      await buka();
+      final a = await anggota('Ali');
+      final b = await anggota('Budi');
+      final peserta = {a: Kehadiran.hadir, b: Kehadiran.izin};
+      final id = await pekerjaan(peserta);
+      await (await buatCadanganV2(path)).close();
+
+      Future<void> koreksi(AppDatabase store) async {
+        final p = (await store.baca('SELECT * FROM pekerjaan')).single;
+        final lama = (await store.baca('SELECT * FROM denda')).single;
+        expect(lama.s('nama_pekerjaan'), 'Macul');
+        expect(lama.s('pemberi'), 'Pak Amir');
+        expect(lama.s('kehadiran'), 'izin');
+        expect(lama.n('jumlah_hadir'), 1);
+        await store.simpanPekerjaan(
+          {...p, 'pemberi': 'Pak Yanto'},
+          {hari: peserta},
+          id: id,
+          finalkan: true,
+          alasan: 'Perbarui nama pemberi kerja',
+        );
+        final denda = (await store.baca(
+          "SELECT anggota_id,nominal FROM denda WHERE status='aktif'",
+        )).single;
+        expect(denda.n('anggota_id'), b);
+        expect(denda.n('nominal'), 10000000);
+      }
+
+      expect(await db.pulihkan(path), isTrue);
+      await koreksi(db);
+      final upgrade = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: path,
+        sekarang: () => DateTime.parse(hari),
+      );
+      addTearDown(() async {
+        await upgrade.close();
+        upgrade.dispose();
+      });
+      await koreksi(upgrade);
+    },
+  );
+
+  test(
+    'izin dan alpa didenda, sakit bebas; pembatalan menunggu pembayaran dibatalkan',
     () async {
       final periode = await buka();
       final a = await anggota('Ali');
       final b = await anggota('Budi');
       final c = await anggota('Cahyo');
+      final d = await anggota('Dani');
       final p = await pekerjaan({
         a: Kehadiran.hadir,
         b: Kehadiran.tidakHadir,
         c: Kehadiran.izin,
+        d: Kehadiran.sakit,
       });
-      final denda = (await db.baca('SELECT * FROM denda')).single;
+      final daftarDenda = await db.baca(
+        'SELECT * FROM denda ORDER BY anggota_id',
+      );
+      expect(daftarDenda.map((r) => r.n('anggota_id')), [b, c]);
+      expect(daftarDenda.map((r) => r.n('nominal')), [10000000, 10000000]);
+      final denda = daftarDenda.first;
       expect(denda.n('anggota_id'), b);
       expect(denda.n('nominal'), 10000000);
       final bayar = await db.terima('denda', denda.n('id'), hari, 10);
@@ -94,13 +695,13 @@ void main() {
       await db.batalkan('pembayaran_denda', bayar, 'Salah');
       await db.batalkan('pekerjaan', p, 'Salah');
       expect((await db.ringkasan(periode)).tercatat, 0);
-      expect(
-        (await db.baca('SELECT * FROM denda')).single.s('status'),
+      expect((await db.baca('SELECT * FROM denda')).map((r) => r.s('status')), [
         'batal',
-      );
+        'batal',
+      ]);
       expect(
         await db.baca("SELECT * FROM log_audit WHERE aksi='batal'"),
-        hasLength(3),
+        hasLength(4),
       );
     },
   );
@@ -118,13 +719,15 @@ void main() {
         'tanggal': '2026-10-03',
       };
       final p = await db.simpanPekerjaan(data, {
-        a: Kehadiran.hadir,
+        '2026-10-03': {a: Kehadiran.hadir},
       }, finalkan: true);
       final receipt = await db.terima('upah', p, '2026-10-05', 3000000);
       await db.terima('upah', p, '2026-10-07', 500000, hapus: 'Tidak tertagih');
       Future<int> koreksi(String tanggal) => db.simpanPekerjaan(
         {...data, 'tanggal': tanggal},
-        {a: Kehadiran.hadir},
+        {
+          tanggal: {a: Kehadiran.hadir},
+        },
         id: p,
         finalkan: true,
         alasan: 'Salah tanggal',
@@ -263,7 +866,13 @@ void main() {
           'nominal': 2000000,
           'tanggal': '2026-10-08',
         },
-        {a: Kehadiran.hadir, b: Kehadiran.hadir, c: Kehadiran.tidakHadir},
+        {
+          '2026-10-08': {
+            a: Kehadiran.hadir,
+            b: Kehadiran.hadir,
+            c: Kehadiran.tidakHadir,
+          },
+        },
         finalkan: true,
       );
       final denda = (await db.baca('SELECT id,nominal FROM denda')).single;

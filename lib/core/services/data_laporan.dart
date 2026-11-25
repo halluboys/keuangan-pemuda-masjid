@@ -58,6 +58,7 @@ class DataLaporan {
     required this.kasAwal,
     required this.dana,
     required this.pekerjaan,
+    required this.hariKerja,
     required this.pengeluaran,
     required this.pemasukan,
     required this.anggota,
@@ -77,6 +78,7 @@ class DataLaporan {
   final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
+      hariKerja,
       pengeluaran,
       pemasukan,
       anggota,
@@ -84,11 +86,20 @@ class DataLaporan {
       pembayaran,
       piutang;
 
-  int get upah => jumlah(pekerjaan.map((r) => r.n('nominal')));
+  int get upahPekerjaan => jumlah(pekerjaan.map((r) => r.n('nominal')));
+  int get upah => jumlah(
+    pekerjaan
+        .where(
+          (r) =>
+              filter.buku != null || r.s('tanggal').compareTo(filter.dari) >= 0,
+        )
+        .map((r) => r.n('nominal')),
+  );
   int get totalDenda => jumlah(denda.map((r) => r.n('nominal')));
   int get lainnya => jumlah(pemasukan.map((r) => r.n('nominal')));
   int get tercatat => upah + totalDenda + lainnya;
   int get biaya => jumlah(pengeluaran.map((r) => r.n('nominal')));
+  Map<String, int> get sisaMenurutJenis => rekapPiutang(piutang);
 
   RekapDenda rekapDendaAnggota(int id) => _rekapDenda[id] ?? const RekapDenda();
 }
@@ -97,9 +108,14 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
   AppDatabase store,
   FilterLaporan f,
 ) async {
-  final id = f.buku?.n('id');
+  final buku = f.buku;
+  final id = buku?.n('id');
   final waktuMutasi = id == null ? 'x.tanggal' : 'x.periode_id';
-  final waktuDenda = id == null ? 'p.tanggal' : 'd.periode_id';
+  final waktuBayar = buku == null
+      ? waktuMutasi
+      : 'CASE WHEN x.periode_id=? AND x.tanggal<? '
+            'THEN x.periode_id-1 ELSE x.periode_id END';
+  final waktuDenda = id == null ? 'd.tanggal' : 'd.periode_id';
   final rows = await store.baca(
     '''
     WITH batas(awal, akhir) AS (VALUES (?, ?)),
@@ -112,7 +128,7 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
     mutasi AS (
       SELECT anggota_id,waktu,nominal beban,0 bayar,0 hapus FROM denda_aktif
       UNION ALL
-      SELECT d.anggota_id,$waktuMutasi,0,x.nominal,0
+      SELECT d.anggota_id,$waktuBayar,0,x.nominal,0
       FROM pembayaran_denda x JOIN denda_aktif d ON d.id=x.sumber_id
       WHERE x.status='aktif'
       UNION ALL
@@ -127,7 +143,12 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
       SUM(CASE WHEN waktu>=awal THEN hapus ELSE 0 END) dihapus
     FROM mutasi CROSS JOIN batas WHERE waktu<=akhir GROUP BY anggota_id
     ''',
-    [id ?? f.dari, id ?? f.sampai, ?f.pekerjaan],
+    [
+      id ?? f.dari,
+      id ?? f.sampai,
+      ?f.pekerjaan,
+      if (buku != null) ...[id, buku.s('tanggal_buka')],
+    ],
   );
   return {
     for (final r in rows)
@@ -141,10 +162,11 @@ Future<Map<int, RekapDenda>> _muatRekapDenda(
 }
 
 Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
-  final id = f.buku?.n('id');
+  final buku = f.buku;
+  final id = buku?.n('id');
   final resmi = f.buku?.s('tanggal_tutup').isNotEmpty ?? false;
   final batasSumber = id == null
-      ? 'p.tanggal BETWEEN ? AND ?'
+      ? 'EXISTS (SELECT 1 FROM hari_pekerjaan h WHERE h.pekerjaan_id=p.id AND h.tanggal BETWEEN ? AND ?)'
       : 'p.periode_id=?';
   final arg = <Object?>[
     if (id == null) ...[f.dari, f.sampai] else id,
@@ -161,18 +183,31 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final kerja = await store.baca(
     """SELECT p.*,
     COALESCE((SELECT SUM(nominal) FROM penerimaan_upah WHERE sumber_id=p.id AND status='aktif' AND $batasPenerimaan),0) diterima,
-    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND hadir='hadir') hadir,
-    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND hadir='tidakHadir') absen,
-    COALESCE((SELECT SUM(nominal) FROM denda WHERE pekerjaan_id=p.id AND status='aktif'),0) denda
+    (SELECT COUNT(*) FROM hari_pekerjaan WHERE pekerjaan_id=p.id) hari
     FROM pekerjaan p WHERE p.status='final' AND $batasSumber$hanyaPekerjaan ORDER BY p.tanggal,p.id""",
     [batasPenerimaanArg, ...argPekerjaan],
   );
+  final batasHari = id == null ? 'h.tanggal BETWEEN ? AND ?' : 'p.periode_id=?';
+  final hariKerja = await store.baca(
+    """SELECT p.id pekerjaan_id,p.nama,h.tanggal,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='hadir') hadir,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='tidakHadir') absen,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='izin') izin,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='sakit') sakit,
+    COALESCE((SELECT SUM(nominal) FROM denda WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND status='aktif'),0) denda
+    FROM hari_pekerjaan h JOIN pekerjaan p ON p.id=h.pekerjaan_id
+    WHERE p.status='final' AND $batasHari$hanyaPekerjaan ORDER BY h.tanggal,p.id""",
+    argPekerjaan,
+  );
+  final batasDenda = id == null
+      ? 'd.tanggal BETWEEN ? AND ?'
+      : 'd.periode_id=?';
   final denda = await store.baca(
-    """SELECT d.*,p.nama,p.tanggal,
+    """SELECT d.*,$namaPekerjaanDenda nama,
     COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif' AND $batasPenerimaan),0) dibayar,
     COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif' AND $batasPenerimaan),0) dihapus
-    FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.status='aktif' AND $batasSumber$hanyaPekerjaan
-    ORDER BY p.tanggal,d.id""",
+    FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.status='aktif' AND $batasDenda$hanyaPekerjaan
+    ORDER BY d.tanggal,d.id""",
     [batasPenerimaanArg, batasPenerimaanArg, ...argPekerjaan],
   );
   final batas = id == null ? 'x.tanggal BETWEEN ? AND ?' : 'x.periode_id=?';
@@ -193,31 +228,30 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final lainnya = await store.baca("""SELECT x.* FROM pemasukan_lain x
     WHERE x.status='aktif' AND $batas ORDER BY x.tanggal,x.id""", arg);
 
+  final batasKas = buku == null ? batas : '$batas AND x.tanggal>=?';
+  final argKas = [...arg, if (buku != null) buku.s('tanggal_buka')];
   final pembayaran = await store.baca(
-    """SELECT x.*,p.nama,d.anggota_id FROM pembayaran_denda x
-    JOIN denda d ON d.id=x.sumber_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
-    WHERE x.status='aktif' AND $batas ORDER BY x.tanggal,x.id""",
-    arg,
+    """SELECT x.*,$namaPekerjaanDenda nama,d.anggota_id FROM pembayaran_denda x
+    JOIN denda d ON d.id=x.sumber_id
+    WHERE x.status='aktif' AND $batasKas ORDER BY x.tanggal,x.id""",
+    argKas,
   );
   final penerimaan = await store.baca(
     """SELECT x.nominal,x.periode_id,s.periode_id asal FROM penerimaan_upah x
-    JOIN pekerjaan s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batas
+    JOIN pekerjaan s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batasKas
     UNION ALL SELECT x.nominal,x.periode_id,s.periode_id FROM pembayaran_denda x
-    JOIN denda s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batas""",
-    [...arg, ...arg],
+    JOIN denda s ON s.id=x.sumber_id WHERE x.status='aktif' AND $batasKas""",
+    [...argKas, ...argKas],
   );
 
   final ringkas = id == null
       ? await store.saldoPada(f.sampai)
       : await store.ringkasan(id);
-  final kasSebelum = id == null
+  final kasSebelum = buku == null
       ? (await store.saldoPada(
           tanggalIso(DateTime.parse(f.dari).subtract(const Duration(days: 1))),
         )).kas
-      : ringkas.kas -
-            ringkas.diterima -
-            ringkas.diterimaLama +
-            ringkas.pengeluaran;
+      : await store.kasAwalBuku(buku, ringkas);
   final dana = await store.baca(
     """SELECT * FROM persentase_periode WHERE periode_id=
     (SELECT id FROM periode_buku WHERE ${id == null ? 'tanggal_buka<=?' : 'id=?'} ORDER BY id DESC LIMIT 1)
@@ -253,6 +287,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     kasAwal: kasSebelum,
     dana: dana,
     pekerjaan: kerja,
+    hariKerja: hariKerja,
     pengeluaran: keluar,
     pemasukan: lainnya,
     anggota: anggota,
@@ -282,11 +317,11 @@ Future<List<Baris>> riwayatAnggota(
 ) {
   final id = f.buku?.n('id');
   return store.baca(
-    """SELECT p.id,p.nama,p.tanggal,s.hadir,COALESCE(d.nominal,0) denda
+    """SELECT p.id,p.nama,s.tanggal,s.hadir,COALESCE(d.nominal,0) denda
     FROM peserta_pekerjaan s JOIN pekerjaan p ON p.id=s.pekerjaan_id
-    LEFT JOIN denda d ON d.pekerjaan_id=p.id AND d.anggota_id=s.anggota_id AND d.status='aktif'
-    WHERE s.anggota_id=? AND p.status='final' AND ${id == null ? 'p.tanggal BETWEEN ? AND ?' : 'p.periode_id=?'}
-    ORDER BY p.tanggal,p.id""",
+    LEFT JOIN denda d ON d.pekerjaan_id=p.id AND d.tanggal=s.tanggal AND d.anggota_id=s.anggota_id AND d.status='aktif'
+    WHERE s.anggota_id=? AND p.status='final' AND ${id == null ? 's.tanggal BETWEEN ? AND ?' : 'p.periode_id=?'}
+    ORDER BY s.tanggal,p.id""",
     [
       anggota,
       if (id == null) ...[f.dari, f.sampai] else id,

@@ -1,67 +1,96 @@
 import 'package:flutter/material.dart';
 
+const pilihanTema = {
+  ThemeMode.system: 'Sistem',
+  ThemeMode.light: 'Terang',
+  ThemeMode.dark: 'Gelap',
+};
+
+const temaBawaan = ThemeMode.light;
+
+ThemeMode bacaTema(String nilai) =>
+    ThemeMode.values.asNameMap()[nilai] ?? temaBawaan;
+
 ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
-  const hijau = Color(0xFF27593B);
-  final dasar = ColorScheme.fromSeed(seedColor: hijau, brightness: brightness);
+  const biru = Color(0xFF365E91);
+  final dasar = ColorScheme.fromSeed(seedColor: biru, brightness: brightness);
   final gelap = brightness == Brightness.dark;
   final colors = gelap
       ? dasar.copyWith(
-          primary: const Color(0xFFAAC5B2),
-          onPrimary: const Color(0xFF25382D),
-          primaryContainer: const Color(0xFF374A3E),
-          onPrimaryContainer: const Color(0xFFC9DBCE),
-          secondary: const Color(0xFFB3C4B9),
-          onSecondary: const Color(0xFF293830),
-          secondaryContainer: const Color(0xFF38443D),
-          onSecondaryContainer: const Color(0xFFCEDBD1),
-          surface: const Color(0xFF202823),
-          surfaceDim: const Color(0xFF202823),
-          surfaceBright: const Color(0xFF39443D),
-          surfaceContainerLowest: const Color(0xFF1C2420),
-          surfaceContainerLow: const Color(0xFF2A332E),
-          surfaceContainer: const Color(0xFF2E3832),
-          surfaceContainerHigh: const Color(0xFF344039),
-          surfaceContainerHighest: const Color(0xFF39443D),
-          surfaceTint: const Color(0xFFAAC5B2),
-          onSurface: const Color(0xFFE3E8E4),
-          onSurfaceVariant: const Color(0xFFBAC8BE),
-          outline: const Color(0xFF83968A),
-          outlineVariant: const Color(0xFF4B5A51),
-          error: const Color(0xFFD7ABA7),
-          onError: const Color(0xFF392827),
-          errorContainer: const Color(0xFF493735),
-          onErrorContainer: const Color(0xFFE1C1BE),
+          surface: const Color(0xFF1C1C1C),
+          surfaceDim: const Color(0xFF1C1C1C),
+          surfaceBright: const Color(0xFF383838),
+          surfaceContainerLowest: const Color(0xFF181818),
+          surfaceContainerLow: const Color(0xFF262626),
+          surfaceContainer: const Color(0xFF282828),
+          surfaceContainerHigh: const Color(0xFF2A2A2A),
+          surfaceContainerHighest: const Color(0xFF303030),
+          onSurface: const Color(0xFFE6E6E6),
+          onSurfaceVariant: const Color(0xFFAAAAAA),
+          outline: const Color(0xFF858585),
+          outlineVariant: const Color(0xFF383838),
+          primary: const Color(0xFF75B5FA),
+          onPrimary: const Color(0xFF102C4A),
         )
       : dasar.copyWith(
-          primary: hijau,
-          primaryContainer: const Color(0xFFCCE7BD),
-          onPrimaryContainer: const Color(0xFF192C22),
-          secondaryContainer: const Color(0xFFE9F5E4),
-          onSecondaryContainer: hijau,
+          primary: const Color(0xFF2966A5),
+          primaryContainer: const Color(0xFFE8F2FD),
+          onPrimaryContainer: const Color(0xFF173B63),
+          secondaryContainer: const Color(0xFFE8F2FD),
+          onSecondaryContainer: const Color(0xFF173B63),
           surface: Colors.white,
           surfaceContainerLow: Colors.white,
-          onSurface: const Color(0xFF192C22),
-          onSurfaceVariant: const Color(0xFF4F6256),
-          outline: const Color(0xFF4F6256),
-          outlineVariant: const Color(0xFFDDE7DA),
-          error: const Color(0xFF9B463B),
-          errorContainer: const Color(0xFFFFEFE7),
-          onErrorContainer: const Color(0xFF9B463B),
+          outlineVariant: const Color(0xFFD6E0EF),
         );
-  final latar = gelap ? colors.surface : const Color(0xFFF8F9F3);
+  final latar = colors.surface;
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: latar,
-    fontFamily: 'Poppins',
+    fontFamily: 'Plus Jakarta Sans',
+    textTheme: const TextTheme(
+      bodyLarge: TextStyle(fontSize: 17, height: 1.45),
+      bodyMedium: TextStyle(fontSize: 15, height: 1.45),
+      bodySmall: TextStyle(fontSize: 13, height: 1.4),
+      titleLarge: TextStyle(
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+      labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      labelSmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: latar,
       foregroundColor: colors.onSurface,
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
-        fontFamily: 'Poppins',
+        fontFamily: 'Plus Jakarta Sans',
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: colors.onSurface,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: gelap ? colors.surfaceContainerLow : colors.surface,
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      minVerticalPadding: 8,
+      subtitleTextStyle: TextStyle(
+        color: colors.onSurfaceVariant,
+        fontSize: 13,
+        height: 1.4,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -78,15 +107,15 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: gelap ? null : const Color(0xFF8DC3F7),
+        foregroundColor: gelap ? null : const Color(0xFF102C4A),
         minimumSize: const Size(0, 50),
-        backgroundColor: gelap ? const Color(0xFF446650) : null,
-        foregroundColor: gelap ? colors.onSurface : null,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: gelap ? colors.surfaceContainerLow : colors.surface,
+      fillColor: gelap ? colors.surfaceContainer : const Color(0xFFF8FAFD),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

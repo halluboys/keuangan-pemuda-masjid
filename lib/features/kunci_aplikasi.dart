@@ -196,7 +196,7 @@ class _KunciAplikasiState extends State<KunciAplikasi>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.lock_outline, size: 44),
+                  const Icon(Icons.lock_rounded, size: 44),
                   const SizedBox(height: 16),
                   Text(
                     'Buka Pemuda Masjid',
@@ -210,12 +210,12 @@ class _KunciAplikasiState extends State<KunciAplikasi>
                     const Text('PIN belum bisa diperiksa.'),
                     FilledButton(
                       onPressed: _muat,
-                      child: const Text('Coba Lagi'),
+                      child: const Text('Coba lagi'),
                     ),
                   ] else ...[
                     KolomPin(
                       controller: _isi,
-                      label: 'PIN',
+                      label: 'PIN 6 angka',
                       pesan: sisa > 0 ? 'Coba lagi dalam $sisa detik' : _pesan,
                       aktif: bisaMencoba,
                       onSubmitted: _buka,
@@ -223,7 +223,7 @@ class _KunciAplikasiState extends State<KunciAplikasi>
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: bisaMencoba ? _buka : null,
-                      child: const Text('Buka'),
+                      child: const Text('Buka aplikasi'),
                     ),
                   ],
                 ],

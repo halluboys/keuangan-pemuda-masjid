@@ -7,12 +7,143 @@ import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/services/laporan_pdf.dart';
+import 'package:pemudamasjid/core/utils/rincian_denda.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
   setUpAll(() => initializeDateFormatting('id_ID'));
+
+  test(
+    'laporan hari kedua menunjukkan denda hari itu dan tidak mencatat upah borongan dua kali',
+    () async {
+      final store = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        sekarang: () => DateTime(2026, 10, 10),
+      );
+      addTearDown(() async {
+        await store.close();
+        store.dispose();
+      });
+      final id = await store.bukaBuku(
+        'Buku lima dana',
+        '2026-10-01',
+        {1: 4000, 2: 2000, 3: 1000, -1: 2000, -2: 1000},
+        {1: 'A', 2: 'B', 3: 'C', -1: 'D', -2: 'E'},
+        terkunci: {-1, -2},
+      );
+      final anggota = [
+        for (var i = 0; i < 20; i++)
+          await store.simpanAnggota({
+            'nama': 'Anggota ${i + 1}',
+            'aktif': 1,
+            'tanggal': '2026-10-01',
+          }),
+      ];
+      final borongan = {
+        'nama': 'Macul',
+        'nominal': 2000000,
+        'pemberi': 'Pak Amir',
+      };
+      Map<int, Kehadiran> kehadiran(int hadir) => {
+        for (final (i, id) in anggota.indexed)
+          id: i < hadir ? Kehadiran.hadir : Kehadiran.tidakHadir,
+      };
+      await expectLater(
+        store.simpanPekerjaan(borongan, {
+          '2026-10-03': kehadiran(15),
+          '2026-10-06': kehadiran(0),
+        }, finalkan: true),
+        throwsStateError,
+      );
+      final pekerjaan = await store.simpanPekerjaan(borongan, {
+        '2026-10-03': kehadiran(15),
+        '2026-10-06': kehadiran(19),
+      }, finalkan: true);
+      await store.simpanPekerjaan(
+        borongan,
+        {
+          '2026-10-03': {
+            ...kehadiran(15),
+            anggota[15]: Kehadiran.izin,
+            anggota[16]: Kehadiran.sakit,
+          },
+          '2026-10-06': kehadiran(19),
+        },
+        id: pekerjaan,
+        finalkan: true,
+        alasan: 'Perbaiki status izin dan sakit',
+      );
+      final denda = await store.baca(
+        "SELECT id,tanggal,nominal FROM denda WHERE anggota_id=? AND status='aktif' ORDER BY tanggal",
+        [anggota.last],
+      );
+      expect(denda.map((d) => (d.s('tanggal'), d.n('nominal'))), [
+        ('2026-10-03', 66667),
+        ('2026-10-06', 52632),
+      ]);
+      await expectLater(
+        store.terima('denda', denda.last.n('id'), '2026-10-05', 100),
+        throwsStateError,
+      );
+      await store.terima('upah', pekerjaan, '2026-10-04', 1000000);
+      await expectLater(store.tutupBuku(id, '2026-10-05'), throwsStateError);
+      expect(
+        (await store.saldoPada('2026-10-05')).tercatat,
+        2000000 + 4 * 66667,
+      );
+      final data = await muatLaporan(store, (
+        buku: null,
+        dari: '2026-10-06',
+        sampai: '2026-10-06',
+        label: 'Hari kedua',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      expect(data.dana, hasLength(5));
+      expect(data.upah, 0);
+      expect(data.upahPekerjaan, 2000000);
+      expect(data.pekerjaan.single.s('pemberi'), 'Pak Amir');
+      expect(data.pekerjaan.single.n('id'), pekerjaan);
+      expect(data.denda.single.n('nominal'), 52632);
+      final rincian = data.denda.single;
+      expect(rincian.s('nama'), 'Macul');
+      expect(pemberiDenda(rincian), 'Pemberi kerja: Pak Amir');
+      expect(rincian.n('hari_ke'), 2);
+      expect(rincian.s('tanggal'), '2026-10-06');
+      expect(sebabDenda(rincian), 'Kehadiran: Alpa');
+      expect(
+        caraHitungDenda(rincian),
+        'Rp 2.000.000 ÷ 2 hari ÷ 19 hadir = Rp 52.632',
+      );
+      expect(
+        caraHitungDenda({...rincian, 'nominal': 50000}),
+        'Nominal sesuai catatan: Rp 50.000.',
+      );
+      expect(data.hariKerja.single.n('hadir'), 19);
+      expect(data.hariKerja.single.n('denda'), 52632);
+      expect(data.sisaMenurutJenis, {'upah': 1000000, 'denda': 319300});
+      expect(jumlah(data.sisaMenurutJenis.values), data.ringkas.piutang);
+      expect(data.rekapDendaAnggota(anggota.last).rincian.values, [
+        66667,
+        52632,
+        0,
+        0,
+        119299,
+      ]);
+      expect(data.ringkas.seimbang, isTrue);
+      final pdf = await buatPdfGlobal(data, JenisLaporan.global);
+      expect(pdf.bytes, isNotEmpty);
+      expect(
+        (await buatPdfGlobal(data, JenisLaporan.pekerjaan)).bytes,
+        isNotEmpty,
+      );
+    },
+  );
 
   test(
     'PDF resmi dan PDF anggota tetap melaporkan piutang pada saat buku ditutup',
@@ -51,7 +182,9 @@ void main() {
           'tanggal': '2026-10-03',
           'nominal': 2000000,
         },
-        {a: Kehadiran.hadir, b: Kehadiran.tidakHadir},
+        {
+          '2026-10-03': {a: Kehadiran.hadir, b: Kehadiran.tidakHadir},
+        },
         finalkan: true,
       );
       await store.terima('upah', kerja, '2026-10-03', 2000000);
@@ -148,7 +281,9 @@ void main() {
             'tanggal': tanggal,
             'nominal': upah,
           },
-          {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+          {
+            tanggal: {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+          },
           finalkan: true,
         );
       }
@@ -160,7 +295,7 @@ void main() {
       await store.terima('denda', denda, '2026-10-04', 200000);
       final baru = await store.bukaBuku(
         'Buku baru',
-        '2026-10-04',
+        '2026-10-05',
         danaBawaan,
         namaDanaBawaan,
       );
@@ -205,11 +340,13 @@ void main() {
       }
 
       final hanyaDendaLama = await laporan(
-        '2026-10-04',
+        '2026-10-05',
         '2026-10-10',
         periode: await buku(baru),
       );
-      cek(hanyaDendaLama, [1700000, 0, 200000, 100000, 1400000]);
+      cek(hanyaDendaLama, [1500000, 0, 0, 100000, 1400000]);
+      expect(hanyaDendaLama.pembayaran, isEmpty);
+      expect(hanyaDendaLama.kasAwal, 500000);
 
       await catatPekerjaan('2026-10-06', 500000);
       await store.terima('denda', denda, '2026-10-07', 400000);
@@ -226,10 +363,19 @@ void main() {
         await laporan('2026-10-01', '2026-10-04', periode: await buku(lama)),
         [0, 2000000, 300000, 0, 1700000],
       );
-      cek(
-        await laporan('2026-10-04', '2026-10-08', periode: await buku(baru)),
-        [1700000, 500000, 600000, 100000, 1500000],
+      final resmi = await laporan(
+        '2026-10-05',
+        '2026-10-08',
+        periode: await buku(baru),
       );
+      cek(resmi, [1500000, 500000, 400000, 100000, 1500000]);
+      expect(resmi.pembayaran.map((r) => r.s('tanggal')), ['2026-10-07']);
+      final pdf = await buatPdfAnggota(
+        store,
+        resmi,
+        resmi.anggota.singleWhere((a) => a.n('id') == budi),
+      );
+      expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
     },
   );
 }

@@ -17,6 +17,51 @@ void main() {
     });
   });
 
+  test(
+    'denda harian membagi total upah merata lalu membagi dengan jumlah hadir',
+    () {
+      expect(hitungDendaHarian(2000000, [15, 19]), [66667, 52632]);
+      expect(hitungDendaHarian(2000000, [19]), [105263]);
+      expect(hitungDendaHarian(2000000, [1]), [2000000]);
+      expect(hitungDendaHarian(2000000, [2]), [1000000]);
+      expect(hitungDendaHarian(2000000, [1, 2]), [1000000, 500000]);
+      expect(hitungDendaHarian(1, [1, 1]), [1, 1]);
+      expect(hitungDendaHarian(5, [3, 1]), [1, 3]);
+      expect(() => hitungDendaHarian(2000000, [15, 0]), throwsStateError);
+      expect(
+        hitungDendaPesertaHarian(1200000, [
+          {
+            1: Kehadiran.hadir,
+            2: Kehadiran.izin,
+            3: Kehadiran.sakit,
+            4: Kehadiran.tidakHadir,
+          },
+          {
+            1: Kehadiran.hadir,
+            2: Kehadiran.hadir,
+            3: Kehadiran.izin,
+            4: Kehadiran.sakit,
+          },
+        ]),
+        [
+          {2: 600000, 4: 600000},
+          {3: 300000},
+        ],
+      );
+    },
+  );
+
+  test('lima dana termasuk tanpa Kas tetap membagi seluruh rupiah', () {
+    expect(alokasiDana(101, {1: 4000, 2: 2000, 4: 1500, 5: 1500, 6: 1000}), {
+      1: 41,
+      2: 20,
+      4: 15,
+      5: 15,
+      6: 10,
+    });
+    expect(() => alokasiDana(101, {1: 4000, 2: 6001}), throwsStateError);
+  });
+
   test('alokasi atas 10 juta tercatat, bukan 8 juta diterima', () {
     final buku = hitungBuku(
       tercatat: 10000000,

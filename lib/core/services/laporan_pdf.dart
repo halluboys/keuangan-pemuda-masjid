@@ -11,9 +11,18 @@ import '../database/app_database.dart';
 import '../keuangan/hitung.dart';
 import '../utils/currency.dart';
 import '../utils/date.dart';
+import '../utils/rincian_denda.dart';
 import 'data_laporan.dart';
 
-const _warna = [PdfColors.red800, PdfColors.green700, PdfColors.indigo700];
+const _warna = [
+  PdfColors.blue800,
+  PdfColors.teal700,
+  PdfColors.indigo600,
+  PdfColors.cyan700,
+  PdfColors.deepPurple500,
+];
+
+PdfColor _warnaDana(int id) => _warna[(id - 1) % _warna.length];
 typedef BerkasPdf = ({String nama, Uint8List bytes});
 
 String _uang(int nominal) => formatRupiah(nominal);
@@ -56,18 +65,18 @@ pw.Widget _judul(String judul) => pw.Padding(
     style: pw.TextStyle(
       fontSize: 12,
       fontWeight: pw.FontWeight.bold,
-      color: PdfColors.red900,
+      color: PdfColors.blue900,
     ),
   ),
 );
 
-pw.Widget _tabel(List<String> kepala, List<List<String>> isi) => isi.isEmpty
+pw.Widget _tabel(List<String> kepala, List<List<Object>> isi) => isi.isEmpty
     ? pw.Text('Tidak ada catatan.', style: const pw.TextStyle(fontSize: 9))
     : pw.TableHelper.fromTextArray(
         headers: kepala,
         data: isi,
         border: pw.TableBorder.all(color: PdfColors.grey300, width: .4),
-        headerDecoration: const pw.BoxDecoration(color: PdfColors.red900),
+        headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
         headerStyle: pw.TextStyle(
           fontSize: 8,
           color: PdfColors.white,
@@ -77,6 +86,19 @@ pw.Widget _tabel(List<String> kepala, List<List<String>> isi) => isi.isEmpty
         cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
       );
+
+pw.Widget _warnaHadir(String label, Kehadiran status) => pw.Text(
+  label,
+  style: pw.TextStyle(
+    fontSize: 8,
+    color: switch (status) {
+      Kehadiran.hadir => PdfColors.green800,
+      Kehadiran.tidakHadir => PdfColors.red800,
+      Kehadiran.izin => PdfColors.deepOrange800,
+      Kehadiran.sakit => PdfColors.brown700,
+    },
+  ),
+);
 
 pw.Widget _tandaTangan() => pw.Padding(
   padding: const pw.EdgeInsets.only(top: 20),
@@ -109,7 +131,7 @@ pw.MultiPage _halaman(
     header: (_) => pw.Container(
       padding: const pw.EdgeInsets.only(bottom: 9),
       decoration: const pw.BoxDecoration(
-        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.red800)),
+        border: pw.Border(bottom: pw.BorderSide(color: PdfColors.blue800)),
       ),
       child: pw.Row(
         children: [
@@ -164,7 +186,7 @@ pw.MultiPage _halaman(
       else if (data.filter.buku != null)
         pw.Text(
           'SEMENTARA — periode belum ditutup',
-          style: const pw.TextStyle(fontSize: 8, color: PdfColors.red800),
+          style: const pw.TextStyle(fontSize: 8, color: PdfColors.blue800),
         )
       else
         pw.Text(
@@ -193,16 +215,6 @@ Future<BerkasPdf> buatPdfAnggota(
       .where((r) => r.n('anggota_id') == id)
       .toList();
   final rekap = data.rekapDendaAnggota(id);
-  final riwayat = [
-    for (final d in denda)
-      [
-        d.s('tanggal'),
-        'Denda — ${d.s('nama')}',
-        _uang(d.n('nominal')),
-        _uang(d.n('dibayar')),
-        _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
-      ],
-  ]..sort((a, b) => a.first.compareTo(b.first));
   final dok = await _dokumen();
   dok.addPage(
     _halaman(data, 'Laporan Anggota', [
@@ -213,13 +225,14 @@ Future<BerkasPdf> buatPdfAnggota(
       ),
       _judul('Ringkasan'),
       _tabel(
-        ['Pekerjaan', 'Hadir', 'Tidak hadir', 'Izin/sakit'],
+        ['Hari kerja', 'Hadir', 'Alpa', 'Izin', 'Sakit'],
         [
           [
             '${kerja.length}',
             '${kerja.where((r) => r.s('hadir') == Kehadiran.hadir.name).length}',
             '${kerja.where((r) => r.s('hadir') == Kehadiran.tidakHadir.name).length}',
             '${kerja.where((r) => r.s('hadir') == Kehadiran.izin.name).length}',
+            '${kerja.where((r) => r.s('hadir') == Kehadiran.sakit.name).length}',
           ],
         ],
       ),
@@ -238,20 +251,40 @@ Future<BerkasPdf> buatPdfAnggota(
             [
               _tanggal(r.s('tanggal')),
               r.s('nama'),
-              switch (r.s('hadir')) {
-                'hadir' => 'Hadir',
-                'tidakHadir' => 'Tidak Hadir',
-                _ => 'Izin/Sakit',
-              },
+              _warnaHadir(
+                teksKehadiran(r.s('hadir')),
+                Kehadiran.values.byName(r.s('hadir')),
+              ),
               _uang(r.n('denda')),
             ],
         ],
       ),
       _judul('Riwayat denda'),
       _tabel(
-        ['Tanggal', 'Keterangan', 'Dibebankan', 'Dibayar', 'Sisa'],
         [
-          for (final r in riwayat) [_tanggal(r.first), ...r.skip(1)],
+          'Hari kerja',
+          'Pekerjaan dan perhitungan',
+          'Dibebankan',
+          'Dibayar',
+          'Sisa',
+        ],
+        [
+          for (final d in denda)
+            [
+              [
+                if (d.n('hari_ke') > 0) 'Hari ke-${d.n('hari_ke')}',
+                _tanggal(d.s('tanggal')),
+              ].join('\n'),
+              [
+                d.s('nama'),
+                pemberiDenda(d),
+                sebabDenda(d),
+                caraHitungDenda(d),
+              ].join('\n'),
+              _uang(d.n('nominal')),
+              _uang(d.n('dibayar')),
+              _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
+            ],
         ],
       ),
       _judul('Pembayaran denda pada periode laporan'),
@@ -264,7 +297,7 @@ Future<BerkasPdf> buatPdfAnggota(
       ),
       pw.SizedBox(height: 10),
       pw.Text(
-        'Seluruh upah borongan masuk ke kas organisasi. Denda dihitung dari total upah ÷ jumlah anggota hadir.',
+        'Seluruh upah borongan menjadi pemasukan organisasi. Untuk pekerjaan baru, Alpa dan Izin dikenai denda; Sakit tidak. Denda per hari = (total upah ÷ jumlah hari kerja) ÷ jumlah anggota yang Hadir hari itu. Nominal pekerjaan yang sudah selesai mengikuti catatan saat dibukukan.',
         style: const pw.TextStyle(fontSize: 9),
       ),
     ], dibuat ?? DateTime.now()),
@@ -280,26 +313,46 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
   _judul('Rekap pekerjaan'),
   _tabel(
     [
-      'Tanggal',
-      'Nama / jenis',
+      'Mulai',
+      'Nama pekerjaan',
       'Pemberi kerja',
       'Upah',
       'Diterima',
-      'Hadir',
-      'Absen',
-      'Denda',
+      'Hari kerja',
     ],
     [
       for (final r in d.pekerjaan)
         [
           _tanggal(r.s('tanggal')),
-          '${r.s('nama')} / ${r.s('jenis')}',
+          r.s('nama'),
           r.s('pemberi'),
           _uang(r.n('nominal')),
           _uang(r.n('diterima')),
-          '${r.n('hadir')}',
-          '${r.n('absen')}',
-          _uang(r.n('denda')),
+          '${r.n('hari')}',
+        ],
+    ],
+  ),
+  _judul('Kehadiran dan denda per hari kerja'),
+  _tabel(
+    [
+      'Tanggal kerja',
+      'Pekerjaan',
+      'Hadir',
+      'Alpa',
+      'Izin',
+      'Sakit',
+      'Total denda',
+    ],
+    [
+      for (final hari in d.hariKerja)
+        [
+          _tanggal(hari.s('tanggal')),
+          hari.s('nama'),
+          _warnaHadir('${hari.n('hadir')}', Kehadiran.hadir),
+          _warnaHadir('${hari.n('absen')}', Kehadiran.tidakHadir),
+          _warnaHadir('${hari.n('izin')}', Kehadiran.izin),
+          _warnaHadir('${hari.n('sakit')}', Kehadiran.sakit),
+          _uang(hari.n('denda')),
         ],
     ],
   ),
@@ -350,51 +403,23 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
 
 pw.Widget _grafikDana(DataLaporan data) => pw.SizedBox(
   height: 122,
-  child: pw.Row(
-    children: [
-      pw.SizedBox(
-        width: 122,
-        child: pw.Chart(
-          grid: pw.PieGrid(),
-          datasets: [
-            for (final d in data.dana)
-              if (data.ringkas.dana[d.n('dana_id')]!.alokasi > 0)
-                pw.PieDataSet(
-                  value: data.ringkas.dana[d.n('dana_id')]!.alokasi,
-                  color: _warna[d.n('dana_id') - 1],
-                  legendPosition: pw.PieLegendPosition.none,
-                  innerRadius: 24,
-                ),
-          ],
-        ),
-      ),
-      pw.SizedBox(width: 16),
-      pw.Expanded(
-        child: pw.Column(
-          mainAxisAlignment: pw.MainAxisAlignment.center,
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            for (final d in data.dana)
-              pw.Row(
-                children: [
-                  pw.Container(
-                    width: 8,
-                    height: 8,
-                    color: _warna[d.n('dana_id') - 1],
-                  ),
-                  pw.SizedBox(width: 4),
-                  pw.Expanded(
-                    child: pw.Text(
-                      '${d.s('nama')} • ${_uang(data.ringkas.dana[d.n('dana_id')]!.alokasi)}',
-                      style: const pw.TextStyle(fontSize: 9),
-                    ),
-                  ),
-                ],
+  child: pw.Center(
+    child: pw.SizedBox(
+      width: 122,
+      child: pw.Chart(
+        grid: pw.PieGrid(),
+        datasets: [
+          for (final d in data.dana)
+            if (data.ringkas.dana[d.n('dana_id')]!.alokasi > 0)
+              pw.PieDataSet(
+                value: data.ringkas.dana[d.n('dana_id')]!.alokasi,
+                color: _warnaDana(d.n('dana_id')),
+                legendPosition: pw.PieLegendPosition.none,
+                innerRadius: 24,
               ),
-          ],
-        ),
+        ],
       ),
-    ],
+    ),
   ),
 );
 
@@ -429,7 +454,8 @@ Future<BerkasPdf> buatPdfGlobal(
                 : 'Di antaranya penerimaan dari buku lain',
             _uang(data.penerimaanLama),
           ],
-          ['Belum diterima (piutang)', _uang(r.piutang)],
+          for (final e in data.sisaMenurutJenis.entries)
+            [labelPiutang[e.key]!, _uang(e.value)],
           ['Pengeluaran aktual', _uang(data.biaya)],
           ['Uang kas nyata akhir', _uang(r.kas)],
         ],
@@ -468,6 +494,22 @@ Future<BerkasPdf> buatPdfGlobal(
         ],
       ),
       if (r.tercatat > 0 && data.dana.isNotEmpty) _grafikDana(data),
+      if (r.tercatat > 0)
+        pw.Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            for (final d in data.dana)
+              if (r.dana[d.n('dana_id')]!.alokasi > 0)
+                pw.Text(
+                  d.s('nama'),
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    color: _warnaDana(d.n('dana_id')),
+                  ),
+                ),
+          ],
+        ),
       if (!r.seimbang)
         pw.Text('Perhatian: kas, piutang dan saldo dana tidak seimbang.'),
       _judul('Daftar piutang — belum masuk kas'),
@@ -507,7 +549,7 @@ Future<BerkasPdf> buatPdfGlobal(
     isi.addAll([
       _judul('Ringkasan pekerjaan'),
       pw.Text(
-        '${data.pekerjaan.length} pekerjaan • Upah ${_uang(data.upah)} • Denda ${_uang(data.totalDenda)}',
+        '${data.pekerjaan.length} pekerjaan • Upah borongan ${_uang(data.upahPekerjaan)} • Denda ${_uang(data.totalDenda)}',
       ),
       ..._pekerjaan(data),
     ]);

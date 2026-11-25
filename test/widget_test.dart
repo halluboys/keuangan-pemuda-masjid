@@ -1,10 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/services/data_laporan.dart';
+import 'package:pemudamasjid/core/theme/app_theme.dart';
+import 'package:pemudamasjid/core/utils/currency.dart';
+import 'package:pemudamasjid/features/kas/kas.dart';
+import 'package:pemudamasjid/features/komponen.dart';
+import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
+import 'package:pemudamasjid/features/pekerjaan/pekerjaan.dart';
+import 'package:pemudamasjid/features/riwayat_dasbor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> tunggu(WidgetTester tester, bool Function() siap) async {
@@ -33,6 +43,828 @@ void main() {
     await store.close();
     store.dispose();
   });
+
+  testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
+    tester,
+  ) async {
+    final id = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      await store.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
+      final anggota = await store.simpanAnggota({
+        'nama': 'Ali',
+        'aktif': 1,
+        'tanggal': hari,
+      });
+      final kehadiran = {
+        hari: {anggota: Kehadiran.hadir},
+      };
+      final pekerjaan = await store.simpanPekerjaan({
+        'nama': 'Kerja bakti',
+        'pemberi': 'Pak Amir',
+        'nominal': 200000,
+      }, kehadiran);
+      await store.simpanPekerjaan(
+        {
+          'nama': 'Kerja bakti',
+          'pemberi': 'Pak Amir',
+          'nominal': 300000,
+          'catatan': 'Data internal: draf',
+        },
+        kehadiran,
+        id: pekerjaan,
+      );
+      return pekerjaan;
+    }))!;
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final entri = find.descendant(
+      of: find.widgetWithText(ListTile, 'ubah'),
+      matching: find.text('Pekerjaan #$id'),
+    );
+    await tunggu(tester, () => entri.evaluate().isNotEmpty);
+    await tester.tap(entri);
+    await tester.pumpAndSettle();
+    final isi = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data!;
+    expect('"status":"Berjalan"'.allMatches(isi), hasLength(2));
+    expect(isi, isNot(contains('"status":"draf"')));
+    expect(isi, contains('Data internal: draf'));
+  });
+
+  testWidgets('rincian denda batal menyimpan konteks sebelum koreksi', (
+    tester,
+  ) async {
+    final id = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      final awal = tanggalIso(
+        DateTime.parse(hari).subtract(const Duration(days: 1)),
+      );
+      await store.bukaBuku('Buku', awal, danaBawaan, namaDanaBawaan);
+      Future<int> anggota(String nama) =>
+          store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': awal});
+      final ali = await anggota('Ali');
+      final budi = await anggota('Budi');
+      final pekerjaan = await store.simpanPekerjaan(
+        {'nama': 'Macul', 'pemberi': 'Pak Amir', 'nominal': 2000000},
+        {
+          awal: {ali: Kehadiran.hadir, budi: Kehadiran.hadir},
+          hari: {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+        },
+        finalkan: true,
+      );
+      final denda = (await store.baca('SELECT id FROM denda')).single.n('id');
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih kebun', 'pemberi': 'Pak Yanto', 'nominal': 1500000},
+        {
+          hari: {ali: Kehadiran.hadir, budi: Kehadiran.hadir},
+        },
+        id: pekerjaan,
+        finalkan: true,
+        alasan: 'Perbaiki data pekerjaan dan kehadiran',
+      );
+      return denda;
+    }))!;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailPiutang(store: store, jenis: 'denda', id: id),
+      ),
+    );
+    await tunggu(
+      tester,
+      () => find.text('Pembayaran denda').evaluate().isNotEmpty,
+    );
+    expect(find.text('Macul'), findsOneWidget);
+    expect(find.text('Pemberi kerja: Pak Amir'), findsOneWidget);
+    expect(
+      find.text('Hari ke-2, ${tanggalTeks(store.hariIni)}'),
+      findsOneWidget,
+    );
+    expect(find.text('Kehadiran: Alpa'), findsOneWidget);
+    expect(
+      find.text('Rp 2.000.000 ÷ 2 hari ÷ 1 hadir = Rp 1.000.000'),
+      findsOneWidget,
+    );
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(find.text('Kehadiran: Hadir'), findsNothing);
+  });
+
+  testWidgets('rincian draf menambah dan mengedit kehadiran per hari', (
+    tester,
+  ) async {
+    final (buku, id) = (await tester.runAsync(() async {
+      final pertama = tanggalIso(
+        DateTime.parse(store.hariIni).subtract(const Duration(days: 2)),
+      );
+      final kedua = tanggalIso(
+        DateTime.parse(store.hariIni).subtract(const Duration(days: 1)),
+      );
+      final buku = await store.bukaBuku(
+        'Buku',
+        pertama,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      Future<int> anggota(String nama) =>
+          store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': pertama});
+      final ali = await anggota('Ali');
+      final budi = await anggota('Budi');
+      final id = await store.simpanPekerjaan(
+        {'nama': 'Kerja bakti', 'pemberi': 'Pak Hasan', 'nominal': 900000},
+        {
+          pertama: {ali: Kehadiran.hadir, budi: Kehadiran.hadir},
+          kedua: {ali: Kehadiran.izin, budi: Kehadiran.hadir},
+        },
+      );
+      return (
+        (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+          buku,
+        ])).single,
+        id,
+      );
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DaftarPekerjaan(store: store, buku: [buku]),
+        ),
+      ),
+    );
+    final nama = find.text('Kerja bakti');
+    await tunggu(tester, () => nama.evaluate().isNotEmpty);
+    expect(find.textContaining('Pemberi kerja: Pak Hasan'), findsOneWidget);
+    expect(find.text('Berjalan'), findsOneWidget);
+    expect(find.text('Draf'), findsNothing);
+    await tester.tap(nama);
+    final tambah = find.text('Tambah hari kerja');
+    await tunggu(tester, () => tambah.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
+    expect(find.text('Berjalan'), findsOneWidget);
+    expect(find.text('Draf'), findsNothing);
+    expect(
+      find.text(
+        'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Rp 450.000 per orang'), findsOneWidget);
+    await tester.tap(tambah);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
+    final barisBudi = find.ancestor(
+      of: find.text('Budi'),
+      matching: find.byType(ListTile),
+    );
+    Finder statusBudi(String status) =>
+        find.descendant(of: barisBudi, matching: find.text(status));
+    expect(statusBudi('Hadir'), findsOneWidget);
+    await tester.tap(find.text('Budi'));
+    await tester.pump();
+    expect(statusBudi('Alpa'), findsOneWidget);
+    await tester.tap(find.text('Simpan kehadiran'));
+    final gulirRincian = find.descendant(
+      of: find.byType(DetailPekerjaan),
+      matching: find.byType(Scrollable),
+    );
+    await tunggu(
+      tester,
+      () =>
+          tambah.hitTestable().evaluate().isNotEmpty &&
+          find.text('3 hari kerja').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    await tunggu(tester, () => gulirRincian.evaluate().length == 1);
+    final hariTiga = find.text('Hari 3');
+    await tester.scrollUntilVisible(hariTiga, 120, scrollable: gulirRincian);
+    expect(find.text('Rp 450.000 per orang'), findsNothing);
+    expect(find.text('Rp 300.000 per orang'), findsNWidgets(2));
+    final kartu = find.ancestor(of: hariTiga, matching: find.byType(Card));
+    final edit = find.descendant(of: kartu, matching: find.text('Edit'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
+    await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
+    expect(statusBudi('Alpa'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    final kembali = find.byType(BackButton).hitTestable();
+    await tunggu(tester, () => kembali.evaluate().length == 1);
+    await tester.tap(kembali);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tunggu(
+      tester,
+      () => find.text('Simpan kehadiran').evaluate().isEmpty,
+    );
+    expect(
+      (await tester.runAsync(() => store.baca('SELECT id FROM denda')))!,
+      isEmpty,
+    );
+    final selesai = find.text('Tandai selesai');
+    await tester.scrollUntilVisible(selesai, -120, scrollable: gulirRincian);
+    await tester.tap(selesai.hitTestable());
+    await tester.pumpAndSettle();
+    final konfirmasiSelesai = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Tandai selesai'),
+    );
+    await tester.tap(konfirmasiSelesai);
+    await tester.pumpAndSettle();
+    await tunggu(tester, () => selesai.evaluate().isEmpty);
+    await tester.scrollUntilVisible(
+      find.text('Penerimaan upah'),
+      -120,
+      scrollable: gulirRincian,
+    );
+    expect(find.text('Edit'), findsNothing);
+    final denda = (await tester.runAsync(
+      () => store.baca(
+        'SELECT * FROM denda WHERE pekerjaan_id=? ORDER BY tanggal',
+        [id],
+      ),
+    ))!;
+    expect(denda.map((r) => r.n('nominal')), [300000, 300000]);
+    expect(denda.last.s('tanggal'), store.hariIni);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final finalkan in [false, true]) {
+    testWidgets(
+      'form menyimpan perubahan pekerjaan ${finalkan ? 'final' : 'draf'}',
+      (tester) async {
+        final (buku, pekerjaan) = (await tester.runAsync(() async {
+          final hari = store.hariIni;
+          await store.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
+          Future<int> anggota(String nama) =>
+              store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
+          final ali = await anggota('Ali');
+          final budi = await anggota('Budi');
+          final id = await store.simpanPekerjaan(
+            {'nama': 'Kerja bakti', 'pemberi': 'Pak Hasan', 'nominal': 900000},
+            {
+              hari: {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+            },
+            finalkan: finalkan,
+          );
+          return (
+            (await store.bukuAktif())!,
+            (await store.baca('SELECT * FROM pekerjaan WHERE id=?', [
+              id,
+            ])).single,
+          );
+        }))!;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => bukaHalaman(
+                    context,
+                    FormPekerjaan(store: store, buku: buku, awal: pekerjaan),
+                  ),
+                  child: const Text('Buka formulir'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Buka formulir'));
+        final simpan = find.text(
+          finalkan ? 'Simpan koreksi' : 'Simpan perubahan',
+        );
+        await tunggu(tester, () => simpan.evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+        final fields = find.byType(TextFormField);
+        await tester.enterText(fields.first, 'Bersih masjid');
+        await tester.enterText(fields.at(1), 'Pak Amir');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        final sakit = find.widgetWithText(ChoiceChip, 'Sakit').last;
+        await tester.ensureVisible(sakit);
+        await tester.pumpAndSettle();
+        await tester.tap(sakit);
+        await tester.pumpAndSettle();
+        if (finalkan) {
+          await tester.tap(simpan);
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text('Alasan koreksi wajib diisi.'),
+            ),
+            findsOneWidget,
+          );
+          final alasan = find.widgetWithText(TextFormField, 'Alasan koreksi');
+          expect(alasan.hitTestable(), findsOneWidget);
+          await tester.enterText(alasan, 'Koreksi kehadiran');
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(simpan);
+        if (finalkan) {
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Terapkan koreksi'));
+        }
+        await tunggu(
+          tester,
+          () => find.text('Buka formulir').evaluate().isNotEmpty,
+        );
+        await tester.pumpAndSettle();
+        final hasil = (await tester.runAsync(
+          () async => (
+            (await store.baca(
+              'SELECT nama,pemberi,status FROM pekerjaan',
+            )).single,
+            (await store.baca(
+              'SELECT hadir FROM peserta_pekerjaan ORDER BY anggota_id',
+            )).last,
+          ),
+        ))!;
+        expect(hasil.$1, {
+          'nama': 'Bersih masjid',
+          'pemberi': 'Pak Amir',
+          'status': finalkan ? 'final' : 'draf',
+        });
+        expect(hasil.$2.s('hadir'), 'sakit');
+      },
+    );
+  }
+
+  testWidgets('tambah hari tetap membuka kalender jika buku dibuka hari ini', (
+    tester,
+  ) async {
+    final (buku, id) = (await tester.runAsync(() async {
+      final idBuku = await store.bukaBuku(
+        'Buku',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final id = await store.simpanPekerjaan(
+        {'nama': 'Draf', 'nominal': 400000},
+        {store.hariIni: {}},
+      );
+      return (
+        (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+          idBuku,
+        ])).single,
+        id,
+      );
+    }))!;
+    final tambah = find.text('Tambah hari kerja');
+    for (final (i, layar) in [
+      DetailPekerjaan(store: store, buku: buku, id: id),
+      FormPekerjaan(store: store, buku: buku),
+    ].indexed) {
+      await tester.pumpWidget(MaterialApp(key: ValueKey(i), home: layar));
+      await tunggu(tester, () => tambah.evaluate().isNotEmpty);
+      if (layar is FormPekerjaan) {
+        expect(find.text('Simpan (berjalan)'), findsOneWidget);
+        expect(find.text('Simpan & tandai selesai'), findsOneWidget);
+      }
+      await tester.ensureVisible(tambah);
+      await tester.pumpAndSettle();
+      await tester.tap(tambah);
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tanggal sudah digunakan'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('kolom manual mengapitalkan huruf pertama dari teks tempelan', (
+    tester,
+  ) async {
+    var nilai = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: kolom('Nama pekerjaan', '', (v) => nilai = v)),
+      ),
+    );
+    await tester.enterText(find.byType(TextFormField), '  3. kerja bakti');
+    expect(nilai, '  3. Kerja bakti');
+  });
+
+  testWidgets('Beranda membuka piutang menurut jenis dan riwayat dana buku', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku dasbor',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final hadir = await store.simpanAnggota({
+        'nama': 'Ahmad',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      final alpa = await store.simpanAnggota({
+        'nama': 'Budi',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 2000000},
+        {
+          store.hariIni: {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir},
+        },
+        finalkan: true,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(
+      tester,
+      () => find.text('Piutang pemberi kerja').evaluate().isNotEmpty,
+    );
+    expect(find.text('Simpan cadangan di luar HP'), findsNothing);
+    await tester.tap(find.byTooltip('Pengaturan'));
+    await tunggu(tester, () => find.text('Cadangan').evaluate().isNotEmpty);
+    await tester.ensureVisible(find.text('Cadangan'));
+    await tester.tap(find.text('Cadangan'));
+    await tunggu(
+      tester,
+      () =>
+          find.text('Belum ada ekspor cadangan tercatat').evaluate().isNotEmpty,
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final kas = find.text('Uang kas nyata');
+    await tester.ensureVisible(kas);
+    await tester.tap(kas);
+    await tunggu(
+      tester,
+      () => find.text('Saldo kas awal').evaluate().isNotEmpty,
+    );
+    expect(find.text('Saldo kas akhir'), findsOneWidget);
+    expect(find.text('Belum ada mutasi kas.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    for (final (label, nama, lain) in [
+      ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
+      ('Piutang anggota', 'Budi', 'Pak Hasan'),
+    ]) {
+      final kartu = find.text(label);
+      await tester.ensureVisible(kartu);
+      await tester.tap(kartu);
+      await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
+      expect(find.text(lain), findsNothing);
+      if (label == 'Piutang anggota') {
+        final hari = find.textContaining('Hari ke-1,');
+        expect(hari, findsOneWidget);
+        expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
+        expect(find.text('Kehadiran: Alpa'), findsOneWidget);
+        expect(
+          find.text('Rp 2.000.000 ÷ 1 hari ÷ 1 hadir = Rp 2.000.000'),
+          findsOneWidget,
+        );
+        await tester.tap(hari);
+        await tunggu(
+          tester,
+          () => find.text('Pembayaran denda').evaluate().isNotEmpty,
+        );
+        await tunggu(tester, () => hari.evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    final dana = find.text(namaDanaBawaan[danaKegiatan]!);
+    await tester.ensureVisible(dana);
+    await tester.pumpAndSettle();
+    await tester.tap(dana);
+    await tunggu(
+      tester,
+      () => find.text('Alokasi pemasukan buku ini').evaluate().isNotEmpty,
+    );
+    expect(find.text('Buku dasbor'), findsWidgets);
+  });
+
+  testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (
+    tester,
+  ) async {
+    const tutup = '2024-10-10';
+    const jeda = '2024-10-11';
+    const buka = '2024-10-12';
+    final buku = (await tester.runAsync(() async {
+      final pertama = await store.bukaBuku(
+        'Buku lama',
+        tutup,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final anggota = await store.simpanAnggota({
+        'nama': 'Ahmad',
+        'aktif': 1,
+        'tanggal': tutup,
+      });
+      final upah = await store.simpanPekerjaan(
+        {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 2000000},
+        {
+          tutup: {anggota: Kehadiran.hadir},
+        },
+        finalkan: true,
+      );
+      await store.terima('upah', upah, tutup, 200000);
+      await store.tutupBuku(pertama, tutup);
+      final penerimaan = await store.terima('upah', upah, jeda, 300000);
+      final kedua = await store.bukaBuku(
+        'Buku baru',
+        buka,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final pindah = (await store.baca(
+        'SELECT periode_id,tanggal FROM penerimaan_upah WHERE id=?',
+        [penerimaan],
+      )).single;
+      expect(pindah, {'periode_id': kedua, 'tanggal': jeda});
+      await store.terima('upah', upah, buka, 125000);
+      await store.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi',
+        'tanggal': '2024-10-13',
+        'nominal': 25000,
+      });
+      return store.bukuAktif();
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RiwayatKas(store: store, buku: buku),
+        ),
+      ),
+    );
+    await tunggu(
+      tester,
+      () => find.text('Saldo kas awal').evaluate().isNotEmpty,
+    );
+    final awal = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Saldo kas awal'),
+    );
+    final akhir = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Saldo kas akhir'),
+    );
+    expect((awal.trailing! as Text).data, 'Rp 500.000');
+    expect((akhir.trailing! as Text).data, 'Rp 650.000');
+    final laporan = (await tester.runAsync(
+      () => muatLaporan(store, (
+        buku: buku,
+        dari: buka,
+        sampai: '2024-10-13',
+        label: 'Buku baru',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      )),
+    ))!;
+    expect(formatRupiah(laporan.kasAwal), (awal.trailing! as Text).data);
+    expect(laporan.penerimaanLama, 125000);
+    expect(
+      laporan.kasAwal +
+          laporan.sudahDiterima +
+          laporan.penerimaanLama -
+          laporan.ringkas.pengeluaran,
+      laporan.ringkas.kas,
+    );
+    expect(find.textContaining('Saldo: Rp 625.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 650.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
+    await tester.tap(find.text('Penerimaan sebelum buka buku'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('11 Oktober 2024'), findsOneWidget);
+    expect(find.text('+Rp 300.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
+  });
+
+  testWidgets('kartu beraksen tidak menumpuk pada 360 dp dan teks 130%', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    const judul = 'Piutang pemberi kerja';
+    const rincian = 'Pemeliharaan halaman Masjid Al-Ikhlas';
+    const jumlah = 'Rp 12.345.678.900';
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: temaPemuda(brightness: brightness),
+          home: Scaffold(
+            body: ListView(
+              children: const [
+                KartuBaris(
+                  aksen: WarnaKartu.upah,
+                  title: Text(judul),
+                  subtitle: Text(rincian),
+                  trailing: Text(jumlah),
+                ),
+                KartuBaris(
+                  aksen: WarnaKartu.denda,
+                  title: Text('Piutang anggota'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final kartu = find.byType(Card);
+      Rect batasKartu(Finder kartu) => tester.getRect(
+        find.descendant(of: kartu, matching: find.byType(Material)).first,
+      );
+      final rect = batasKartu(kartu.first);
+      final title = tester.getRect(find.text(judul));
+      final subtitle = tester.getRect(find.text(rincian));
+      final nominal = tester.getRect(find.text(jumlah));
+      expect(title.bottom, lessThanOrEqualTo(subtitle.top));
+      expect(subtitle.bottom, lessThan(nominal.top));
+      expect(rect.contains(nominal.bottomRight), isTrue);
+      expect(batasKartu(kartu.last).top - rect.bottom, 8);
+      expect(find.byIcon(WarnaKartu.upah.ikon), findsOneWidget);
+      expect(find.byIcon(WarnaKartu.denda.ikon), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku kas',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(
+      tester,
+      () => find.text('Pemasukan tercatat').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Kas'));
+    await tunggu(
+      tester,
+      () => find.text('Belum ada transaksi yang sesuai.').evaluate().isNotEmpty,
+    );
+    for (final label in [
+      'Pengeluaran',
+      'Denda',
+      'Piutang',
+      'Pemasukan',
+      'Pindah dana',
+      'Kegiatan',
+    ]) {
+      final pilih = find.widgetWithText(OutlinedButton, label);
+      expect(pilih.hitTestable(), findsOneWidget);
+      expect(tester.getRect(pilih).right, lessThanOrEqualTo(360));
+      final teks = find.descendant(of: pilih, matching: find.text(label));
+      final paragraf = tester.renderObject<RenderParagraph>(teks);
+      final batas = tester.getRect(pilih);
+      for (var i = 0; i < label.length; i++) {
+        if (label[i] == ' ') continue;
+        final kotak = paragraf
+            .getBoxesForSelection(
+              TextSelection(baseOffset: i, extentOffset: i + 1),
+            )
+            .single
+            .toRect();
+        expect(batas.contains(paragraf.localToGlobal(kotak.topLeft)), isTrue);
+        expect(
+          batas.contains(paragraf.localToGlobal(kotak.bottomRight)),
+          isTrue,
+        );
+      }
+    }
+    expect(find.byTooltip('Tambah pengeluaran'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Terang tetap putih saat sistem gelap dan pilihan Gelap bertahan saat dibuka kembali',
+    (tester) async {
+      tester.binding.platformDispatcher.platformBrightnessTestValue =
+          Brightness.dark;
+      addTearDown(
+        tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+      );
+      await tester.runAsync(() async {
+        await store.simpanOrganisasi('Pemuda Masjid', '', null);
+        await store.bukaBuku(
+          'Aktif',
+          store.hariIni,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+      });
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () => find.byTooltip('Pengaturan').evaluate().isNotEmpty,
+      );
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+        ThemeMode.light,
+      );
+      final beranda = tester.element(find.byTooltip('Pengaturan'));
+      expect(Theme.of(beranda).brightness, Brightness.light);
+      expect(Theme.of(beranda).scaffoldBackgroundColor, Colors.white);
+      expect(Theme.of(beranda).appBarTheme.backgroundColor, Colors.white);
+      await tester.tap(find.byTooltip('Pengaturan'));
+      await tunggu(tester, () => find.text('Tema').evaluate().isNotEmpty);
+      expect(find.text('Terang'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tema'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gelap'));
+      await tunggu(
+        tester,
+        () =>
+            tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode ==
+            ThemeMode.dark,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () =>
+            tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode ==
+            ThemeMode.dark,
+      );
+      await tunggu(
+        tester,
+        () => find.text('Pemasukan tercatat').evaluate().isNotEmpty,
+      );
+      await tester.pumpAndSettle();
+      final gelap = Theme.of(tester.element(find.byTooltip('Pengaturan')));
+      expect(gelap.scaffoldBackgroundColor, const Color(0xFF1C1C1C));
+    },
+  );
+
+  testWidgets(
+    'alokasi lima dana menyisakan persentase dan tidak bisa melampaui 100%',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: FormBuku(store: store)));
+      final tambah = find.text('Tambah dana');
+      Finder persen(int i) =>
+          find.widgetWithText(TextFormField, 'Persentase dana $i (%)');
+      await tunggu(tester, () => persen(1).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.enterText(persen(1), '20');
+      await tester.pump();
+      expect(find.text('Sisa persentase: 20%'), findsOneWidget);
+      await tester.ensureVisible(tambah);
+      await tester.pumpAndSettle();
+      await tester.tap(tambah);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(tambah);
+      await tester.pumpAndSettle();
+      await tester.tap(tambah);
+      await tester.pumpAndSettle();
+      expect(persen(5), findsOneWidget);
+      await tester.ensureVisible(persen(4));
+      await tester.enterText(persen(4), '12');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(persen(5));
+      await tester.enterText(persen(5), '9');
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: persen(5),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .controller
+            .text,
+        '0',
+      );
+      final simpan = find.widgetWithText(FilledButton, 'Buka buku');
+      expect(tester.widget<FilledButton>(simpan).onPressed, isNull);
+      await tester.enterText(persen(5), '8');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(simpan).onPressed, isNotNull);
+    },
+  );
 
   testWidgets('tombol tambah kas tidak tampil saat melihat buku lama', (
     tester,
@@ -167,7 +999,80 @@ void main() {
   });
 
   testWidgets(
-    'tab anggota menawarkan formulir anggota dan tab pekerjaan tersedia',
+    'label navigasi tetap utuh satu baris pada 360 dp dan teks 130%',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      await tester.runAsync(() async {
+        await (FontLoader('Plus Jakarta Sans')..addFont(
+              rootBundle.load(
+                'assets/fonts/plus_jakarta_sans/PlusJakartaSans-SemiBold.ttf',
+              ),
+            ))
+            .load();
+        await store.simpanOrganisasi('Pemuda Masjid', '', null);
+        await store.bukaBuku(
+          'Buku pertama',
+          store.hariIni,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+      });
+      await tester.pumpWidget(PemudaMasjidApp(store: store));
+      await tunggu(
+        tester,
+        () => find.byType(NavigationBar).evaluate().isNotEmpty,
+      );
+      for (final label in [
+        'Beranda',
+        'Anggota',
+        'Pekerjaan',
+        'Kas',
+        'Laporan',
+      ]) {
+        final teks = find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+        final paragraf = tester.renderObject<RenderParagraph>(teks);
+        final kotak = paragraf
+            .getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: label.length),
+            )
+            .single;
+        final tujuan = find.ancestor(
+          of: teks,
+          matching: find.byType(NavigationDestination),
+        );
+        final batas = tester.getRect(tujuan);
+        expect(
+          paragraf.localToGlobal(kotak.toRect().topLeft).dx,
+          greaterThanOrEqualTo(batas.left),
+        );
+        expect(
+          paragraf.localToGlobal(kotak.toRect().bottomRight).dx,
+          lessThanOrEqualTo(batas.right),
+        );
+        expect(
+          paragraf.getBoxesForSelection(
+            TextSelection(
+              baseOffset: label.length - 1,
+              extentOffset: label.length,
+            ),
+          ),
+          hasLength(1),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'kembali menutup formulir, lalu membuka Beranda dari tab Anggota',
     (tester) async {
       await tester.runAsync(() async {
         await store.simpanOrganisasi('Pemuda Masjid', '', null);
@@ -194,6 +1099,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Alamat (opsional)'), findsOneWidget);
       expect(find.text('Nama lengkap'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tunggu(
+        tester,
+        () => find.byTooltip('Tambah anggota').evaluate().isNotEmpty,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        1,
+      );
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tunggu(
+        tester,
+        () => find.text('Buku pertama').evaluate().isNotEmpty,
+      );
+      expect(
+        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+        0,
+      );
     },
   );
 }

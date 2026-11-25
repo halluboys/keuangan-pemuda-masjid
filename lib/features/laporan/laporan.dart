@@ -65,7 +65,7 @@ class _LaporanState extends State<Laporan> {
         buku: b,
         dari: dari,
         sampai: sampai,
-        label: '${b.s('nama')} • ${tanggalTeks(dari)} – ${tanggalTeks(sampai)}',
+        label: '${b.s('nama')} (${tanggalTeks(dari)} – ${tanggalTeks(sampai)})',
         pekerjaan: _jenis == JenisLaporan.pekerjaan
             ? widget.pekerjaan ?? _pekerjaan
             : null,
@@ -135,11 +135,14 @@ class _LaporanState extends State<Laporan> {
       ),
       await widget.store.baca('SELECT * FROM dana ORDER BY id'),
       await widget.store.baca(
+        'SELECT * FROM persentase_periode ORDER BY dana_id',
+      ),
+      await widget.store.baca(
         'SELECT k.*,p.nama buku FROM kegiatan k JOIN periode_buku p ON p.id=k.periode_id ORDER BY k.nama',
       ),
     ),
     builder: (context, data) {
-      final (anggota, kerja, kategori, dana, kegiatan) = data;
+      final (anggota, kerja, kategori, dana, danaPeriode, kegiatan) = data;
       final f = _filter();
       final orang =
           widget.anggota ??
@@ -175,6 +178,7 @@ class _LaporanState extends State<Laporan> {
               }
               _pekerjaan = null;
               _kegiatan = null;
+              _dana = null;
             }),
           ),
           if (_rentang == _Rentang.buku)
@@ -186,6 +190,7 @@ class _LaporanState extends State<Laporan> {
                 _periode = v;
                 _pekerjaan = null;
                 _kegiatan = null;
+                _dana = null;
               }),
             )
           else ...[
@@ -212,10 +217,10 @@ class _LaporanState extends State<Laporan> {
           if (_jenis == JenisLaporan.anggota && widget.anggota == null)
             pilih('Anggota', _orang, {
               for (final a in anggota)
-                a.n('id'): '${a.s('nama')} • ${a.s('kode')}',
+                a.n('id'): '${a.s('nama')} (${a.s('kode')})',
             }, (v) => setState(() => _orang = v)),
           if (orang != null && _jenis == JenisLaporan.anggota)
-            Text('${orang.s('nama')} • ${orang.s('kode')}'),
+            KeteranganBaris([orang.s('nama'), orang.s('kode')]),
           if (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null)
             pilih(
               'Pekerjaan',
@@ -237,7 +242,7 @@ class _LaporanState extends State<Laporan> {
                   0: 'Semua kegiatan',
                   for (final k in kegiatan)
                     if (periode == null || k.n('periode_id') == periode)
-                      k.n('id'): '${k.s('nama')} • ${k.s('buku')}',
+                      k.n('id'): '${k.s('nama')} (${k.s('buku')})',
                 },
                 (v) => setState(() => _kegiatan = v == 0 ? null : v),
               ),
@@ -252,13 +257,17 @@ class _LaporanState extends State<Laporan> {
             ),
             pilih('Dana', _dana ?? 0, {
               0: 'Semua dana',
-              for (final d in dana) d.n('id'): d.s('nama'),
+              if (periode == null)
+                for (final d in dana) d.n('id'): d.s('nama')
+              else
+                for (final d in danaPeriode)
+                  if (d.n('periode_id') == periode) d.n('dana_id'): d.s('nama'),
             }, (v) => setState(() => _dana = v == 0 ? null : v)),
           ],
           Text(f.label),
           const SizedBox(height: 12),
           FilledButton.icon(
-            icon: const Icon(Icons.preview_outlined),
+            icon: const Icon(Icons.preview_rounded),
             label: const Text('Pratinjau laporan'),
             onPressed: _jenis == JenisLaporan.anggota && orang == null
                 ? null
@@ -400,57 +409,65 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     : 'Sementara — periode belum ditutup',
               ),
               if (global) ...[
-                ListTile(
+                KartuBaris(
                   title: const Text('Pemasukan tercatat'),
                   trailing: Text(formatRupiah(data.tercatat)),
                 ),
-                ListTile(
+                KartuBaris(
                   title: const Text('Uang kas nyata'),
                   trailing: Text(formatRupiah(data.ringkas.kas)),
                 ),
-                ListTile(
-                  title: const Text('Piutang (belum masuk kas)'),
-                  trailing: Text(formatRupiah(data.ringkas.piutang)),
-                ),
+                for (final e in data.sisaMenurutJenis.entries)
+                  KartuBaris(
+                    title: Text(labelPiutang[e.key]!),
+                    trailing: Text(formatRupiah(e.value)),
+                  ),
                 for (final d in data.dana)
-                  ListTile(
+                  KartuBaris(
                     title: Text(d.s('nama')),
                     trailing: Text(
                       formatRupiah(data.ringkas.dana[d.n('dana_id')]!.saldo),
                     ),
                   ),
                 for (final r in data.piutang)
-                  ListTile(
+                  KartuBaris(
                     title: Text(r.s('pihak')),
                     subtitle: Text(r.s('nama')),
                     trailing: Text(formatRupiah(r.n('sisa'))),
                   ),
               ],
               if (global || kerja)
-                ListTile(
+                KartuBaris(
                   title: Text('${data.pekerjaan.length} pekerjaan'),
-                  trailing: Text(formatRupiah(data.upah)),
+                  trailing: Text(
+                    formatRupiah(kerja ? data.upahPekerjaan : data.upah),
+                  ),
                 ),
               if (global || jenis == JenisLaporan.pengeluaran)
-                ListTile(
+                KartuBaris(
                   title: Text('${data.pengeluaran.length} pengeluaran'),
                   trailing: Text(formatRupiah(data.biaya)),
                 ),
               if (kerja)
-                for (final p in data.pekerjaan)
-                  ListTile(
+                for (final p in data.hariKerja)
+                  KartuBaris(
                     title: Text(p.s('nama')),
-                    subtitle: Text(tanggalTeks(p.s('tanggal'))),
+                    subtitle: KeteranganBaris([
+                      tanggalTeks(p.s('tanggal')),
+                      'Hadir: ${p.n('hadir')}, Alpa: ${p.n('absen')}',
+                      'Izin: ${p.n('izin')}, Sakit: ${p.n('sakit')}',
+                    ]),
+                    trailing: Text(formatRupiah(p.n('denda'))),
                   ),
               if (jenis == JenisLaporan.pengeluaran)
                 for (final e in data.pengeluaran)
-                  ListTile(
+                  KartuBaris(
                     title: Text(e.s('nama')),
                     subtitle: Text(e.s('kegiatan')),
                     trailing: Text(formatRupiah(e.n('nominal'))),
                   ),
               if (anggota) ...[
-                ListTile(
+                KartuBaris(
                   title: Text(widget.anggota!.s('nama')),
                   subtitle: Text(widget.anggota!.s('kode')),
                 ),
@@ -459,13 +476,23 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                         .rekapDendaAnggota(widget.anggota!.n('id'))
                         .rincian
                         .entries)
-                  ListTile(
+                  KartuBaris(
                     title: Text(e.key),
                     trailing: Text(formatRupiah(e.value)),
                   ),
+                for (final d in data.denda.where(
+                  (d) => d.n('anggota_id') == widget.anggota!.n('id'),
+                ))
+                  KartuBaris(
+                    title: Text(d.s('nama')),
+                    subtitle: Text(tanggalTeks(d.s('tanggal'))),
+                    trailing: Text(formatRupiah(d.n('nominal'))),
+                  ),
               ],
               if (semua)
-                Text('${data.anggota.length} anggota • satu PDF per anggota'),
+                Text(
+                  'Satu PDF untuk masing-masing dari ${data.anggota.length} anggota.',
+                ),
               const SizedBox(height: 12),
               if (_sibuk) const LinearProgressIndicator(),
               if (widget.aksiAwal == AksiPdf.bagikan) ...[
@@ -484,12 +511,12 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
 
   Widget _tombolUnduh(DataLaporan data) => FilledButton.icon(
     onPressed: _sibuk ? null : () => _buat(data, AksiPdf.unduh),
-    icon: const Icon(Icons.download),
+    icon: const Icon(Icons.download_rounded),
     label: const Text('Unduh PDF'),
   );
   Widget _tombolBagikan(DataLaporan data) => OutlinedButton.icon(
     onPressed: _sibuk ? null : () => _buat(data, AksiPdf.bagikan),
-    icon: const Icon(Icons.share_outlined),
+    icon: const Icon(Icons.share_rounded),
     label: const Text('Bagikan ke WhatsApp'),
   );
 }

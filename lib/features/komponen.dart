@@ -1,12 +1,84 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/database/app_database.dart';
+import '../core/keuangan/hitung.dart';
 import '../core/utils/currency.dart';
 import '../core/utils/date.dart';
 import '../core/utils/whole_amount_input_formatter.dart';
 
 Future<T?> bukaHalaman<T>(BuildContext context, Widget halaman) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => halaman));
+
+class LencanaKehadiran extends StatelessWidget {
+  const LencanaKehadiran(
+    this.status, {
+    super.key,
+    this.dipilih,
+    this.onSelected,
+  });
+  final Kehadiran status;
+  final bool? dipilih;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final (latar, teks, ikon) = switch (status) {
+      Kehadiran.hadir => (
+        gelap ? const Color(0xFF234337) : const Color(0xFFD7F1E2),
+        gelap ? const Color(0xFFA6EAC0) : const Color(0xFF135A34),
+        Icons.check_circle_rounded,
+      ),
+      Kehadiran.tidakHadir => (
+        gelap ? const Color(0xFF552E38) : const Color(0xFFFCE0E3),
+        gelap ? const Color(0xFFFFBBC4) : const Color(0xFF91283C),
+        Icons.cancel_rounded,
+      ),
+      Kehadiran.izin => (
+        gelap ? const Color(0xFF583523) : const Color(0xFFFFE2D3),
+        gelap ? const Color(0xFFFFCAA9) : const Color(0xFF873810),
+        Icons.warning_rounded,
+      ),
+      Kehadiran.sakit => (
+        gelap ? const Color(0xFF503D22) : const Color(0xFFFFEDCC),
+        gelap ? const Color(0xFFFFD899) : const Color(0xFF764800),
+        Icons.info_rounded,
+      ),
+    };
+    final label = Text(labelKehadiran[status]!, style: TextStyle(color: teks));
+    if (dipilih case final bool aktif) {
+      return ChoiceChip(
+        selected: aktif,
+        label: label,
+        avatar: Icon(ikon, size: 16, color: teks),
+        showCheckmark: false,
+        selectedColor: latar,
+        side: BorderSide(
+          color: aktif ? teks : Theme.of(context).colorScheme.outlineVariant,
+        ),
+        onSelected: onSelected,
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: latar,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ikon, size: 15, color: teks),
+            const SizedBox(width: 4),
+            label,
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 String tanggalTeks(String iso) {
   final tanggal = DateTime.tryParse(iso);
@@ -135,6 +207,7 @@ class HalamanForm extends StatefulWidget {
     this.aksiKedua,
     this.labelKedua,
     this.bolehSimpan,
+    this.aksiTetap = false,
   });
   final String judul;
   final WidgetBuilder isi;
@@ -143,6 +216,7 @@ class HalamanForm extends StatefulWidget {
   final String label;
   final String? labelKedua;
   final bool Function()? bolehSimpan;
+  final bool aksiTetap;
 
   @override
   State<HalamanForm> createState() => _HalamanFormState();
@@ -153,7 +227,23 @@ class _HalamanFormState extends State<HalamanForm> {
   bool _sibuk = false;
 
   Future<void> _jalan(Future<bool> Function(BuildContext) aksi) async {
-    if (_sibuk || !_form.currentState!.validate()) return;
+    if (_sibuk) return;
+    FocusScope.of(context).unfocus();
+    final tidakValid = _form.currentState!.validateGranularly();
+    if (tidakValid.isNotEmpty) {
+      final pertama = tidakValid.first;
+      kabar(context, pertama.errorText ?? 'Periksa isian yang ditandai.');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (pertama.mounted) {
+          Scrollable.ensureVisible(
+            pertama.context,
+            alignment: 0.15,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+      return;
+    }
     setState(() => _sibuk = true);
     try {
       if (await aksi(context) && mounted) Navigator.pop(context, true);
@@ -167,6 +257,17 @@ class _HalamanFormState extends State<HalamanForm> {
   @override
   Widget build(BuildContext context) {
     final aktif = !_sibuk && (widget.bolehSimpan?.call() ?? true);
+    final tindakan = [
+      FilledButton(
+        onPressed: aktif ? () => _jalan(widget.simpan) : null,
+        child: Text(_sibuk ? 'Memproses…' : widget.label),
+      ),
+      if (widget.aksiKedua case final aksi?)
+        OutlinedButton(
+          onPressed: aktif ? () => _jalan(aksi) : null,
+          child: Text(widget.labelKedua!),
+        ),
+    ];
     return PopScope(
       canPop: !_sibuk,
       child: Scaffold(
@@ -178,19 +279,23 @@ class _HalamanFormState extends State<HalamanForm> {
             padding: const EdgeInsets.all(16),
             children: [
               AbsorbPointer(absorbing: _sibuk, child: widget.isi(context)),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: aktif ? () => _jalan(widget.simpan) : null,
-                child: Text(_sibuk ? 'Memproses…' : widget.label),
-              ),
-              if (widget.aksiKedua case final aksi?)
-                OutlinedButton(
-                  onPressed: aktif ? () => _jalan(aksi) : null,
-                  child: Text(widget.labelKedua!),
-                ),
+              if (!widget.aksiTetap) ...[
+                const SizedBox(height: 16),
+                ...tindakan,
+              ],
             ],
           ),
         ),
+        bottomNavigationBar: widget.aksiTetap
+            ? SafeArea(
+                minimum: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tindakan,
+                ),
+              )
+            : null,
       ),
     );
   }
@@ -198,6 +303,200 @@ class _HalamanFormState extends State<HalamanForm> {
 
 Widget ruang(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+
+enum WarnaKartu {
+  kas(Icons.account_balance_wallet_rounded, Color(0xFF215F9A)),
+  pemasukan(Icons.south_west_rounded, Color(0xFF23704A)),
+  pengeluaran(Icons.north_east_rounded, Color(0xFFA23945)),
+  upah(Icons.request_quote_rounded, Color(0xFF975015)),
+  denda(Icons.pending_actions_rounded, Color(0xFF7047A1)),
+  anggota(Icons.groups_rounded, Color(0xFF356B75));
+
+  const WarnaKartu(this.ikon, this.warna);
+  final IconData ikon;
+  final Color warna;
+}
+
+WarnaKartu warnaArus(String tabel) => switch (tabel) {
+  'pengeluaran' => WarnaKartu.pengeluaran,
+  'pekerjaan' || 'penerimaan_upah' => WarnaKartu.upah,
+  'denda' || 'pembayaran_denda' => WarnaKartu.denda,
+  'pemasukan_lain' => WarnaKartu.pemasukan,
+  _ => WarnaKartu.kas,
+};
+
+class KartuBaris extends StatelessWidget {
+  const KartuBaris({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.trailing,
+    this.onTap,
+    this.enabled = true,
+    this.isThreeLine = false,
+    this.aksen,
+    this.ikon,
+  });
+
+  final Widget title;
+  final Widget? subtitle, leading, trailing;
+  final VoidCallback? onTap;
+  final bool enabled, isThreeLine;
+  final WarnaKartu? aksen;
+  final IconData? ikon;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final warna = aksen?.warna;
+    final gelap = tema.brightness == Brightness.dark;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, batas) {
+          final susun =
+              trailing != null &&
+              batas.maxWidth < 400 &&
+              MediaQuery.textScalerOf(context).scale(16) > 19;
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            horizontalTitleGap: 10,
+            title: title,
+            titleTextStyle: tema.textTheme.titleMedium,
+            subtitle: susun
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (subtitle != null) subtitle!,
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: trailing!,
+                      ),
+                    ],
+                  )
+                : subtitle,
+            leading:
+                leading ??
+                (warna == null
+                    ? null
+                    : DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color.alphaBlend(
+                            warna.withValues(alpha: gelap ? 0.34 : 0.12),
+                            tema.colorScheme.surfaceContainerLow,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Icon(
+                            ikon ?? aksen!.ikon,
+                            size: 20,
+                            color: gelap
+                                ? Color.lerp(warna, Colors.white, 0.62)
+                                : warna,
+                          ),
+                        ),
+                      )),
+            trailing: susun ? null : trailing,
+            enabled: enabled,
+            isThreeLine: isThreeLine && !susun,
+            onTap: onTap,
+          );
+        },
+      ),
+    );
+  }
+}
+
+class BagianForm extends StatelessWidget {
+  const BagianForm(this.judul, this.isi, {super.key, this.petunjuk});
+
+  final String judul;
+  final String? petunjuk;
+  final List<Widget> isi;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(judul, style: tema.textTheme.titleMedium),
+            if (petunjuk != null) ...[
+              const SizedBox(height: 4),
+              Text(petunjuk!, style: tema.textTheme.bodySmall),
+            ],
+            const SizedBox(height: 12),
+            ...isi,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class KeteranganBaris extends StatelessWidget {
+  const KeteranganBaris(this.baris, {super.key});
+  final List<String> baris;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final isi in baris)
+        if (isi.isNotEmpty) Text(isi),
+    ],
+  );
+}
+
+class TandaStatus extends StatelessWidget {
+  const TandaStatus(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tema.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          label,
+          style: tema.textTheme.labelSmall?.copyWith(
+            color: tema.colorScheme.onSecondaryContainer,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final _hurufAwal = RegExp(r'\p{L}', unicode: true);
+
+final _kapitalHurufAwal = TextInputFormatter.withFunction((_, baru) {
+  if (!baru.composing.isCollapsed) return baru;
+  final cocok = _hurufAwal.firstMatch(baru.text);
+  if (cocok == null) return baru;
+  return baru.replaced(
+    TextRange(start: cocok.start, end: cocok.end),
+    cocok[0]!.toUpperCase(),
+  );
+});
 
 Widget kolom(
   String label,
@@ -208,24 +507,39 @@ Widget kolom(
   int baris = 1,
   String? hint,
   Key? key,
+  List<TextInputFormatter>? formatter,
+  TextInputType? tipe,
+  bool kapital = true,
 }) => ruang(
   TextFormField(
     key: key,
     initialValue: awal,
     onChanged: berubah,
-    keyboardType: nominal ? TextInputType.number : null,
+    keyboardType: tipe ?? (nominal ? TextInputType.number : null),
+    textCapitalization: !kapital || nominal || tipe != null
+        ? TextCapitalization.none
+        : baris > 1
+        ? TextCapitalization.sentences
+        : TextCapitalization.words,
     maxLines: baris,
-    inputFormatters: nominal ? const [WholeAmountInputFormatter()] : null,
+    inputFormatters:
+        formatter ??
+        (nominal
+            ? const [WholeAmountInputFormatter()]
+            : kapital && tipe == null
+            ? [_kapitalHurufAwal]
+            : null),
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,
       prefixText: nominal ? 'Rp ' : null,
-      border: const OutlineInputBorder(),
     ),
     validator: (s) {
-      if (wajib && (s == null || s.trim().isEmpty)) return 'Wajib diisi';
+      if (wajib && (s == null || s.trim().isEmpty)) {
+        return '$label wajib diisi.';
+      }
       if (nominal && (parseWholeAmountInput(s ?? '') ?? 0) <= 0) {
-        return 'Nominal harus lebih dari nol';
+        return '$label harus lebih dari nol.';
       }
       return null;
     },
@@ -242,10 +556,7 @@ Widget pilih<T>(
     key: ValueKey((label, nilai)),
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
-    decoration: InputDecoration(
-      labelText: label,
-      border: const OutlineInputBorder(),
-    ),
+    decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(
           (e) => DropdownMenuItem(
@@ -267,7 +578,7 @@ Widget pilihTanggal(
   String? max,
 }) => ruang(
   OutlinedButton.icon(
-    icon: const Icon(Icons.calendar_today_outlined),
+    icon: const Icon(Icons.calendar_today_rounded),
     label: Text('$label: ${tanggalTeks(nilai)}'),
     onPressed: () async {
       final awal = DateTime.tryParse(min ?? '') ?? DateTime(1900);
@@ -344,6 +655,13 @@ Future<void> batalkan(
 Widget daftarKosong(String pesan) => Center(
   child: Padding(
     padding: const EdgeInsets.all(24),
-    child: Text(pesan, textAlign: TextAlign.center),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.inbox_outlined, size: 32),
+        const SizedBox(height: 12),
+        Text(pesan, textAlign: TextAlign.center),
+      ],
+    ),
   ),
 );

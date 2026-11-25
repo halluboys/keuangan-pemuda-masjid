@@ -1,3 +1,23 @@
+const skemaPekerjaan =
+    '''CREATE TABLE pekerjaan(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
+    periode_id INTEGER NOT NULL REFERENCES periode_buku, nama TEXT NOT NULL,
+    pemberi TEXT NOT NULL, tanggal TEXT NOT NULL, nominal INTEGER NOT NULL CHECK(nominal>0),
+    status TEXT NOT NULL CHECK(status IN ('draf','final','batal')), catatan TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT, dibatalkan_at TEXT, alasan_batal TEXT)''';
+
+const skemaHariPekerjaan = '''CREATE TABLE hari_pekerjaan(
+    pekerjaan_id INTEGER NOT NULL REFERENCES pekerjaan, tanggal TEXT NOT NULL,
+    PRIMARY KEY(pekerjaan_id,tanggal))''';
+
+const skemaPesertaPekerjaan = '''CREATE TABLE peserta_pekerjaan(
+    pekerjaan_id INTEGER NOT NULL, tanggal TEXT NOT NULL,
+    anggota_id INTEGER NOT NULL REFERENCES anggota, hadir TEXT NOT NULL,
+    PRIMARY KEY(pekerjaan_id,tanggal,anggota_id),
+    FOREIGN KEY(pekerjaan_id,tanggal) REFERENCES hari_pekerjaan(pekerjaan_id,tanggal))''';
+
+const indeksDendaAktif = '''CREATE UNIQUE INDEX satu_denda_aktif
+    ON denda(pekerjaan_id,tanggal,anggota_id) WHERE status='aktif' ''';
+
 const skema = [
   '''CREATE TABLE pengaturan(kunci TEXT PRIMARY KEY, nilai TEXT, foto BLOB)''',
   '''CREATE TABLE dana(id INTEGER PRIMARY KEY, nama TEXT NOT NULL)''',
@@ -8,6 +28,8 @@ const skema = [
   '''CREATE TABLE persentase_periode(periode_id INTEGER NOT NULL REFERENCES periode_buku,
     dana_id INTEGER NOT NULL REFERENCES dana, nama TEXT NOT NULL,
     basis_poin INTEGER NOT NULL CHECK(basis_poin BETWEEN 0 AND 10000),
+    terkunci INTEGER NOT NULL DEFAULT 0 CHECK(terkunci IN (0,1,2)),
+    alokasi_aktif INTEGER NOT NULL DEFAULT 1 CHECK(alokasi_aktif IN (0,1)),
     PRIMARY KEY(periode_id,dana_id))''',
   '''CREATE TABLE anggota(id INTEGER PRIMARY KEY AUTOINCREMENT, kode TEXT UNIQUE,
     nama TEXT NOT NULL, no_hp TEXT NOT NULL, alamat TEXT NOT NULL,
@@ -16,19 +38,15 @@ const skema = [
     nama TEXT UNIQUE COLLATE NOCASE, dana_id INTEGER NOT NULL REFERENCES dana)''',
   '''CREATE TABLE kegiatan(id INTEGER PRIMARY KEY, periode_id INTEGER NOT NULL REFERENCES periode_buku,
     nama TEXT NOT NULL COLLATE NOCASE, UNIQUE(periode_id,nama))''',
-  '''CREATE TABLE pekerjaan(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
-    periode_id INTEGER NOT NULL REFERENCES periode_buku, nama TEXT NOT NULL, jenis TEXT NOT NULL,
-    pemberi TEXT NOT NULL, tanggal TEXT NOT NULL, nominal INTEGER NOT NULL CHECK(nominal>0),
-    status TEXT NOT NULL CHECK(status IN ('draf','final','batal')), catatan TEXT NOT NULL,
-    created_at TEXT NOT NULL, updated_at TEXT, dibatalkan_at TEXT, alasan_batal TEXT)''',
-  '''CREATE TABLE peserta_pekerjaan(pekerjaan_id INTEGER NOT NULL REFERENCES pekerjaan,
-    anggota_id INTEGER NOT NULL REFERENCES anggota, hadir TEXT NOT NULL,
-    PRIMARY KEY(pekerjaan_id,anggota_id))''',
+  skemaPekerjaan,
+  skemaHariPekerjaan,
+  skemaPesertaPekerjaan,
   '''CREATE TABLE denda(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
     pekerjaan_id INTEGER NOT NULL REFERENCES pekerjaan, anggota_id INTEGER NOT NULL REFERENCES anggota,
-    periode_id INTEGER NOT NULL REFERENCES periode_buku, nominal INTEGER NOT NULL CHECK(nominal>=0),
+    periode_id INTEGER NOT NULL REFERENCES periode_buku, tanggal TEXT NOT NULL,
+    nominal INTEGER NOT NULL CHECK(nominal>=0),
     status TEXT NOT NULL DEFAULT 'aktif', created_at TEXT NOT NULL, dibatalkan_at TEXT, alasan_batal TEXT)''',
-  '''CREATE UNIQUE INDEX satu_denda_aktif ON denda(pekerjaan_id,anggota_id) WHERE status='aktif' ''',
+  indeksDendaAktif,
   '''CREATE TABLE penerimaan_upah(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
     sumber_id INTEGER NOT NULL REFERENCES pekerjaan, periode_id INTEGER REFERENCES periode_buku,
     tanggal TEXT NOT NULL, nominal INTEGER NOT NULL CHECK(nominal>0), status TEXT NOT NULL DEFAULT 'aktif',

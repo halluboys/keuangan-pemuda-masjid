@@ -7,8 +7,13 @@ import '../komponen.dart';
 import '../laporan/laporan.dart';
 
 class DaftarAnggota extends StatefulWidget {
-  const DaftarAnggota({super.key, required this.store});
+  const DaftarAnggota({
+    super.key,
+    required this.store,
+    this.hanyaAktif = false,
+  });
   final AppDatabase store;
+  final bool hanyaAktif;
   @override
   State<DaftarAnggota> createState() => _DaftarAnggotaState();
 }
@@ -22,7 +27,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
     floatingActionButton: FloatingActionButton(
       tooltip: 'Tambah anggota',
       onPressed: () => bukaHalaman(context, FormAnggota(store: widget.store)),
-      child: const Icon(Icons.person_add_alt_1),
+      child: const Icon(Icons.person_add_rounded),
     ),
     body: Column(
       children: [
@@ -36,16 +41,17 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                 (v) => setState(() => _cari = v),
                 hint: 'Nama atau ID anggota',
               ),
-              pilih(
-                'Status anggota',
-                _filter,
-                const {
-                  'semua': 'Semua',
-                  'aktif': 'Aktif',
-                  'nonaktif': 'Nonaktif',
-                },
-                (v) => setState(() => _filter = v ?? 'semua'),
-              ),
+              if (!widget.hanyaAktif)
+                pilih(
+                  'Status anggota',
+                  _filter,
+                  const {
+                    'semua': 'Semua',
+                    'aktif': 'Aktif',
+                    'nonaktif': 'Nonaktif',
+                  },
+                  (v) => setState(() => _filter = v ?? 'semua'),
+                ),
             ],
           ),
         ),
@@ -62,6 +68,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
               final hasil = anggota
                   .where(
                     (a) =>
+                        (!widget.hanyaAktif || a.n('aktif') == 1) &&
                         (_filter == 'semua' ||
                             (a.n('aktif') == 1) == (_filter == 'aktif')) &&
                         '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(
@@ -76,15 +83,20 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                       itemCount: hasil.length,
                       itemBuilder: (context, i) {
                         final a = hasil[i];
-                        return ListTile(
+                        return KartuBaris(
                           leading: const CircleAvatar(
-                            child: Icon(Icons.person_outline),
+                            child: Icon(Icons.person_rounded),
                           ),
                           title: Text(a.s('nama')),
-                          subtitle: Text(
-                            '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'}\nDenda tersisa: ${formatRupiah(a.n('sisa'))}',
+                          subtitle: KeteranganBaris([
+                            a.s('kode'),
+                            a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
+                          ]),
+                          trailing: Text(
+                            formatRupiah(a.n('sisa')),
+                            semanticsLabel:
+                                'Sisa denda ${formatRupiah(a.n('sisa'))}',
                           ),
-                          trailing: const Icon(Icons.chevron_right),
                           onTap: () => bukaHalaman(
                             context,
                             ProfilAnggota(store: widget.store, id: a.n('id')),
@@ -134,6 +146,7 @@ class _FormAnggotaState extends State<FormAnggota> {
           'Nomor HP (opsional)',
           nilai.s('no_hp'),
           (v) => nilai['no_hp'] = v,
+          tipe: TextInputType.phone,
         ),
         kolom(
           'Alamat (opsional)',
@@ -169,15 +182,6 @@ class _FormAnggotaState extends State<FormAnggota> {
   );
 }
 
-const labelKehadiran = {
-  Kehadiran.hadir: 'Hadir',
-  Kehadiran.tidakHadir: 'Tidak Hadir',
-  Kehadiran.izin: 'Izin/Sakit',
-};
-
-String teksKehadiran(String nilai) =>
-    labelKehadiran[Kehadiran.values.byName(nilai)]!;
-
 class ProfilAnggota extends StatelessWidget {
   const ProfilAnggota({super.key, required this.store, required this.id});
   final AppDatabase store;
@@ -189,23 +193,23 @@ class ProfilAnggota extends StatelessWidget {
     muat: () async => (
       (await store.baca('SELECT * FROM anggota WHERE id=?', [id])).single,
       await store.baca(
-        """SELECT p.*,s.hadir,COALESCE(d.nominal,0) denda FROM peserta_pekerjaan s
+        """SELECT p.id,p.nama,s.tanggal,s.hadir,COALESCE(d.nominal,0) denda FROM peserta_pekerjaan s
         JOIN pekerjaan p ON p.id=s.pekerjaan_id LEFT JOIN denda d ON d.pekerjaan_id=p.id
-          AND d.anggota_id=s.anggota_id AND d.status='aktif'
-        WHERE s.anggota_id=? AND p.status='final' ORDER BY p.tanggal DESC,p.id DESC""",
+          AND d.tanggal=s.tanggal AND d.anggota_id=s.anggota_id AND d.status='aktif'
+        WHERE s.anggota_id=? AND p.status='final' ORDER BY s.tanggal DESC,p.id DESC""",
         [id],
       ),
       await store.baca(
-        """SELECT d.*,p.nama,p.tanggal,
+        """SELECT d.*,$namaPekerjaanDenda nama,
         COALESCE((SELECT SUM(nominal) FROM pembayaran_denda WHERE sumber_id=d.id AND status='aktif'),0) dibayar,
         COALESCE((SELECT SUM(nominal) FROM penghapusan_piutang WHERE sumber_id=d.id AND jenis='denda' AND status='aktif'),0) dihapus
-        FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND d.status='aktif'
-        ORDER BY p.tanggal DESC,d.id DESC""",
+        FROM denda d WHERE d.anggota_id=? AND d.status='aktif'
+        ORDER BY d.tanggal DESC,d.id DESC""",
         [id],
       ),
       await store.baca(
-        """SELECT b.*,p.nama FROM pembayaran_denda b JOIN denda d ON d.id=b.sumber_id
-        JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.anggota_id=? AND b.status='aktif' ORDER BY b.tanggal DESC""",
+        """SELECT b.*,$namaPekerjaanDenda nama FROM pembayaran_denda b JOIN denda d ON d.id=b.sumber_id
+        WHERE d.anggota_id=? AND b.status='aktif' ORDER BY b.tanggal DESC""",
         [id],
       ),
       await store.baca('SELECT * FROM periode_buku ORDER BY id DESC'),
@@ -231,25 +235,27 @@ class ProfilAnggota extends StatelessWidget {
       final daftar = [
         [
           for (final p in kerja)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
-              trailing: Text(p.s('jenis')),
             ),
         ],
         [
           for (final p in kerja)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
-              trailing: Text(teksKehadiran(p.s('hadir'))),
+              trailing: LencanaKehadiran(Kehadiran.values.byName(p.s('hadir'))),
             ),
         ],
         [
           for (final p in denda)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
-              subtitle: Text('Dibebankan ${formatRupiah(p.n('nominal'))}'),
+              subtitle: KeteranganBaris([
+                tanggalTeks(p.s('tanggal')),
+                'Denda awal: ${formatRupiah(p.n('nominal'))}',
+              ]),
               trailing: Text(
                 formatRupiah(p.n('nominal') - p.n('dibayar') - p.n('dihapus')),
               ),
@@ -257,7 +263,7 @@ class ProfilAnggota extends StatelessWidget {
         ],
         [
           for (final p in bayar)
-            ListTile(
+            KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
               trailing: Text(formatRupiah(p.n('nominal'))),
@@ -272,7 +278,7 @@ class ProfilAnggota extends StatelessWidget {
             actions: [
               IconButton(
                 tooltip: 'Edit anggota',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const Icon(Icons.edit_rounded),
                 onPressed: () =>
                     bukaHalaman(context, FormAnggota(store: store, awal: a)),
               ),
@@ -281,20 +287,27 @@ class ProfilAnggota extends StatelessWidget {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      '${a.s('kode')} • ${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Gabung ${tanggalTeks(a.s('tanggal'))}',
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(a.s('kode')),
+                        TandaStatus(a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'),
+                      ],
                     ),
+                    Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
                     if (a.s('no_hp').isNotEmpty)
                       Text('Nomor HP: ${a.s('no_hp')}'),
                     if (a.s('alamat').isNotEmpty)
                       Text('Alamat: ${a.s('alamat')}'),
                     if (a.s('catatan').isNotEmpty) Text(a.s('catatan')),
+                    Text('${kerja.length} hari kerja tercatat'),
                     Text(
-                      '${kerja.length} pekerjaan • Denda dibayar ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
+                      'Denda dibayar: ${formatRupiah(jumlah(bayar.map((r) => r.n('nominal'))))}',
                     ),
                     Text(
                       'Sisa denda: ${formatRupiah(sisa)}',
@@ -305,12 +318,12 @@ class ProfilAnggota extends StatelessWidget {
                       children: [
                         FilledButton.tonalIcon(
                           onPressed: () => pdf(AksiPdf.unduh),
-                          icon: const Icon(Icons.download),
+                          icon: const Icon(Icons.download_rounded),
                           label: const Text('Unduh PDF'),
                         ),
                         OutlinedButton.icon(
                           onPressed: () => pdf(AksiPdf.bagikan),
-                          icon: const Icon(Icons.share_outlined),
+                          icon: const Icon(Icons.share_rounded),
                           label: const Text('Bagikan ke WhatsApp'),
                         ),
                       ],

@@ -3,6 +3,9 @@
     <application
         android:label="Pemuda Masjid"
         android:name="${applicationName}"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/full_backup_content"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
