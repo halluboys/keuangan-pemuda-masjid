@@ -1030,6 +1030,7 @@ void main() {
         await tester.tap(lihat);
         final tagih = find.text('Tagih denda');
         await tunggu(tester, () => tagih.evaluate().isNotEmpty);
+        expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
         await tester.ensureVisible(tagih);
         await tester.pumpAndSettle();
         await tester.tap(tagih);

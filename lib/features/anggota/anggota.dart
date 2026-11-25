@@ -346,6 +346,9 @@ class ProfilAnggota extends StatelessWidget {
             body: Column(
               children: [
                 const TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  labelPadding: EdgeInsets.symmetric(horizontal: 12),
                   tabs: [
                     Tab(text: 'Pekerjaan'),
                     Tab(text: 'Kehadiran'),
