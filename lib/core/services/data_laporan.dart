@@ -310,7 +310,15 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
       [f.sampai],
     );
   }
-  final uangLain = jumlah(lainnya.map((r) => r.n('nominal')));
+  var sudahDiterima = jumlah(lainnya.map((r) => r.n('nominal')));
+  var penerimaanLama = 0;
+  for (final p in penerimaan) {
+    if (p['asal'] == p['periode_id']) {
+      sudahDiterima += p.n('nominal');
+    } else {
+      penerimaanLama += p.n('nominal');
+    }
+  }
   return DataLaporan(
     nama: identitas.s('nama').isEmpty ? 'Pemuda Masjid' : identitas.s('nama'),
     alamat: identitas.s('alamat'),
@@ -330,18 +338,8 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     pembayaran: pembayaran,
     piutang: piutang,
     rekapDenda: await _muatRekapDenda(store, f),
-    sudahDiterima:
-        uangLain +
-        jumlah(
-          penerimaan
-              .where((p) => id == null || p['asal'] == p['periode_id'])
-              .map((p) => p.n('nominal')),
-        ),
-    penerimaanLama: jumlah(
-      penerimaan
-          .where((p) => p['asal'] != p['periode_id'])
-          .map((p) => p.n('nominal')),
-    ),
+    sudahDiterima: sudahDiterima,
+    penerimaanLama: penerimaanLama,
   );
 }
 

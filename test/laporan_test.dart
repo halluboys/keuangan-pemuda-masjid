@@ -402,20 +402,6 @@ void main() {
       await store.terima('denda', denda, '2026-10-03', 300000);
       await store.tutupBuku(lama, '2026-10-04');
       await store.terima('denda', denda, '2026-10-04', 200000);
-      final baru = await store.bukaBuku(
-        'Buku baru',
-        '2026-10-05',
-        danaBawaan,
-        namaDanaBawaan,
-      );
-      await store.terima(
-        'denda',
-        denda,
-        '2026-10-05',
-        100000,
-        hapus: 'Dibebaskan',
-      );
-
       Future<Baris> buku(int id) async => (await store.baca(
         'SELECT * FROM periode_buku WHERE id=?',
         [id],
@@ -435,6 +421,30 @@ void main() {
         dana: null,
         kegiatan: null,
       ));
+      Future<void> cekPenerimaanJeda(int? periode) async {
+        final data = await laporan('2026-10-03', '2026-10-04');
+        expect(data.pembayaran.last['periode_id'], periode);
+        expect((data.sudahDiterima, data.penerimaanLama), (300000, 200000));
+        expect(data.ringkas.kas, 500000);
+        expect(ringkasanKasPdf(data), (diterima: 300000, selisih: 0));
+      }
+
+      await cekPenerimaanJeda(null);
+      final baru = await store.bukaBuku(
+        'Buku baru',
+        '2026-10-05',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      await cekPenerimaanJeda(baru);
+      await store.terima(
+        'denda',
+        denda,
+        '2026-10-05',
+        100000,
+        hapus: 'Dibebaskan',
+      );
+
       void cek(DataLaporan data, List<int> nilai) {
         final rekap = data.rekapDendaAnggota(budi);
         expect(rekap.rincian.values.toList(), nilai);

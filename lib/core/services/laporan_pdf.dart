@@ -529,9 +529,7 @@ pw.Widget _grafikDana(DataLaporan data) => pw.SizedBox(
 
 @visibleForTesting
 ({int diterima, int selisih}) ringkasanKasPdf(DataLaporan data) {
-  final diterima = data.filter.buku != null
-      ? data.sudahDiterima
-      : data.sudahDiterima - data.penerimaanLama;
+  final diterima = data.sudahDiterima;
   final subtotal =
       data.kasAwal +
       data.saldoAwal +
@@ -572,14 +570,14 @@ Future<BerkasPdf> buatPdfGlobal(
           (
             berkala
                 ? 'Uang diterima dari pemasukan buku ini'
-                : 'Uang diterima selain pelunasan lintas buku',
+                : 'Uang diterima selain pelunasan buku lama',
             '+ ${_uang(uangDiterima)}',
             WarnaKeuangan.pemasukan,
           ),
           (
             berkala
                 ? 'Pelunasan piutang buku sebelumnya'
-                : 'Pelunasan piutang lintas buku',
+                : 'Pelunasan piutang buku lama',
             '+ ${_uang(data.penerimaanLama)}',
             WarnaKeuangan.pemasukan,
           ),
