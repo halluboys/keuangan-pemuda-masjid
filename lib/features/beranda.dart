@@ -9,7 +9,6 @@ import '../core/keuangan/hitung.dart';
 import '../core/security/pin_aplikasi.dart';
 import '../core/theme/warna_keuangan.dart';
 import '../core/utils/currency.dart';
-import '../core/utils/date.dart';
 import 'anggota/anggota.dart';
 import 'kas/kas.dart';
 import 'komponen.dart';
@@ -126,7 +125,6 @@ class Dasbor extends StatelessWidget {
     ({
       Ringkasan ringkas,
       List<Baris> dana,
-      List<Baris> bulan,
       List<Baris> terbaru,
       int anggota,
       Map<String, int> piutang,
@@ -141,7 +139,6 @@ class Dasbor extends StatelessWidget {
         'SELECT * FROM persentase_periode WHERE periode_id=? ORDER BY dana_id',
         [id],
       ),
-      bulan: await store.arusBulanan(id),
       terbaru: await store.baca(
         """SELECT id,nama,nominal,tanggal,'pekerjaan' tabel,'' kategori,'' dana,'' kegiatan FROM pekerjaan WHERE periode_id=? AND status='final'
         UNION ALL SELECT id,nama,nominal,tanggal,'pemasukan_lain','','','' FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
@@ -191,7 +188,6 @@ class Dasbor extends StatelessWidget {
           const Icon(Icons.chevron_right_rounded, size: 19),
         ],
       );
-      final bulan = data.bulan.reversed.toList();
       final organisasi = (jsonDecode(profil.s('nilai')) as Map)
           .cast<String, Object?>();
       return ListView(
@@ -352,7 +348,6 @@ class Dasbor extends StatelessWidget {
                   '${d.s('nama')}: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
                 ),
           ],
-          if (bulan.isNotEmpty) _RingkasanBulanan(buku: buku, bulan: bulan),
           const SizedBox(height: 16),
           Text(
             'Transaksi terakhir',
@@ -382,110 +377,6 @@ class Dasbor extends StatelessWidget {
       );
     },
   );
-}
-
-class _RingkasanBulanan extends StatelessWidget {
-  const _RingkasanBulanan({required this.buku, required this.bulan});
-  final Baris buku;
-  final List<Baris> bulan;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return BagianForm(
-      'Pemasukan dan pengeluaran bulanan',
-      [
-        for (final b in bulan) ...[
-          if (b != bulan.first) const Divider(height: 28),
-          Text(
-            formatBulanTahun(
-              int.parse(b.s('bulan').substring(5)),
-              int.parse(b.s('bulan').substring(0, 4)),
-            ),
-            style: tema.textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, batas) {
-              final gaya = tema.textTheme.titleMedium!.copyWith(
-                fontWeight: FontWeight.w600,
-              );
-              const jarak = 12.0;
-              final masuk = b.n('masuk');
-              final keluar = b.n('keluar');
-              final nominalMasuk = formatRupiah(masuk);
-              final nominalKeluar = formatRupiah(keluar);
-              double lebarTeks(String teks, TextStyle gaya) {
-                final ukur = TextPainter(
-                  text: TextSpan(text: teks, style: gaya),
-                  textDirection: Directionality.of(context),
-                  textScaler: MediaQuery.textScalerOf(context),
-                )..layout();
-                final lebar = ukur.width;
-                ukur.dispose();
-                return lebar;
-              }
-
-              final label = tema.textTheme.labelLarge!;
-              final separuh = (batas.maxWidth - jarak) / 2;
-              final sejajar =
-                  lebarTeks(nominalMasuk, gaya) <= separuh &&
-                  lebarTeks(nominalKeluar, gaya) <= separuh &&
-                  lebarTeks('Pengeluaran', label) <= separuh &&
-                  lebarTeks('Pemasukan', label) <= separuh;
-
-              Widget angka(String judul, String nominal, WarnaKartu aksen) =>
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(judul, style: label.copyWith(color: aksen.warna)),
-                      Text(nominal, style: gaya),
-                    ],
-                  );
-
-              final pemasukan = angka(
-                'Pemasukan',
-                nominalMasuk,
-                WarnaKartu.pemasukan,
-              );
-              final pengeluaran = angka(
-                'Pengeluaran',
-                nominalKeluar,
-                WarnaKartu.pengeluaran,
-              );
-              return sejajar
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: pemasukan),
-                        const SizedBox(width: jarak),
-                        Expanded(child: pengeluaran),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        pemasukan,
-                        const SizedBox(height: jarak),
-                        pengeluaran,
-                      ],
-                    );
-            },
-          ),
-          const SizedBox(height: 8),
-          Text(_selisih(b.n('masuk') - b.n('keluar'))),
-        ],
-      ],
-      petunjuk:
-          '${buku.s('nama')} · Selisih memakai pemasukan tercatat, bukan saldo kas.',
-    );
-  }
-
-  String _selisih(int nominal) => switch (nominal) {
-    > 0 => 'Selisih: surplus ${formatRupiah(nominal)}',
-    < 0 => 'Selisih: defisit ${formatRupiah(nominal.abs())}',
-    _ => 'Selisih: impas (Rp 0)',
-  };
 }
 
 class _LegendaGrafik extends StatelessWidget {

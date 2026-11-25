@@ -17,6 +17,7 @@ import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
 import '../pekerjaan/pekerjaan.dart' show DetailPekerjaan, statusPekerjaan;
 import 'cadangan.dart';
+import 'pangkas_foto.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
   source: ImageSource.gallery,
@@ -124,6 +125,13 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
   late String alamat = data.s('alamat');
   late Uint8List? foto = widget.awal?['foto'] as Uint8List?;
 
+  Future<void> _sesuaikan(Uint8List sumber) async {
+    final baru = await Navigator.of(context).push<Uint8List>(
+      MaterialPageRoute(builder: (_) => PangkasFoto(foto: sumber)),
+    );
+    if (baru != null && mounted) setState(() => foto = baru);
+  }
+
   @override
   Widget build(BuildContext context) => HalamanForm(
     judul: 'Profil organisasi',
@@ -143,12 +151,17 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
                   onPressed: () async {
                     try {
                       final baru = await ambilFoto();
-                      if (baru != null && mounted) setState(() => foto = baru);
+                      if (baru != null && mounted) await _sesuaikan(baru);
                     } catch (e) {
                       if (context.mounted) kabar(context, pesanError(e));
                     }
                   },
                 ),
+                if (foto != null)
+                  TextButton(
+                    onPressed: () => _sesuaikan(foto!),
+                    child: const Text('Sesuaikan foto'),
+                  ),
                 if (foto != null)
                   TextButton(
                     onPressed: () => setState(() => foto = null),

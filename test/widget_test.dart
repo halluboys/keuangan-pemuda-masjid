@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
@@ -18,6 +19,7 @@ import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
 import 'package:pemudamasjid/features/laporan/laporan.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
+import 'package:pemudamasjid/features/pengaturan/pangkas_foto.dart';
 import 'package:pemudamasjid/features/pekerjaan/pekerjaan.dart';
 import 'package:pemudamasjid/features/riwayat_dasbor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -1077,6 +1079,66 @@ void main() {
     expect(nilai, '  3. Kerja bakti');
   });
 
+  testWidgets('foto profil bisa digeser dan dizum sebelum disimpan', (
+    tester,
+  ) async {
+    final sumber = img.Image(width: 480, height: 160);
+    img.fill(sumber, color: img.ColorRgb8(255, 0, 0));
+    img.fillRect(
+      sumber,
+      x1: 160,
+      y1: 0,
+      x2: 479,
+      y2: 159,
+      color: img.ColorRgb8(0, 0, 255),
+    );
+    final foto = img.encodePng(sumber);
+    Uint8List? hasil;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              hasil = await Navigator.of(context).push<Uint8List>(
+                MaterialPageRoute(builder: (_) => PangkasFoto(foto: foto)),
+              );
+            },
+            child: const Text('Pilih gambar'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Pilih gambar'));
+    final bingkai = find.byType(InteractiveViewer);
+    await tunggu(tester, () => bingkai.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    final transformasi = tester
+        .widget<InteractiveViewer>(bingkai)
+        .transformationController!;
+    final titik = tester.getCenter(bingkai);
+    final semula = transformasi.value.getTranslation().x;
+    await tester.timedDrag(
+      bingkai,
+      const Offset(300, 0),
+      const Duration(milliseconds: 500),
+    );
+    await tester.pumpAndSettle();
+    expect(transformasi.value.getTranslation().x, greaterThan(semula));
+    final kiri = await tester.startGesture(titik - const Offset(35, 0));
+    final kanan = await tester.startGesture(titik + const Offset(35, 0));
+    await kiri.moveBy(const Offset(-45, 0));
+    await kanan.moveBy(const Offset(45, 0));
+    await kiri.up();
+    await kanan.up();
+    await tester.pumpAndSettle();
+    expect(transformasi.value.getMaxScaleOnAxis(), greaterThan(1));
+    await tester.tap(find.text('Gunakan foto ini'));
+    await tunggu(tester, () => hasil != null);
+    final gambar = img.decodeJpg(hasil!)!;
+    expect((gambar.width, gambar.height), (512, 512));
+    expect(gambar.getPixel(256, 256).r, greaterThan(240));
+  });
+
   testWidgets('Beranda menampilkan profil tersimpan tanpa overflow', (
     tester,
   ) async {
@@ -1342,24 +1404,9 @@ void main() {
     expect(find.text('Buku dasbor'), findsWidgets);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    final ringkasanGrafik = find.widgetWithText(
-      BagianForm,
-      'Pemasukan dan pengeluaran bulanan',
-    );
-    await tester.scrollUntilVisible(ringkasanGrafik, 200);
-    expect(ringkasanGrafik, findsOneWidget);
-    for (final label in [
-      'Pemasukan',
-      'Rp 4.000.000',
-      'Pengeluaran',
-      'Rp 0',
-      'Selisih: surplus Rp 4.000.000',
-    ]) {
-      expect(
-        find.descendant(of: ringkasanGrafik, matching: find.text(label)),
-        findsOneWidget,
-      );
-    }
+    await tester.scrollUntilVisible(find.text('Transaksi terakhir'), 200);
+    expect(find.text('Alokasi pemasukan per dana'), findsOneWidget);
+    expect(find.text('Pemasukan dan pengeluaran bulanan'), findsNothing);
   });
 
   testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (

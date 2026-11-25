@@ -1,7 +1,7 @@
 name: pemudamasjid
 description: "Pembukuan dan laporan keuangan Pemuda Masjid"
 publish_to: 'none'
-version: 1.4.1+7
+version: 1.4.2+8
 
 environment:
   sdk: ^3.11.0
@@ -23,11 +23,9 @@ dependencies:
   fl_chart: ^1.2.0
   url_launcher: ^6.3.1
   image_picker: ^1.1.2
-  package_info_plus: ^8.3.0
-
-dependency_overrides:
   # image 4.11.0 calls decodeLazy, absent from the archive range used by pdf.
   image: '>=4.1.0 <4.11.0'
+  package_info_plus: ^8.3.0
 
 dev_dependencies:
   flutter_test:

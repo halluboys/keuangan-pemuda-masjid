@@ -977,16 +977,6 @@ class AppDatabase extends ChangeNotifier {
     [id],
   );
 
-  Future<List<Baris>> arusBulanan(int periode) => baca(
-    '''SELECT bulan,SUM(masuk) masuk,SUM(keluar) keluar FROM (
-      SELECT substr(tanggal,1,7) bulan,nominal masuk,0 keluar FROM pekerjaan WHERE periode_id=? AND status='final'
-      UNION ALL SELECT substr(tanggal,1,7),nominal,0 FROM denda WHERE periode_id=? AND status='aktif'
-      UNION ALL SELECT substr(tanggal,1,7),nominal,0 FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-      UNION ALL SELECT substr(tanggal,1,7),0,nominal FROM pengeluaran WHERE periode_id=? AND status='aktif'
-    ) GROUP BY bulan ORDER BY bulan DESC LIMIT 6''',
-    [periode, periode, periode, periode],
-  );
-
   Future<void> cekPenggunaanDana(
     int periode,
     int dana,
