@@ -14,7 +14,7 @@ import '../../core/utils/currency.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
-import '../pekerjaan/pekerjaan.dart' show statusPekerjaan;
+import '../pekerjaan/pekerjaan.dart' show DetailPekerjaan, statusPekerjaan;
 import 'cadangan.dart';
 
 Future<Uint8List?> ambilFoto() async => (await ImagePicker().pickImage(
@@ -495,10 +495,16 @@ class HasilBuku extends StatelessWidget {
           periode: id,
           resmi: b.s('tanggal_tutup').isNotEmpty,
         ),
+        b.s('tanggal_tutup').isNotEmpty
+            ? const <Baris>[]
+            : await store.baca(
+                "SELECT id,nama,pemberi FROM pekerjaan WHERE periode_id=? AND status='draf' ORDER BY tanggal,id",
+                [id],
+              ),
       );
     },
     builder: (context, data) {
-      final (b, r, dana, piutang) = data;
+      final (b, r, dana, piutang, berjalan) = data;
       final tutup = b.s('tanggal_tutup').isNotEmpty;
       return Scaffold(
         appBar: AppBar(
@@ -513,6 +519,24 @@ class HasilBuku extends StatelessWidget {
                   ? 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}'
                   : 'Perkiraan hingga buku ditutup',
             ),
+            if (berjalan.isNotEmpty) ...[
+              BagianForm('Buku belum bisa ditutup', [
+                const Text(
+                  'Selesaikan atau batalkan pekerjaan yang masih berjalan sebelum tutup buku.',
+                ),
+              ]),
+              for (final p in berjalan)
+                KartuBaris(
+                  ikon: Icons.engineering_rounded,
+                  title: Text(p.s('nama')),
+                  subtitle: Text(p.s('pemberi')),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => bukaHalaman(
+                    context,
+                    DetailPekerjaan(store: store, buku: b, id: p.n('id')),
+                  ),
+                ),
+            ],
             for (final d in dana)
               Card(
                 child: ListTile(
@@ -561,7 +585,7 @@ class HasilBuku extends StatelessWidget {
               FilledButton.icon(
                 icon: const Icon(Icons.lock_rounded),
                 label: const Text('Tutup buku'),
-                onPressed: !r.seimbang
+                onPressed: !r.seimbang || berjalan.isNotEmpty
                     ? null
                     : () {
                         var tanggal = store.hariIni;
@@ -781,29 +805,23 @@ class PengaturanPin extends StatefulWidget {
 }
 
 class _PengaturanPinState extends State<PengaturanPin> {
-  final lama = TextEditingController();
   final baru = TextEditingController();
   final ulang = TextEditingController();
 
   @override
   void dispose() {
-    lama.dispose();
     baru.dispose();
     ulang.dispose();
     super.dispose();
   }
 
-  Future<void> _periksa() async {
-    if (!widget.pin.aktif) return;
-    final hasil = await widget.pin.cobaBuka(lama.text);
-    if (hasil != HasilBukaPin.cocok) {
-      throw StateError(
-        hasil == HasilBukaPin.tunggu
-            ? 'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.'
-            : 'PIN saat ini tidak cocok.',
-      );
-    }
-  }
+  Future<bool> _periksa(BuildContext context) async =>
+      !widget.pin.aktif ||
+      await showDialog<bool>(
+            context: context,
+            builder: (_) => _KonfirmasiPin(pin: widget.pin),
+          ) ==
+          true;
 
   @override
   Widget build(BuildContext context) => HalamanForm(
@@ -813,26 +831,98 @@ class _PengaturanPinState extends State<PengaturanPin> {
         const Text(
           'Gunakan PIN 6 angka untuk mengunci aplikasi saat dibuka kembali.',
         ),
-        if (widget.pin.aktif) KolomPin(controller: lama, label: 'PIN saat ini'),
         KolomPin(controller: baru, label: 'PIN baru'),
         KolomPin(controller: ulang, label: 'Ulangi PIN baru'),
       ],
     ),
-    simpan: (_) async {
-      await _periksa();
+    simpan: (context) async {
       if (baru.text != ulang.text) {
         throw StateError('Kedua PIN baru harus sama.');
       }
-      await widget.pin.simpan(baru.text);
+      final pinBaru = baru.text;
+      if (!PinAplikasi.valid(pinBaru)) {
+        throw const FormatException('PIN harus 6 angka.');
+      }
+      if (!await _periksa(context)) return false;
+      await widget.pin.simpan(pinBaru);
       return true;
     },
     labelKedua: 'Nonaktifkan PIN',
     aksiKedua: widget.pin.aktif
-        ? (_) async {
-            await _periksa();
+        ? (context) async {
+            if (!await _periksa(context)) return false;
             await widget.pin.hapus();
             return true;
           }
         : null,
+  );
+}
+
+class _KonfirmasiPin extends StatefulWidget {
+  const _KonfirmasiPin({required this.pin});
+
+  final PinAplikasi pin;
+
+  @override
+  State<_KonfirmasiPin> createState() => _KonfirmasiPinState();
+}
+
+class _KonfirmasiPinState extends State<_KonfirmasiPin> {
+  final _kode = TextEditingController();
+  String? _pesan;
+  bool _sibuk = false;
+
+  @override
+  void dispose() {
+    _kode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _periksa() async {
+    if (_sibuk) return;
+    setState(() => _sibuk = true);
+    try {
+      final hasil = await widget.pin.cobaBuka(_kode.text);
+      if (!mounted) return;
+      if (hasil == HasilBukaPin.cocok) {
+        Navigator.pop(context, true);
+        return;
+      }
+      setState(
+        () => _pesan = switch (hasil) {
+          HasilBukaPin.tunggu =>
+            'Terlalu banyak percobaan. Tunggu sebelum mencoba lagi.',
+          HasilBukaPin.tidakLengkap => 'PIN harus 6 angka.',
+          _ => 'PIN saat ini tidak cocok.',
+        },
+      );
+    } catch (e) {
+      if (mounted) setState(() => _pesan = pesanError(e));
+    } finally {
+      if (mounted) setState(() => _sibuk = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Masukkan PIN'),
+    scrollable: true,
+    content: KolomPin(
+      controller: _kode,
+      label: 'PIN saat ini',
+      pesan: _pesan,
+      aktif: !_sibuk,
+      onSubmitted: _periksa,
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context, false),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _sibuk ? null : _periksa,
+        child: const Text('Konfirmasi'),
+      ),
+    ],
   );
 }

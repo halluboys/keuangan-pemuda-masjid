@@ -27,7 +27,8 @@ class PdfDownloads(private val activity: MainActivity) {
             when (call.method) {
                 "simpan" -> {
                     val file = Export(requireNotNull(call.argument("nama")), requireNotNull(call.argument("bytes")), result)
-                    require(file.name.startsWith("Laporan_") && file.name.endsWith(".pdf") &&
+                    require((file.name.startsWith("Laporan_") || file.name.startsWith("Laporan ")) &&
+                        file.name.endsWith(".pdf") &&
                         !file.name.contains('/') && !file.name.contains('\\'))
                     if (Build.VERSION.SDK_INT < 29 &&
                         activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {

@@ -743,7 +743,7 @@ class DetailPekerjaan extends StatelessWidget {
           : null;
       return Scaffold(
         appBar: AppBar(
-          title: Text(p.s('nama')),
+          title: const Text('Rincian pekerjaan'),
           actions: [
             if (dapatUbah)
               IconButton(
@@ -759,7 +759,8 @@ class DetailPekerjaan extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            BagianForm('Pemberi kerja: ${_namaPemberiKerja(p)}', [
+            BagianForm(p.s('nama'), [
+              Text('Pemberi kerja: ${_namaPemberiKerja(p)}'),
               Wrap(
                 spacing: 8,
                 runSpacing: 4,

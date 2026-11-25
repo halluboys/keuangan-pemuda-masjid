@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/security/pin_aplikasi.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/theme/app_theme.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
@@ -42,6 +44,139 @@ void main() {
   tearDown(() async {
     await store.close();
     store.dispose();
+  });
+
+  testWidgets('tutup buku menautkan pekerjaan berjalan dengan nama lengkap', (
+    tester,
+  ) async {
+    const nama = 'Penataan taman dan pembersihan lingkungan pemuda masjid';
+    final buku = (await tester.runAsync(() async {
+      final hari = store.hariIni;
+      final buku = await store.bukaBuku(
+        'Buku',
+        hari,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final ali = await store.simpanAnggota({
+        'nama': 'Ali',
+        'aktif': 1,
+        'tanggal': hari,
+      });
+      for (final finalkan in [false, true]) {
+        await store.simpanPekerjaan(
+          {
+            'nama': finalkan ? 'Pekerjaan selesai' : nama,
+            'pemberi': 'Pak Yanto',
+            'nominal': 100000,
+          },
+          {
+            hari: {ali: Kehadiran.hadir},
+          },
+          finalkan: finalkan,
+        );
+      }
+      return (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+        buku,
+      ])).single;
+    }))!;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: 1.3,
+          child: child!,
+        ),
+        home: HasilBuku(store: store, buku: buku),
+      ),
+    );
+    await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
+    expect(find.text('Buku belum bisa ditutup'), findsOneWidget);
+    expect(find.text('Pekerjaan selesai'), findsNothing);
+    await tester.tap(find.text(nama));
+    await tunggu(
+      tester,
+      () => find.text('Rincian pekerjaan').evaluate().isNotEmpty,
+    );
+    final judul = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.byType(BagianForm), matching: find.text(nama)),
+    );
+    expect(judul.didExceedMaxLines, isFalse);
+    expect(judul.size.height, greaterThan(30));
+  });
+
+  testWidgets('ubah dan nonaktifkan PIN meminta PIN lama di popup', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final pin = PinAplikasi();
+    await tester.runAsync(() => pin.simpan('123456'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => bukaHalaman(context, PengaturanPin(pin: pin)),
+              child: const Text('Buka pengaturan PIN'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(String teks) async {
+      final tombol = find.text(teks);
+      await tester.ensureVisible(tombol);
+      await tester.tap(tombol);
+      await tester.pumpAndSettle();
+    }
+
+    final dialog = find.byType(AlertDialog);
+    final kode = find.descendant(of: dialog, matching: find.byType(TextField));
+    Future<void> konfirmasiDengan(String pin) async {
+      await tester.enterText(kode, pin);
+      await tap('Konfirmasi');
+    }
+
+    await tap('Buka pengaturan PIN');
+    expect(find.text('PIN saat ini'), findsNothing);
+    await tap('Nonaktifkan PIN');
+    expect(find.text('Masukkan PIN'), findsOneWidget);
+    await konfirmasiDengan('111111');
+    await tunggu(
+      tester,
+      () => find.text('PIN saat ini tidak cocok.').evaluate().isNotEmpty,
+    );
+    expect(pin.aktif, isTrue);
+    await tap('Batal');
+    expect(pin.aktif, isTrue);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'PIN baru'),
+      '765432',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ulangi PIN baru'),
+      '765432',
+    );
+    await tap('Simpan');
+    expect(find.text('Masukkan PIN'), findsOneWidget);
+    await konfirmasiDengan('123456');
+    await tunggu(
+      tester,
+      () =>
+          find.text('Buka pengaturan PIN').hitTestable().evaluate().isNotEmpty,
+    );
+    expect(await tester.runAsync(() => pin.cocok('765432')), isTrue);
+
+    await tap('Buka pengaturan PIN');
+    await tap('Nonaktifkan PIN');
+    await konfirmasiDengan('765432');
+    await tunggu(tester, () => !pin.aktif);
+    await tester.pumpAndSettle();
+    expect(find.text('Buka pengaturan PIN'), findsOneWidget);
   });
 
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
@@ -532,6 +667,28 @@ void main() {
         );
         await tunggu(tester, () => hari.evaluate().isNotEmpty);
         await tester.pumpAndSettle();
+        final lihat = find.text('Lihat denda anggota');
+        await tester.ensureVisible(lihat);
+        await tester.tap(lihat);
+        final tagih = find.text('Tagih denda');
+        await tunggu(tester, () => tagih.evaluate().isNotEmpty);
+        await tester.tap(tagih);
+        await tester.pumpAndSettle();
+        final pesan = tester
+            .widget<SelectableText>(
+              find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.byType(SelectableText),
+              ),
+            )
+            .data!;
+        expect(pesan, contains('Bersih halaman — Pemberi kerja: Pak Hasan'));
+        expect(pesan, contains('Total yang harus dibayar: Rp 2.000.000'));
+        expect(find.text('Bagikan pesan'), findsOneWidget);
+        await tester.tap(find.text('Batal'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
       }
@@ -547,6 +704,12 @@ void main() {
       () => find.text('Alokasi pemasukan buku ini').evaluate().isNotEmpty,
     );
     expect(find.text('Buku dasbor'), findsWidgets);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final ringkasanGrafik = find.text('Pemasukan tercatat: Rp 4.000.000');
+    await tester.scrollUntilVisible(ringkasanGrafik, 200);
+    expect(ringkasanGrafik, findsOneWidget);
+    expect(find.text('Pengeluaran: Rp 0'), findsOneWidget);
   });
 
   testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (

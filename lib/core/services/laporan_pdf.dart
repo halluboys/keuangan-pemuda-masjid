@@ -9,20 +9,13 @@ import 'package:share_plus/share_plus.dart';
 
 import '../database/app_database.dart';
 import '../keuangan/hitung.dart';
+import '../theme/warna_keuangan.dart';
 import '../utils/currency.dart';
 import '../utils/date.dart';
 import '../utils/rincian_denda.dart';
 import 'data_laporan.dart';
 
-const _warna = [
-  PdfColors.blue800,
-  PdfColors.teal700,
-  PdfColors.indigo600,
-  PdfColors.cyan700,
-  PdfColors.deepPurple500,
-];
-
-PdfColor _warnaDana(int id) => _warna[(id - 1) % _warna.length];
+PdfColor _warnaDana(int id) => PdfColor.fromInt(WarnaKeuangan.untukDana(id));
 typedef BerkasPdf = ({String nama, Uint8List bytes});
 
 String _uang(int nominal) => formatRupiah(nominal);
@@ -70,13 +63,21 @@ pw.Widget _judul(String judul) => pw.Padding(
   ),
 );
 
-pw.Widget _tabel(List<String> kepala, List<List<Object>> isi) => isi.isEmpty
+pw.Widget _tabel(
+  List<String> kepala,
+  List<List<Object>> isi, {
+  int? kategori,
+}) => isi.isEmpty
     ? pw.Text('Tidak ada catatan.', style: const pw.TextStyle(fontSize: 9))
     : pw.TableHelper.fromTextArray(
         headers: kepala,
         data: isi,
         border: pw.TableBorder.all(color: PdfColors.grey300, width: .4),
-        headerDecoration: const pw.BoxDecoration(color: PdfColors.blue900),
+        headerDecoration: pw.BoxDecoration(
+          color: kategori == null
+              ? PdfColors.blue900
+              : PdfColor.fromInt(kategori),
+        ),
         headerStyle: pw.TextStyle(
           fontSize: 8,
           color: PdfColors.white,
@@ -86,6 +87,16 @@ pw.Widget _tabel(List<String> kepala, List<List<Object>> isi) => isi.isEmpty
         cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
       );
+
+pw.Widget _teksKategori(String teks, int kategori) => pw.Text(
+  teks,
+  style: pw.TextStyle(fontSize: 8, color: PdfColor.fromInt(kategori)),
+);
+
+List<Object> _barisKategori(String label, int nilai, int kategori) => [
+  _teksKategori(label, kategori),
+  _teksKategori(_uang(nilai), kategori),
+];
 
 pw.Widget _warnaHadir(String label, Kehadiran status) => pw.Text(
   label,
@@ -215,14 +226,32 @@ Future<BerkasPdf> buatPdfAnggota(
       .where((r) => r.n('anggota_id') == id)
       .toList();
   final rekap = data.rekapDendaAnggota(id);
+  final namaBuku = data.filter.buku?.s('nama') ?? data.filter.label;
+  final judul = 'Laporan ${a.s('nama')} $namaBuku';
   final dok = await _dokumen();
   dok.addPage(
-    _halaman(data, 'Laporan Anggota', [
+    _halaman(data, judul, [
       _judul('Identitas anggota'),
       pw.Text('${a.s('nama')} • ${a.s('kode')}'),
       pw.Text(
         '${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Bergabung ${_tanggal(a.s('tanggal'))}',
       ),
+      if (rekap.sisa > 0)
+        pw.Container(
+          margin: const pw.EdgeInsets.only(top: 10),
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.red50,
+            border: pw.Border.all(color: PdfColors.red800),
+          ),
+          child: pw.Text(
+            'Denda yang masih harus dibayar per ${_tanggal(data.filter.sampai)}: ${_uang(rekap.sisa)}',
+            style: pw.TextStyle(
+              color: PdfColors.red800,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        ),
       _judul('Ringkasan'),
       _tabel(
         ['Hari kerja', 'Hadir', 'Alpa', 'Izin', 'Sakit'],
@@ -242,6 +271,7 @@ Future<BerkasPdf> buatPdfAnggota(
         [
           for (final e in rekap.rincian.entries) [e.key, _uang(e.value)],
         ],
+        kategori: WarnaKeuangan.denda,
       ),
       _judul('Riwayat pekerjaan dan kehadiran'),
       _tabel(
@@ -286,6 +316,7 @@ Future<BerkasPdf> buatPdfAnggota(
               _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
             ],
         ],
+        kategori: WarnaKeuangan.denda,
       ),
       _judul('Pembayaran denda pada periode laporan'),
       _tabel(
@@ -294,6 +325,7 @@ Future<BerkasPdf> buatPdfAnggota(
           for (final r in pembayaran)
             [_tanggal(r.s('tanggal')), r.s('nama'), _uang(r.n('nominal'))],
         ],
+        kategori: WarnaKeuangan.denda,
       ),
       pw.SizedBox(height: 10),
       pw.Text(
@@ -304,7 +336,7 @@ Future<BerkasPdf> buatPdfAnggota(
   );
   return (
     nama:
-        'Laporan_${a.s('kode')}_${_aman(a.s('nama'))}_${_aman(data.filter.label)}.pdf',
+        '${judul.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim()}.pdf',
     bytes: await dok.save(),
   );
 }
@@ -331,6 +363,7 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
           '${r.n('hari')}',
         ],
     ],
+    kategori: WarnaKeuangan.upah,
   ),
   _judul('Kehadiran dan denda per hari kerja'),
   _tabel(
@@ -355,6 +388,7 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
           _uang(hari.n('denda')),
         ],
     ],
+    kategori: WarnaKeuangan.denda,
   ),
 ];
 
@@ -389,6 +423,7 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
             _uang(r.n('nominal')),
           ],
       ],
+      kategori: WarnaKeuangan.pengeluaran,
     ),
     for (final (k, label) in [
       ('kategori', 'kategori'),
@@ -396,7 +431,11 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
       ('dana', 'dana'),
     ]) ...[
       _judul('Subtotal per $label'),
-      _tabel(['Nama', 'Nominal'], subtotal(k)),
+      _tabel(
+        ['Nama', 'Nominal'],
+        subtotal(k),
+        kategori: WarnaKeuangan.pengeluaran,
+      ),
     ],
   ];
 }
@@ -437,27 +476,45 @@ Future<BerkasPdf> buatPdfGlobal(
       _tabel(
         ['Uraian', 'Nominal'],
         [
-          ['Saldo kas awal', _uang(data.kasAwal)],
-          ['Pemasukan tercatat (dasar alokasi)', _uang(data.tercatat)],
-          ['Upah borongan', _uang(data.upah)],
-          ['Denda dibebankan', _uang(data.totalDenda)],
-          ['Pemasukan lain', _uang(data.lainnya)],
-          [
+          _barisKategori('Saldo kas awal', data.kasAwal, WarnaKeuangan.kas),
+          _barisKategori(
+            'Pemasukan tercatat (dasar alokasi)',
+            data.tercatat,
+            WarnaKeuangan.pemasukan,
+          ),
+          _barisKategori('Upah borongan', data.upah, WarnaKeuangan.upah),
+          _barisKategori(
+            'Denda dibebankan',
+            data.totalDenda,
+            WarnaKeuangan.denda,
+          ),
+          _barisKategori(
+            'Pemasukan lain',
+            data.lainnya,
+            WarnaKeuangan.pemasukan,
+          ),
+          _barisKategori(
             berkala
                 ? 'Diterima dari pemasukan buku ini'
                 : 'Diterima selama rentang',
-            _uang(data.sudahDiterima),
-          ],
-          [
+            data.sudahDiterima,
+            WarnaKeuangan.pemasukan,
+          ),
+          _barisKategori(
             berkala
                 ? 'Penerimaan piutang buku sebelumnya'
                 : 'Di antaranya penerimaan dari buku lain',
-            _uang(data.penerimaanLama),
-          ],
+            data.penerimaanLama,
+            WarnaKeuangan.pemasukan,
+          ),
           for (final e in data.sisaMenurutJenis.entries)
-            [labelPiutang[e.key]!, _uang(e.value)],
-          ['Pengeluaran aktual', _uang(data.biaya)],
-          ['Uang kas nyata akhir', _uang(r.kas)],
+            _barisKategori(labelPiutang[e.key]!, e.value, _warnaPiutang(e.key)),
+          _barisKategori(
+            'Pengeluaran aktual',
+            data.biaya,
+            WarnaKeuangan.pengeluaran,
+          ),
+          _barisKategori('Uang kas nyata akhir', r.kas, WarnaKeuangan.kas),
         ],
       ),
       _judul(berkala ? 'Pembagian dana' : 'Saldo dana pada akhir rentang'),
@@ -480,7 +537,10 @@ Future<BerkasPdf> buatPdfGlobal(
         [
           for (final d in data.dana)
             [
-              d.s('nama'),
+              _teksKategori(
+                d.s('nama'),
+                WarnaKeuangan.untukDana(d.n('dana_id')),
+              ),
               _persen(d.n('basis_poin')),
               _uang(r.dana[d.n('dana_id')]!.awal),
               _uang(r.dana[d.n('dana_id')]!.alokasi),
@@ -518,7 +578,10 @@ Future<BerkasPdf> buatPdfGlobal(
         [
           for (final p in data.piutang)
             [
-              p.s('jenis') == 'upah' ? 'Upah' : 'Denda',
+              _teksKategori(
+                p.s('jenis') == 'upah' ? 'Upah' : 'Denda',
+                _warnaPiutang(p.s('jenis')),
+              ),
               p.s('pihak'),
               p.s('nama'),
               _uang(p.n('sisa')),
@@ -543,6 +606,7 @@ Future<BerkasPdf> buatPdfGlobal(
           'Status',
         ],
         [for (final a in data.anggota) _rekapAnggota(data, a)],
+        kategori: WarnaKeuangan.denda,
       ),
     ]);
   } else if (jenis == JenisLaporan.pekerjaan) {
@@ -569,6 +633,9 @@ Future<BerkasPdf> buatPdfGlobal(
     bytes: await dok.save(),
   );
 }
+
+int _warnaPiutang(String jenis) =>
+    jenis == 'upah' ? WarnaKeuangan.upah : WarnaKeuangan.denda;
 
 List<String> _rekapAnggota(DataLaporan data, Baris a) {
   final rekap = data.rekapDendaAnggota(a.n('id'));
@@ -600,12 +667,40 @@ Future<Map<String, String>> unduhPdf(BerkasPdf pdf) async =>
 Future<void> bukaPdf(String uri) =>
     _downloads.invokeMethod<void>('buka', {'uri': uri});
 
+List<BerkasPdf> berkasPdfUntukDibagikan(List<BerkasPdf> pdf) {
+  final namaAsli = {for (final berkas in pdf) berkas.nama};
+  final dipakai = <String>{};
+  return [
+    for (final berkas in pdf)
+      if (dipakai.add(berkas.nama))
+        berkas
+      else
+        (
+          nama: _namaPdfBerikutnya(berkas.nama, namaAsli, dipakai),
+          bytes: berkas.bytes,
+        ),
+  ];
+}
+
+String _namaPdfBerikutnya(
+  String asli,
+  Set<String> namaAsli,
+  Set<String> dipakai,
+) {
+  final dasar = p.basenameWithoutExtension(asli);
+  final ekstensi = p.extension(asli);
+  for (var nomor = 2; ; nomor++) {
+    final nama = '$dasar ($nomor)$ekstensi';
+    if (!namaAsli.contains(nama) && dipakai.add(nama)) return nama;
+  }
+}
+
 Future<void> bagikanPdf(List<BerkasPdf> pdf) async {
   final dir = await (await getTemporaryDirectory()).createTemp(
     'laporan-pemuda-',
   );
   final files = <XFile>[];
-  for (final berkas in pdf) {
+  for (final berkas in berkasPdfUntukDibagikan(pdf)) {
     final file = File(p.join(dir.path, berkas.nama));
     await file.writeAsBytes(berkas.bytes);
     files.add(XFile(file.path, mimeType: 'application/pdf'));

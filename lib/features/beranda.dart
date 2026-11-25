@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../core/database/app_database.dart';
 import '../core/keuangan/hitung.dart';
 import '../core/security/pin_aplikasi.dart';
+import '../core/theme/warna_keuangan.dart';
 import '../core/utils/currency.dart';
+import '../core/utils/date.dart';
 import 'anggota/anggota.dart';
 import 'kas/kas.dart';
 import 'komponen.dart';
@@ -158,14 +160,8 @@ class Dasbor extends StatelessWidget {
       final r = data.ringkas;
       final resmi = buku.s('tanggal_tutup').isNotEmpty;
       final warna = Theme.of(context).colorScheme;
-      final palet = [
-        warna.primary,
-        warna.tertiary,
-        warna.secondary,
-        warna.onPrimaryContainer,
-        warna.onTertiaryContainer,
-      ];
-      Color warnaDana(Baris d) => palet[(d.n('dana_id') - 1) % palet.length];
+      Color warnaDana(Baris d) =>
+          Color(WarnaKeuangan.untukDana(d.n('dana_id')));
       void buka(String judul, Widget isi) => bukaHalaman(
         context,
         Scaffold(
@@ -291,25 +287,38 @@ class Dasbor extends StatelessWidget {
                 RiwayatDana(store: store, buku: buku, dana: d),
               ),
             ),
-          if (r.tercatat > 0)
-            SizedBox(
-              height: 150,
-              child: PieChart(
-                PieChartData(
-                  centerSpaceRadius: 32,
-                  sections: [
-                    for (final d in data.dana)
-                      if (r.dana[d.n('dana_id')]!.alokasi > 0)
-                        PieChartSectionData(
-                          value: r.dana[d.n('dana_id')]!.alokasi.toDouble(),
-                          color: warnaDana(d),
-                          showTitle: false,
-                          radius: 42,
-                        ),
-                  ],
+          if (data.dana.any((d) => r.dana[d.n('dana_id')]!.alokasi > 0)) ...[
+            Text(
+              'Alokasi pemasukan per dana',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            ExcludeSemantics(
+              child: SizedBox(
+                height: 150,
+                child: PieChart(
+                  PieChartData(
+                    centerSpaceRadius: 32,
+                    sections: [
+                      for (final d in data.dana)
+                        if (r.dana[d.n('dana_id')]!.alokasi > 0)
+                          PieChartSectionData(
+                            value: r.dana[d.n('dana_id')]!.alokasi.toDouble(),
+                            color: warnaDana(d),
+                            showTitle: false,
+                            radius: 42,
+                          ),
+                    ],
+                  ),
                 ),
               ),
             ),
+            for (final d in data.dana)
+              if (r.dana[d.n('dana_id')]!.alokasi > 0)
+                _LegendaGrafik(
+                  warnaDana(d),
+                  '${d.s('nama')}: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
+                ),
+          ],
           if (bulan.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(
@@ -319,61 +328,79 @@ class Dasbor extends StatelessWidget {
             Wrap(
               spacing: 16,
               children: [
-                _LegendaGrafik(warna.primary, 'Pemasukan tercatat'),
-                _LegendaGrafik(warna.tertiary, 'Pengeluaran'),
+                _LegendaGrafik(
+                  WarnaKartu.pemasukan.warna,
+                  'Pemasukan tercatat',
+                ),
+                _LegendaGrafik(WarnaKartu.pengeluaran.warna, 'Pengeluaran'),
               ],
             ),
             const SizedBox(height: 12),
-            SizedBox(
-              height: 150,
-              child: BarChart(
-                BarChartData(
-                  barTouchData: BarTouchData(enabled: false),
-                  borderData: FlBorderData(show: false),
-                  gridData: FlGridData(
-                    drawVerticalLine: false,
-                    getDrawingHorizontalLine: (_) =>
-                        FlLine(color: warna.outlineVariant, strokeWidth: 1),
-                  ),
-                  titlesData: FlTitlesData(
-                    leftTitles: const AxisTitles(),
-                    rightTitles: const AxisTitles(),
-                    topTitles: const AxisTitles(),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        getTitlesWidget: (n, _) =>
-                            n.toInt() >= 0 && n.toInt() < bulan.length
-                            ? Text(bulan[n.toInt()].s('bulan').substring(5))
-                            : const SizedBox.shrink(),
+            ExcludeSemantics(
+              child: SizedBox(
+                height: 150,
+                child: BarChart(
+                  BarChartData(
+                    barTouchData: BarTouchData(enabled: false),
+                    borderData: FlBorderData(show: false),
+                    gridData: FlGridData(
+                      drawVerticalLine: false,
+                      getDrawingHorizontalLine: (_) =>
+                          FlLine(color: warna.outlineVariant, strokeWidth: 1),
+                    ),
+                    titlesData: FlTitlesData(
+                      leftTitles: const AxisTitles(),
+                      rightTitles: const AxisTitles(),
+                      topTitles: const AxisTitles(),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          getTitlesWidget: (n, _) =>
+                              n.toInt() >= 0 && n.toInt() < bulan.length
+                              ? Text(bulan[n.toInt()].s('bulan').substring(5))
+                              : const SizedBox.shrink(),
+                        ),
                       ),
                     ),
+                    barGroups: [
+                      for (var i = 0; i < bulan.length; i++)
+                        BarChartGroupData(
+                          x: i,
+                          barRods: [
+                            BarChartRodData(
+                              toY: bulan[i].n('masuk').toDouble(),
+                              color: WarnaKartu.pemasukan.warna,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6),
+                              ),
+                            ),
+                            BarChartRodData(
+                              toY: bulan[i].n('keluar').toDouble(),
+                              color: WarnaKartu.pengeluaran.warna,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
                   ),
-                  barGroups: [
-                    for (var i = 0; i < bulan.length; i++)
-                      BarChartGroupData(
-                        x: i,
-                        barRods: [
-                          BarChartRodData(
-                            toY: bulan[i].n('masuk').toDouble(),
-                            color: warna.primary,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(6),
-                            ),
-                          ),
-                          BarChartRodData(
-                            toY: bulan[i].n('keluar').toDouble(),
-                            color: warna.tertiary,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(6),
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
                 ),
               ),
             ),
+            for (final b in bulan)
+              KartuBaris(
+                title: Text(
+                  formatBulanTahun(
+                    int.parse(b.s('bulan').substring(5)),
+                    int.parse(b.s('bulan').substring(0, 4)),
+                  ),
+                ),
+                subtitle: KeteranganBaris([
+                  'Pemasukan tercatat: ${formatRupiah(b.n('masuk'))}',
+                  'Pengeluaran: ${formatRupiah(b.n('keluar'))}',
+                ]),
+              ),
           ],
           const SizedBox(height: 16),
           Text(
@@ -420,7 +447,9 @@ class _LegendaGrafik extends StatelessWidget {
     children: [
       Icon(Icons.circle_rounded, color: warna, size: 10),
       const SizedBox(width: 6),
-      Text(label, style: Theme.of(context).textTheme.labelMedium),
+      Flexible(
+        child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+      ),
     ],
   );
 }
