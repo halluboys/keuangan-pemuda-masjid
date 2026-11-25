@@ -86,6 +86,11 @@ String tanggalTeks(String iso) {
   return tanggal == null ? '—' : formatTanggal(tanggal);
 }
 
+String waktuTeks(String iso) {
+  final waktu = DateTime.tryParse(iso)?.toLocal();
+  return waktu == null ? '—' : '${formatTanggal(waktu)} · ${formatJam(waktu)}';
+}
+
 String pesanError(Object e) => switch (e) {
   StateError() => e.message,
   FormatException() => e.message,

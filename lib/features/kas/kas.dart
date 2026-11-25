@@ -873,8 +873,8 @@ class DetailArus extends StatelessWidget {
                   'Sebelumnya · ${formatRupiah(bagian.first.n('nominal'))}',
                   [
                     _NilaiDetail(
-                      'Tanggal koreksi',
-                      tanggalTeks(bagian.first.s('dibatalkan_at')),
+                      'Waktu koreksi',
+                      waktuTeks(bagian.first.s('dibatalkan_at')),
                     ),
                     _NilaiDetail('Alasan', bagian.first.s('alasan_batal')),
                     for (final s in bagian)

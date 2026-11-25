@@ -12,6 +12,7 @@ import 'package:pemudamasjid/core/security/pin_aplikasi.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/theme/app_theme.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
+import 'package:pemudamasjid/core/utils/date.dart';
 import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
@@ -114,6 +115,14 @@ void main() {
   late AppDatabase store;
 
   setUpAll(() => initializeDateFormatting('id_ID'));
+  test('waktu audit memakai tanggal dan jam setempat', () {
+    final waktu = DateTime.utc(2026, 1, 1, 23, 45).toLocal();
+    expect(
+      waktuTeks('2026-01-01T23:45:00Z'),
+      '${formatTanggal(waktu)} · ${formatJam(waktu)}',
+    );
+    expect(waktuTeks(''), '—');
+  });
   setUp(() async {
     store = AppDatabase(
       factory: databaseFactoryFfi,

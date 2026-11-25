@@ -1025,7 +1025,6 @@ class _AuditState extends State<Audit> {
       'tanggal': 'Tanggal',
       'tanggal_buka': 'Tanggal buka buku',
       'tanggal_tutup': 'Tanggal tutup buku',
-      'dibatalkan_at': 'Tanggal dibatalkan',
     };
     const uang = {
       'nominal': 'Nominal',
@@ -1085,6 +1084,8 @@ class _AuditState extends State<Audit> {
       for (final e in tanggal.entries)
         if (data.s(e.key).isNotEmpty)
           '${e.value}: ${tanggalTeks(data.s(e.key))}',
+      if (data.s('dibatalkan_at').isNotEmpty)
+        'Waktu dibatalkan: ${waktuTeks(data.s('dibatalkan_at'))}',
       for (final e in relasi.entries)
         if (data[e.key] case final int id)
           if ((e.value.$2 == 'dana' ? namaDana(id) : nama[(e.value.$2, id)])
@@ -1236,7 +1237,7 @@ class _AuditState extends State<Audit> {
                     subtitle: KeteranganBaris([
                       if (judul != jenis) jenis,
                       _aksi(r.s('aksi')),
-                      tanggalTeks(r.s('waktu')),
+                      waktuTeks(r.s('waktu')),
                     ]),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => showDialog<void>(
