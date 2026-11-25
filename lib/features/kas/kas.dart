@@ -731,8 +731,18 @@ class _IsiKasState extends State<_IsiKas> {
     final peringatan = <String>[];
     if (widget.tabel != 'pemasukan_lain') {
       final r = await widget.store.ringkasan(widget.buku.n('id'));
-      final dana =
-          r.dana[nilai.n(widget.tabel == 'pengeluaran' ? 'dana_id' : 'dari')]!;
+      final danaId = nilai.n(
+        widget.tabel == 'pengeluaran' ? 'dana_id' : 'dari',
+      );
+      if (widget.tabel == 'pengeluaran' &&
+          widget.kategori.any(
+            (k) =>
+                k.n('id') == nilai.n('kategori_id') &&
+                k.s('nama') == 'Liburan Anggota',
+          )) {
+        cekDanaLiburan(r.dana[danaKegiatan]!, danaId, nominal);
+      }
+      final dana = r.dana[danaId]!;
       if (nominal > dana.saldo) {
         peringatan.add(
           'Nominal melebihi saldo dana (${formatRupiah(dana.saldo)}).',

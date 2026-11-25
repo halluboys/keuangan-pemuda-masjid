@@ -563,18 +563,7 @@ class AppDatabase extends ChangeNotifier {
         );
         if (kategoriBaris.s('nama') == 'Liburan Anggota') {
           final ringkas = await _ringkasan(db, id);
-          final terpakai = await _sum(
-            db,
-            """SELECT COALESCE(SUM(nominal),0)
-            FROM pengeluaran WHERE periode_id=? AND kategori_id=? AND status='aktif'""",
-            [id, kategori],
-          );
-          if (dana != danaKegiatan ||
-              nominal + terpakai > ringkas.dana[danaKegiatan]!.awal) {
-            throw StateError(
-              'Liburan hanya boleh menggunakan sisa Dana Kegiatan & Liburan dari buku yang sudah ditutup.',
-            );
-          }
+          cekDanaLiburan(ringkas.dana[danaKegiatan]!, dana, nominal);
         }
         final kegiatan = data.s('kegiatan').trim();
         int? kegiatanId;

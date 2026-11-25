@@ -42,6 +42,19 @@ typedef SaldoDana = ({
   int saldo,
 });
 
+void cekDanaLiburan(SaldoDana kegiatan, int dana, int nominal) {
+  final tersedia =
+      kegiatan.awal -
+      kegiatan.pengeluaran -
+      kegiatan.keluar -
+      kegiatan.penghapusan;
+  if (dana != danaKegiatan || nominal > tersedia) {
+    throw StateError(
+      'Liburan hanya boleh menggunakan sisa Dana Kegiatan & Liburan dari buku yang sudah ditutup.',
+    );
+  }
+}
+
 typedef Ringkasan = ({
   int tercatat,
   int diterima,

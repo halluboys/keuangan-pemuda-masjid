@@ -199,6 +199,51 @@ void main() {
   });
 
   test(
+    'liburan tidak boleh memakai saldo yang sudah dipakai atau dipindah',
+    () async {
+      final pertama = await buka();
+      final a = await anggota('Ali');
+      final p = await pekerjaan({a: Kehadiran.hadir});
+      await db.terima('upah', p, hari, 10000000);
+      await db.tutupBuku(pertama, hari);
+      await buka();
+      await db.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi/Infak',
+        'tanggal': hari,
+        'nominal': 9000000,
+      });
+      await db.catatKas('pengeluaran', {
+        'nama': 'Acara',
+        'tanggal': hari,
+        'nominal': 2000000,
+        'kategori_id': 1,
+        'dana_id': danaKegiatan,
+      });
+      await db.catatKas('pemindahan_dana', {
+        'tanggal': hari,
+        'nominal': 1000000,
+        'dari': danaKegiatan,
+        'ke': danaSosial,
+        'alasan': 'Bantuan sosial',
+      });
+      final kategori = (await db.baca(
+        "SELECT id FROM kategori_pengeluaran WHERE nama='Liburan Anggota'",
+      )).single.n('id');
+      Future<int> liburan(int nominal) => db.catatKas('pengeluaran', {
+        'nama': 'Liburan',
+        'tanggal': hari,
+        'nominal': nominal,
+        'kategori_id': kategori,
+        'dana_id': danaKegiatan,
+      });
+      await expectLater(liburan(1000001), throwsStateError);
+      await liburan(1000000);
+      await expectLater(liburan(1), throwsStateError);
+    },
+  );
+
+  test(
     'kas, piutang, dan tiga dana tetap cocok sesudah cicilan, belanja, tutup, dan penghapusan',
     () async {
       final id = await db.bukaBuku(
