@@ -10,8 +10,8 @@ const assets = {
     const pathname = new URL(request.url).pathname;
     if (!pathname.startsWith('/_release/')) return new Response('asset');
     const bytes = await readFile(new URL(`../dist${pathname}`, import.meta.url));
-    const { start, end } = parseRange(request.headers.get('Range'), bytes.length);
-    return new Response(bytes.subarray(start, end + 1), { status: 206 });
+    // Match the real ASSETS binding: Range is ignored and the full asset is 200.
+    return new Response(bytes, { status: 200 });
   },
 };
 const get = (path, init) => worker.fetch(new Request(`https://kaskita.example${path}`, init), { ASSETS: assets });

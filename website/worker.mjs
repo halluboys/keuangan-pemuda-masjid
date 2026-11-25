@@ -35,23 +35,37 @@ export default {
     // and stream the original APK bytes without buffering the 61 MiB download.
     let position = start;
     let reader;
+    let skip = 0;
+    let remaining = 0;
     const body = new ReadableStream({
       async pull(controller) {
         try {
+          while (true) {
           if (!reader) {
             if (position > end) { controller.close(); return; }
             const index = Math.floor(position / release.chunkBytes);
             const localStart = position % release.chunkBytes;
             const localEnd = Math.min(end - index * release.chunkBytes, release.chunkBytes - 1);
             const assetUrl = new URL(`/_release/${release.version}-${index}.bin`, url);
-            const response = await env.ASSETS.fetch(new Request(assetUrl, { headers: { Range: `bytes=${localStart}-${localEnd}` } }));
-            if (response.status !== 206) throw new Error('Release asset unavailable');
+            // The asset binding returns full 200 responses, even with Range.
+            // Slice the byte stream here rather than assuming a 206 response.
+            const response = await env.ASSETS.fetch(new Request(assetUrl));
+            if (response.status !== 200) throw new Error('Release asset unavailable');
             reader = response.body.getReader();
+            skip = localStart;
+            remaining = localEnd - localStart + 1;
             position = index * release.chunkBytes + localEnd + 1;
           }
           const next = await reader.read();
-          if (next.done) { reader.releaseLock(); reader = null; return this.pull(controller); }
-          controller.enqueue(next.value);
+          if (next.done) throw new Error('Incomplete release asset');
+          if (skip >= next.value.byteLength) { skip -= next.value.byteLength; continue; }
+          const value = next.value.subarray(skip, skip + remaining);
+          skip = 0;
+          remaining -= value.byteLength;
+          if (remaining === 0) { await reader.cancel(); reader.releaseLock(); reader = null; }
+          controller.enqueue(value);
+          return;
+          }
         } catch (error) { controller.error(error); }
       },
       async cancel(reason) { await reader?.cancel(reason); },
