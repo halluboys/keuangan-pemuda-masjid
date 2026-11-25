@@ -291,6 +291,11 @@ void main() {
       );
       await store.terima('upah', kerja, '2026-10-03', 2000000);
       await store.tutupBuku(id, '2026-10-04');
+      await store.simpanAnggota({
+        'nama': 'Budi',
+        'aktif': 1,
+        'tanggal': '2026-10-05',
+      });
       await store.bukaBuku(
         'Buku baru',
         '2026-10-05',

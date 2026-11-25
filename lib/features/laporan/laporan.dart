@@ -4,6 +4,7 @@ import '../../core/database/app_database.dart';
 import '../../core/services/data_laporan.dart';
 import '../../core/services/laporan_pdf.dart';
 import '../../core/utils/currency.dart';
+import '../../core/utils/identitas_anggota.dart';
 import '../komponen.dart';
 
 export '../../core/services/data_laporan.dart' show JenisLaporan;
@@ -327,7 +328,16 @@ class PratinjauLaporan extends StatefulWidget {
 
 class _PratinjauLaporanState extends State<PratinjauLaporan> {
   bool _sibuk = false;
-  late final _data = muatLaporan(widget.store, widget.filter);
+  late final _identitas = muatIdentitasAnggota(widget.store);
+  late final _data = _muat();
+
+  Future<(DataLaporan, List<Baris>)> _muat() async => (
+    await muatLaporan(widget.store, widget.filter),
+    widget.jenis == JenisLaporan.anggota ||
+            widget.jenis == JenisLaporan.semuaAnggota
+        ? await _identitas
+        : const <Baris>[],
+  );
 
   Future<void> _buat(DataLaporan data, AksiPdf aksi) async {
     if (_sibuk) return;
@@ -336,13 +346,28 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
       final daftar = <BerkasPdf>[];
       switch (widget.jenis) {
         case JenisLaporan.anggota:
-          daftar.add(await buatPdfAnggota(widget.store, data, widget.anggota!));
+          daftar.add(
+            await buatPdfAnggota(
+              widget.store,
+              data,
+              widget.anggota!,
+              identitasAnggota: await _identitas,
+            ),
+          );
         case JenisLaporan.semuaAnggota:
           if (data.anggota.isEmpty) {
             throw StateError('Tidak ada anggota untuk dilaporkan.');
           }
+          final identitas = await _identitas;
           for (final a in data.anggota) {
-            daftar.add(await buatPdfAnggota(widget.store, data, a));
+            daftar.add(
+              await buatPdfAnggota(
+                widget.store,
+                data,
+                a,
+                identitasAnggota: identitas,
+              ),
+            );
           }
         default:
           daftar.add(await buatPdfGlobal(data, widget.jenis));
@@ -406,10 +431,16 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
           if (!s.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
-          final data = s.requireData;
+          final (data, identitas) = s.requireData;
           final jenis = widget.jenis;
           final global = jenis == JenisLaporan.global;
           final anggota = jenis == JenisLaporan.anggota;
+          final orang = anggota
+              ? data.anggota
+                        .where((a) => a.n('id') == widget.anggota!.n('id'))
+                        .firstOrNull ??
+                    widget.anggota!
+              : null;
           final semua = jenis == JenisLaporan.semuaAnggota;
           final kerja = jenis == JenisLaporan.pekerjaan;
           return ListView(
@@ -494,14 +525,12 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     subtitle: Text(e.s('kegiatan')),
                     trailing: Text(formatRupiah(e.n('nominal'))),
                   ),
-              if (anggota) ...[
+              if (orang != null) ...[
                 KartuBaris(
-                  title: Text(widget.anggota!.s('nama')),
-                  subtitle: Text(
-                    rincianPemilihAnggota([widget.anggota!])[widget.anggota!.n(
-                      'id',
-                    )]!,
-                  ),
+                  title: Text(namaAnggotaLaporan(orang, identitas)),
+                  subtitle: orang.s('no_hp').isEmpty
+                      ? null
+                      : Text(orang.s('no_hp')),
                 ),
                 for (final e
                     in data

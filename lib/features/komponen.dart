@@ -552,27 +552,6 @@ Widget kolom(
   ),
 );
 
-Map<int, String> rincianPemilihAnggota(List<Baris> anggota) {
-  final ditemukan = <(String, String), int>{};
-  for (final a in anggota) {
-    final kunci = (a.s('nama').trim().toLowerCase(), a.s('no_hp').trim());
-    ditemukan.update(kunci, (jumlah) => jumlah + 1, ifAbsent: () => 1);
-  }
-  return {
-    for (final a in anggota)
-      a.n('id'): [
-        if (a.s('no_hp').trim().isNotEmpty) a.s('no_hp').trim(),
-        if (a.s('no_hp').trim().isEmpty ||
-            ditemukan[(
-                  a.s('nama').trim().toLowerCase(),
-                  a.s('no_hp').trim(),
-                )]! >
-                1)
-          'Anggota #${a.n('id')}',
-      ].join(' · '),
-  };
-}
-
 Widget pilih<T>(
   String label,
   T? nilai,

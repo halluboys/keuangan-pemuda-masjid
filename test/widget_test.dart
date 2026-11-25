@@ -13,8 +13,10 @@ import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/theme/app_theme.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
 import 'package:pemudamasjid/core/utils/date.dart';
+import 'package:pemudamasjid/core/utils/identitas_anggota.dart';
 import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
+import 'package:pemudamasjid/features/laporan/laporan.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
 import 'package:pemudamasjid/features/pekerjaan/pekerjaan.dart';
 import 'package:pemudamasjid/features/riwayat_dasbor.dart';
@@ -133,6 +135,62 @@ void main() {
   tearDown(() async {
     await store.close();
     store.dispose();
+  });
+
+  testWidgets('pratinjau mengenali anggota senama di luar rentang laporan', (
+    tester,
+  ) async {
+    final (buku, anggota) = (await tester.runAsync(() async {
+      final kemarin = tanggalIso(
+        DateTime.parse(store.hariIni).subtract(const Duration(days: 1)),
+      );
+      final idBuku = await store.bukaBuku(
+        'Buku Uji',
+        kemarin,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final id = await store.simpanAnggota({
+        'nama': 'Ali',
+        'no_hp': '08123',
+        'aktif': 1,
+        'tanggal': kemarin,
+      });
+      await store.simpanAnggota({
+        'nama': 'Ali',
+        'no_hp': '08123',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      return (
+        (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+          idBuku,
+        ])).single,
+        (await store.baca('SELECT * FROM anggota WHERE id=?', [id])).single,
+      );
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PratinjauLaporan(
+          store: store,
+          jenis: JenisLaporan.anggota,
+          anggota: anggota,
+          filter: (
+            buku: buku,
+            dari: buku.s('tanggal_buka'),
+            sampai: buku.s('tanggal_buka'),
+            label: 'Buku Uji',
+            pekerjaan: null,
+            kategori: null,
+            dana: null,
+            kegiatan: null,
+          ),
+        ),
+      ),
+    );
+    final identitas = find.text('Ali (Anggota #${anggota.n('id')})');
+    await tunggu(tester, () => identitas.evaluate().isNotEmpty);
+    expect(find.text('08123'), findsOneWidget);
   });
 
   testWidgets('bagi saldo lama mengisi kolom dana yang masih dapat diedit', (
