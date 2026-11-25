@@ -404,6 +404,39 @@ void main() {
     expect(find.text('Buka pengaturan PIN'), findsOneWidget);
   });
 
+  testWidgets('audit menampilkan kategori dan komponen dana saat tutup buku', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await siapkanMutasiKas(store);
+      final buku = (await store.baca('SELECT id FROM periode_buku')).single;
+      await store.tutupBuku(buku.n('id'), store.hariIni);
+    });
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    final tutup = find.text('Buku ditutup');
+    await tunggu(tester, () => tutup.evaluate().isNotEmpty);
+    await tester.tap(tutup);
+    await tester.pumpAndSettle();
+    final isi = find.byType(SelectableText);
+    expect(
+      tester.widget<SelectableText>(isi.last).data,
+      contains(
+        'Kas Pemuda\nSaldo awal: Rp 450.000\nMasuk: Rp 675.000\n'
+        'Keluar: Rp 115.000\nSisa: Rp 1.010.000',
+      ),
+    );
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
+    final sedekah = find.text('Sedekah Jumat');
+    await tester.scrollUntilVisible(sedekah, 100);
+    await tester.tap(sedekah);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SelectableText>(isi.last).data,
+      contains('Kategori: Donasi'),
+    );
+  });
+
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
     tester,
   ) async {

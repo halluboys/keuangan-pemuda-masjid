@@ -1093,6 +1093,8 @@ class _AuditState extends State<Audit> {
         'Status: ${data['tanggal_tutup'] != null || data.containsKey('kas') ? 'Ditutup' : 'Terbuka'}',
       if (data['jenis'] == 'upah') 'Jenis: Piutang pemberi kerja',
       if (data['jenis'] == 'denda') 'Jenis: Piutang anggota',
+      if (tabel == 'pemasukan_lain' && data.s('jenis').isNotEmpty)
+        'Kategori: ${data.s('jenis')}',
       for (final e in uang.entries)
         if (data[e.key] case final int nominal)
           '${tabel == 'saldo_awal' && e.key == 'nominal' ? 'Total' : e.value}: ${formatRupiah(nominal)}',
@@ -1105,8 +1107,19 @@ class _AuditState extends State<Audit> {
         for (final MapEntry(:key, :value) in dana.entries)
           if (int.tryParse('$key') case final int id)
             if (nama[('dana', id)] case final String label)
-              if (value case {'saldo': final int saldo})
-                'Saldo $label: ${formatRupiah(saldo)}',
+              if (value is Map<String, dynamic>) ...[
+                label,
+                if (value['awal'] case final int awal)
+                  'Saldo awal: ${formatRupiah(awal)}',
+                if (value.containsKey('alokasi') || value.containsKey('masuk'))
+                  'Masuk: ${formatRupiah(value.n('alokasi') + value.n('masuk'))}',
+                if (value.containsKey('pengeluaran') ||
+                    value.containsKey('keluar') ||
+                    value.containsKey('penghapusan'))
+                  'Keluar: ${formatRupiah(value.n('pengeluaran') + value.n('keluar') + value.n('penghapusan'))}',
+                if (value['saldo'] case final int saldo)
+                  'Sisa: ${formatRupiah(saldo)}',
+              ],
       for (final tanggal in hari) ...[
         'Hari kerja: ${tanggalTeks(tanggal)}',
         for (final e in (peserta[tanggal] ?? const <int, String>{}).entries)
