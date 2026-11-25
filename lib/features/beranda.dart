@@ -117,15 +117,7 @@ class Dasbor extends StatelessWidget {
         'SELECT * FROM persentase_periode WHERE periode_id=? ORDER BY dana_id',
         [id],
       ),
-      bulan: await store.baca(
-        """SELECT bulan,SUM(masuk) masuk,SUM(keluar) keluar FROM (
-          SELECT substr(tanggal,1,7) bulan,nominal masuk,0 keluar FROM pekerjaan WHERE periode_id=? AND status='final'
-          UNION ALL SELECT substr(p.tanggal,1,7),d.nominal,0 FROM denda d JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.periode_id=? AND d.status='aktif'
-          UNION ALL SELECT substr(tanggal,1,7),nominal,0 FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-          UNION ALL SELECT substr(tanggal,1,7),0,nominal FROM pengeluaran WHERE periode_id=? AND status='aktif'
-        ) GROUP BY bulan ORDER BY bulan DESC LIMIT 6""",
-        [id, id, id, id],
-      ),
+      bulan: await store.arusBulanan(id),
       terbaru: await store.baca(
         """SELECT id,nama,nominal,tanggal,'pekerjaan' tabel,'' kategori,'' dana,'' kegiatan FROM pekerjaan WHERE periode_id=? AND status='final'
         UNION ALL SELECT id,nama,nominal,tanggal,'pemasukan_lain','','','' FROM pemasukan_lain WHERE periode_id=? AND status='aktif'

@@ -75,6 +75,37 @@ void main() {
     },
   );
 
+  test('grafik bulanan mencatat setiap denda di bulan hari kerjanya', () async {
+    const september = '2026-09-30';
+    final periode = await db.bukaBuku(
+      'Buku',
+      september,
+      danaBawaan,
+      namaDanaBawaan,
+    );
+    final hadir = await db.simpanAnggota({
+      'nama': 'Ali',
+      'aktif': 1,
+      'tanggal': september,
+    });
+    final alpa = await db.simpanAnggota({
+      'nama': 'Budi',
+      'aktif': 1,
+      'tanggal': september,
+    });
+    final peserta = {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir};
+    await db.simpanPekerjaan(
+      {'nama': 'Macul', 'nominal': 2000000},
+      {september: peserta, hari: peserta},
+      finalkan: true,
+    );
+    final bulan = await db.arusBulanan(periode);
+    expect(bulan.map((r) => (r.s('bulan'), r.n('masuk'))), [
+      ('2026-10', 1000000),
+      ('2026-09', 3000000),
+    ]);
+  });
+
   test(
     'lima dana dan dua kunci membatasi pengeluaran dan transfer pada saldo buku tertutup',
     () async {
