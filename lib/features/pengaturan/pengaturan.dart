@@ -724,7 +724,9 @@ class _AuditState extends State<Audit> {
                         ),
                         subtitle: KeteranganBaris([
                           tanggalTeks(r.s('waktu')),
-                          r.s('aksi').replaceAll('_', ' '),
+                          r.s('aksi') == 'finalkan'
+                              ? 'Tandai selesai'
+                              : r.s('aksi').replaceAll('_', ' '),
                           r.s('alasan'),
                         ]),
                         trailing: const Icon(Icons.chevron_right_rounded),

@@ -629,7 +629,9 @@ class AppDatabase extends ChangeNotifier {
   }) => _ubah((db) async {
     final pekerjaan = await _baris(db, 'pekerjaan', id);
     if (pekerjaan.s('status') != 'draf') {
-      throw StateError('Kehadiran hanya bisa diubah pada pekerjaan draf.');
+      throw StateError(
+        'Kehadiran hanya bisa diubah langsung pada pekerjaan yang masih berjalan.',
+      );
     }
     final hari = {
       for (final h in await db.query(
@@ -1282,7 +1284,7 @@ class AppDatabase extends ChangeNotifier {
         ) >
         0) {
       throw StateError(
-        'Finalkan atau batalkan semua draf pekerjaan sebelum tutup buku.',
+        'Tandai selesai atau batalkan semua pekerjaan yang masih berjalan sebelum tutup buku.',
       );
     }
     for (final t in _transaksi.where((t) => t != 'denda')) {

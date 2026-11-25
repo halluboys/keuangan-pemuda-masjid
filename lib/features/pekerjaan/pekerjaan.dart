@@ -100,7 +100,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
 }
 
 String statusPekerjaan(String s) => switch (s) {
-  'draf' => 'Draf',
+  'draf' => 'Berjalan',
   'batal' => 'Dibatalkan',
   _ => 'Selesai',
 };
@@ -247,14 +247,15 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
     if (!await cekNominal(context, nilai.n('nominal')) || !context.mounted) {
       return false;
     }
+    final koreksi = widget.awal?.s('status') == 'final';
     if (finalkan &&
         !await konfirmasi(
           context,
-          'Finalkan pekerjaan',
+          koreksi ? 'Simpan koreksi pekerjaan?' : 'Selesaikan pekerjaan?',
           dendaIzin
               ? 'Upah dicatat sebagai pemasukan organisasi. Denda dibukukan untuk anggota berstatus Alpa atau Izin.'
               : 'Pekerjaan ini tetap memakai aturan awal: hanya anggota berstatus Alpa yang dikenai denda.',
-          tombol: 'Finalkan',
+          tombol: koreksi ? 'Terapkan koreksi' : 'Tandai selesai',
         )) {
       return false;
     }
@@ -284,15 +285,15 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
     return HalamanForm(
       judul: widget.awal == null
           ? 'Tambah pekerjaan'
-          : (koreksi ? 'Koreksi pekerjaan' : 'Edit draf'),
+          : (koreksi ? 'Koreksi pekerjaan' : 'Edit pekerjaan'),
       label: koreksi
-          ? 'Simpan dan finalkan ulang'
+          ? 'Simpan koreksi'
           : editDraf
           ? 'Simpan perubahan'
-          : 'Finalkan pekerjaan',
-      simpan: (context) => _simpan(context, !editDraf),
-      labelKedua: editDraf ? 'Finalkan pekerjaan' : 'Simpan draf',
-      aksiKedua: koreksi ? null : (context) => _simpan(context, editDraf),
+          : 'Simpan (berjalan)',
+      simpan: (context) => _simpan(context, koreksi),
+      labelKedua: editDraf ? 'Tandai selesai' : 'Simpan & tandai selesai',
+      aksiKedua: koreksi ? null : (context) => _simpan(context, true),
       aksiTetap: true,
       isi: (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -778,6 +779,11 @@ class DetailPekerjaan extends StatelessWidget {
                   : 'Total denda: ${formatRupiah(jumlah(peserta.map((e) => e.n('nominal'))))}',
             ),
             if (dapatUbahHari) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
+              ),
+              const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.add_rounded),
                 label: const Text('Tambah hari kerja'),

@@ -8,7 +8,6 @@ import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
-import 'package:pemudamasjid/core/utils/date.dart';
 import 'package:pemudamasjid/features/kas/kas.dart';
 import 'package:pemudamasjid/features/komponen.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
@@ -150,6 +149,13 @@ void main() {
     await tunggu(tester, () => tambah.evaluate().isNotEmpty);
     await tester.pumpAndSettle();
     expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
+    expect(find.text('Berjalan'), findsOneWidget);
+    expect(
+      find.text(
+        'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Rp 450.000 per orang'), findsOneWidget);
     await tester.tap(tambah);
     await tester.pumpAndSettle();
@@ -171,7 +177,10 @@ void main() {
     expect(find.text('Rp 450.000 per orang'), findsNothing);
     expect(find.text('Rp 300.000 per orang'), findsNWidgets(2));
     final kartu = find.ancestor(of: hariTiga, matching: find.byType(Card));
-    await tester.tap(find.descendant(of: kartu, matching: find.text('Edit')));
+    final edit = find.descendant(of: kartu, matching: find.text('Edit'));
+    await tester.ensureVisible(edit);
+    await tester.pumpAndSettle();
+    await tester.tap(edit);
     await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
     expect(statusBudi('Alpa'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 400));
@@ -187,14 +196,24 @@ void main() {
       (await tester.runAsync(() => store.baca('SELECT id FROM denda')))!,
       isEmpty,
     );
-    await tester.runAsync(() => store.selesaikanDraf(id));
+    await tester.tap(find.text('Tandai selesai').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Tandai selesai'),
+      ),
+    );
     await tunggu(
       tester,
       () => find.text('Penerimaan upah').evaluate().isNotEmpty,
     );
     expect(find.text('Edit'), findsNothing);
     final denda = (await tester.runAsync(
-      () => store.baca('SELECT * FROM denda ORDER BY tanggal'),
+      () => store.baca(
+        'SELECT * FROM denda WHERE pekerjaan_id=? ORDER BY tanggal',
+        [id],
+      ),
     ))!;
     expect(denda.map((r) => r.n('nominal')), [300000, 300000]);
     expect(denda.last.s('tanggal'), store.hariIni);
@@ -243,7 +262,7 @@ void main() {
         );
         await tester.tap(find.text('Buka formulir'));
         final simpan = find.text(
-          finalkan ? 'Simpan dan finalkan ulang' : 'Simpan perubahan',
+          finalkan ? 'Simpan koreksi' : 'Simpan perubahan',
         );
         await tunggu(tester, () => simpan.evaluate().isNotEmpty);
         await tester.pumpAndSettle();
@@ -277,7 +296,7 @@ void main() {
         await tester.tap(simpan);
         if (finalkan) {
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Finalkan'));
+          await tester.tap(find.text('Terapkan koreksi'));
         }
         await tunggu(
           tester,
@@ -332,6 +351,10 @@ void main() {
     ].indexed) {
       await tester.pumpWidget(MaterialApp(key: ValueKey(i), home: layar));
       await tunggu(tester, () => tambah.evaluate().isNotEmpty);
+      if (layar is FormPekerjaan) {
+        expect(find.text('Simpan (berjalan)'), findsOneWidget);
+        expect(find.text('Simpan & tandai selesai'), findsOneWidget);
+      }
       await tester.ensureVisible(tambah);
       await tester.pumpAndSettle();
       await tester.tap(tambah);
