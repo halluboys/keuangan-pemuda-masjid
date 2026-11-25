@@ -1183,6 +1183,29 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Tambah pinjaman'));
     await tunggu(tester, () => find.text('Sumber dana').evaluate().isNotEmpty);
+    final namaBebas = find.widgetWithText(TextFormField, 'Nama peminjam');
+    final nominalPinjaman = find.widgetWithText(TextFormField, 'Nominal');
+    await tester.enterText(namaBebas, 'Rina');
+    await tester.enterText(nominalPinjaman, '200000');
+    Future<void> pilihPeminjam(String opsi) async {
+      await tester.tap(find.byType(DropdownButtonFormField<int>).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(opsi).last);
+      await tester.pumpAndSettle();
+    }
+
+    String isiKolom(Finder kolom) => tester
+        .widget<EditableText>(
+          find.descendant(of: kolom, matching: find.byType(EditableText)),
+        )
+        .controller
+        .text;
+
+    await pilihPeminjam('Anggota #1 · Ahmad');
+    expect(isiKolom(nominalPinjaman), '200.000');
+    await pilihPeminjam('Ketik nama peminjam');
+    expect(isiKolom(namaBebas), 'Rina');
+    expect(isiKolom(nominalPinjaman), '200.000');
     await tester.tap(find.byType(DropdownButtonFormField<int>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Anggota #2 · Ahmad').last);

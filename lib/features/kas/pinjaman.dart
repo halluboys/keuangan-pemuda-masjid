@@ -112,13 +112,24 @@ class _FormPinjamanState extends State<FormPinjaman> {
                       : a.s('nama'),
               }, (v) => setState(() => anggota = v ?? 0)),
             if (anggota == 0)
-              kolom('Nama peminjam', nama, (v) => nama = v, wajib: true),
-            kolom(
-              'Nominal',
-              '',
-              (v) => nominal = parseWholeAmountInput(v) ?? 0,
-              nominal: true,
-              wajib: true,
+              KeyedSubtree(
+                key: const ValueKey('nama-peminjam'),
+                child: kolom(
+                  'Nama peminjam',
+                  nama,
+                  (v) => nama = v,
+                  wajib: true,
+                ),
+              ),
+            KeyedSubtree(
+              key: const ValueKey('nominal-pinjaman'),
+              child: kolom(
+                'Nominal',
+                nominal == 0 ? '' : formatRupiahInput(nominal),
+                (v) => nominal = parseWholeAmountInput(v) ?? 0,
+                nominal: true,
+                wajib: true,
+              ),
             ),
             pilihTanggal(
               context,
