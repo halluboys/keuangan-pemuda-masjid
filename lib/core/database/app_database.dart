@@ -449,13 +449,13 @@ class AppDatabase extends ChangeNotifier {
     return id;
   });
 
-  Future<void> _simpanSaldoAwal(
+  Future<int?> _simpanSaldoAwal(
     Transaction db,
     int periode,
     String tanggal,
     Map<int, int> perDana,
   ) async {
-    if (perDana.isEmpty) return;
+    if (perDana.isEmpty) return null;
     final persentase = await _persentase(db, periode);
     if (perDana.entries.any(
       (e) => !persentase.containsKey(e.key) || e.value < 0,
@@ -465,7 +465,7 @@ class AppDatabase extends ChangeNotifier {
       );
     }
     final nominal = jumlah(perDana.values);
-    if (nominal == 0) return;
+    if (nominal == 0) return null;
     final id = await _transaksiBaru(db, 'saldo_awal', {
       'periode_id': periode,
       'tanggal': tanggal,
@@ -479,29 +479,60 @@ class AppDatabase extends ChangeNotifier {
         'nominal': e.value,
       });
     }
+    return id;
   }
 
-  Future<void> koreksiSaldoAwal(int id, Map<int, int> perDana, String alasan) =>
-      _ubah((db) async {
-        final lama = await _baris(db, 'saldo_awal', id);
-        if (lama.s('status') != 'aktif') {
-          throw StateError('Saldo awal sudah dibatalkan.');
-        }
-        final periode = lama.n('periode_id');
-        await _buku(db, periode);
-        await _tandaiBatal(
-          db,
-          'saldo_awal',
-          lama,
-          _isi(alasan, 'Alasan koreksi'),
-        );
-        if (!perDana.values.any((v) => v > 0)) {
-          throw StateError(
-            'Gunakan Batalkan saldo lama jika semua nominalnya nol.',
-          );
-        }
-        await _simpanSaldoAwal(db, periode, lama.s('tanggal'), perDana);
-      });
+  Future<void> koreksiSaldoAwal(
+    int periode,
+    Map<int, int> perDana,
+    String alasan, {
+    int? idSaldo,
+  }) => _ubah((db) async {
+    final buku = await _buku(db, periode);
+    final lama = (await db.query(
+      'saldo_awal',
+      where: "periode_id=? AND status='aktif'",
+      whereArgs: [periode],
+    )).firstOrNull;
+    if (lama?.n('id') != idSaldo) {
+      throw StateError('Saldo lama sudah berubah. Buka ulang formulir.');
+    }
+    if (lama == null &&
+        (await db.query(
+          'periode_buku',
+          columns: ['id'],
+          where: 'id<?',
+          whereArgs: [periode],
+          limit: 1,
+        )).isNotEmpty) {
+      throw StateError('Saldo lama berasal dari penutupan buku sebelumnya.');
+    }
+    alasan = _isi(alasan, 'Alasan koreksi');
+    if (!perDana.values.any((v) => v > 0)) {
+      throw StateError(
+        lama == null
+            ? 'Isi saldo lama pada setidaknya satu dana.'
+            : 'Gunakan Batalkan saldo lama jika semua nominalnya nol.',
+      );
+    }
+    if (lama != null) await _tandaiBatal(db, 'saldo_awal', lama, alasan);
+    final id = await _simpanSaldoAwal(
+      db,
+      periode,
+      lama?.s('tanggal') ?? buku.s('tanggal_buka'),
+      perDana,
+    );
+    if (lama == null) {
+      await _audit(
+        db,
+        'saldo_awal',
+        id!,
+        'tambah saldo lama',
+        baru: await _baris(db, 'saldo_awal', id),
+        alasan: alasan,
+      );
+    }
+  });
 
   Future<Baris?> saldoAwalAktif(int periode) async => (await baca(
     "SELECT * FROM saldo_awal WHERE periode_id=? AND status='aktif'",

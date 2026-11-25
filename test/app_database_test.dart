@@ -45,13 +45,21 @@ void main() {
     expect((await db.saldoPada('2026-09-30')).kas, 0);
     expect((await db.mutasiKas(pertama)).single.s('jenis'), 'Saldo lama');
     final lama = (await db.saldoAwalAktif(pertama))!.n('id');
-    await expectLater(db.koreksiSaldoAwal(lama, {2: 80}, ''), throwsStateError);
     await expectLater(
-      db.koreksiSaldoAwal(lama, {2: -1, 3: 80}, 'Rekonsiliasi'),
+      db.koreksiSaldoAwal(pertama, {2: 80}, '', idSaldo: lama),
+      throwsStateError,
+    );
+    await expectLater(
+      db.koreksiSaldoAwal(
+        pertama,
+        {2: -1, 3: 80},
+        'Rekonsiliasi',
+        idSaldo: lama,
+      ),
       throwsStateError,
     );
     expect((await db.saldoAwalAktif(pertama))!.n('id'), lama);
-    await db.koreksiSaldoAwal(lama, {2: 80}, 'Rekonsiliasi');
+    await db.koreksiSaldoAwal(pertama, {2: 80}, 'Rekonsiliasi', idSaldo: lama);
     expect((await db.ringkasan(pertama)).kas, 80);
     final baru = (await db.saldoAwalAktif(pertama))!.n('id');
     await db.batalkan('saldo_awal', baru, 'Kas tidak diterima');
@@ -64,6 +72,41 @@ void main() {
       ['Rekonsiliasi', 'Kas tidak diterima'],
     );
   });
+
+  test(
+    'saldo lama kosong bisa ditambahkan ke buku pertama dengan alasan',
+    () async {
+      final pertama = await buka();
+      expect(await db.saldoAwalAktif(pertama), isNull);
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 50}, ''),
+        throwsStateError,
+      );
+      await db.koreksiSaldoAwal(pertama, {2: 50}, 'Catatan lama ditemukan');
+      expect(await db.saldoAwalDana(pertama), {2: 50});
+      expect((await db.ringkasan(pertama)).tercatat, 0);
+      expect(
+        (await db.baca(
+          "SELECT alasan FROM log_audit WHERE aksi='tambah saldo lama'",
+        )).single.s('alasan'),
+        'Catatan lama ditemukan',
+      );
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 60}, 'Formulir lama'),
+        throwsStateError,
+      );
+      await db.tutupBuku(pertama, hari);
+      await expectLater(
+        db.koreksiSaldoAwal(pertama, {2: 60}, 'Sudah tutup'),
+        throwsStateError,
+      );
+      final kedua = await buka();
+      await expectLater(
+        db.koreksiSaldoAwal(kedua, {2: 60}, 'Saldo bawaan'),
+        throwsStateError,
+      );
+    },
+  );
 
   test(
     'buku berikutnya membawa saldo tutup tanpa catatan saldo lama baru',

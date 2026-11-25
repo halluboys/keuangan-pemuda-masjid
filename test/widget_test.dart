@@ -80,6 +80,76 @@ void main() {
     );
   });
 
+  testWidgets(
+    'buka buku menolak saldo berbeda lalu membagi jika hanya total terisi',
+    (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+      );
+      navigator.currentState!.push<void>(
+        MaterialPageRoute(builder: (_) => FormBuku(store: store)),
+      );
+      Finder kolom(String teks) => find.widgetWithText(TextFormField, teks);
+      await tunggu(tester, () => kolom('Nama periode').evaluate().isNotEmpty);
+      await tester.enterText(kolom('Nama periode'), 'Buku saldo lama');
+      final total = kolom('Total untuk dibagi');
+      final dana = kolom('Saldo lama').first;
+      final simpan = find.widgetWithText(FilledButton, 'Buka buku');
+      await tester.ensureVisible(total);
+      await tester.enterText(total, '103');
+      await tester.ensureVisible(dana);
+      await tester.enterText(dana, '41');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(simpan);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Jumlah saldo per dana harus sama'),
+        findsOneWidget,
+      );
+      expect(await tester.runAsync(store.bukuAktif), isNull);
+      await tester.ensureVisible(dana);
+      await tester.enterText(dana, '');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(simpan);
+      await tunggu(tester, () => simpan.evaluate().isEmpty);
+      final saldo = await tester.runAsync(() async {
+        final buku = (await store.bukuAktif())!;
+        return store.saldoAwalDana(buku.n('id'));
+      });
+      expect(saldo, {1: 41, 2: 31, 3: 31});
+    },
+  );
+
+  testWidgets('pratinjau buku pertama kosong menawarkan tambah saldo lama', (
+    tester,
+  ) async {
+    final buku = (await tester.runAsync(() async {
+      await store.bukaBuku('Buku', store.hariIni, danaBawaan, namaDanaBawaan);
+      return store.bukuAktif();
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HasilBuku(store: store, buku: buku),
+      ),
+    );
+    final tambah = find.widgetWithText(TextButton, 'Tambah saldo lama');
+    await tunggu(
+      tester,
+      () => find.text('Pratinjau tutup buku').evaluate().isNotEmpty,
+    );
+    await tester.scrollUntilVisible(tambah, 150);
+    await tester.tap(tambah);
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah saldo lama'), findsOneWidget);
+    expect(
+      find.widgetWithText(TextFormField, 'Alasan koreksi'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('tutup buku menautkan pekerjaan berjalan dengan nama lengkap', (
     tester,
   ) async {
