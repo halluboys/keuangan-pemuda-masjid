@@ -1082,15 +1082,22 @@ void main() {
   testWidgets('foto profil bisa digeser dan dizum sebelum disimpan', (
     tester,
   ) async {
-    final sumber = img.Image(width: 480, height: 160);
-    img.fill(sumber, color: img.ColorRgb8(255, 0, 0));
+    final sumber = img.Image(width: 480, height: 160, numChannels: 4);
+    img.fillRect(
+      sumber,
+      x1: 0,
+      y1: 75,
+      x2: 159,
+      y2: 159,
+      color: img.ColorRgba8(255, 0, 0, 255),
+    );
     img.fillRect(
       sumber,
       x1: 160,
-      y1: 0,
+      y1: 75,
       x2: 479,
       y2: 159,
-      color: img.ColorRgb8(0, 0, 255),
+      color: img.ColorRgba8(0, 0, 255, 255),
     );
     final foto = img.encodePng(sumber);
     Uint8List? hasil;
@@ -1134,9 +1141,10 @@ void main() {
     expect(transformasi.value.getMaxScaleOnAxis(), greaterThan(1));
     await tester.tap(find.text('Gunakan foto ini'));
     await tunggu(tester, () => hasil != null);
-    final gambar = img.decodeJpg(hasil!)!;
+    final gambar = img.decodePng(hasil!)!;
     expect((gambar.width, gambar.height), (512, 512));
-    expect(gambar.getPixel(256, 256).r, greaterThan(240));
+    expect(gambar.getPixel(256, 350).r, greaterThan(240));
+    expect(gambar.getPixel(256, 20).a, 0);
   });
 
   testWidgets('Beranda menampilkan profil tersimpan tanpa overflow', (

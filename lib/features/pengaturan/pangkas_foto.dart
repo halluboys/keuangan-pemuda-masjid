@@ -77,14 +77,13 @@ class _PangkasFotoState extends State<PangkasFoto> {
           final piksel = await potongan.toByteData(
             format: ui.ImageByteFormat.rawStraightRgba,
           );
-          final hasil = img.encodeJpg(
+          final hasil = img.encodePng(
             img.Image.fromBytes(
               width: _hasil,
               height: _hasil,
               bytes: piksel!.buffer,
               numChannels: 4,
             ),
-            quality: 85,
           );
           if (mounted) Navigator.pop(context, hasil);
         } finally {
