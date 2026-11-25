@@ -101,6 +101,22 @@ class DataLaporan {
     );
   }
 
+  Iterable<({String nama, int lama, int masuk, int keluar, int sisa})>
+  get rekapSaldoDana =>
+      [
+        for (final d in dana) (d.s('nama'), ringkas.dana[d.n('dana_id')]!),
+        ('Total', totalDana),
+      ].map((baris) {
+        final (nama, saldo) = baris;
+        return (
+          nama: nama,
+          lama: saldo.awal,
+          masuk: saldo.alokasi + saldo.masuk,
+          keluar: saldo.pengeluaran + saldo.keluar + saldo.penghapusan,
+          sisa: saldo.saldo,
+        );
+      });
+
   int get upah => jumlah(
     pekerjaan
         .where(

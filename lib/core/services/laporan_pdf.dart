@@ -34,10 +34,6 @@ extension on String {
       length > batas ? substring(0, batas) : this;
 }
 
-String _persen(int n) => n % 100 == 0
-    ? '${n ~/ 100}%'
-    : '${n ~/ 100},${(n % 100).toString().padLeft(2, '0')}%';
-
 Future<pw.Document> _dokumen() async {
   final biasa = await rootBundle.load(
     'assets/fonts/poppins/Poppins-Regular.ttf',
@@ -478,7 +474,11 @@ Future<BerkasPdf> buatPdfGlobal(
         [
           _barisKategori('Saldo kas awal', data.kasAwal, WarnaKeuangan.kas),
           if (data.saldoAwal > 0)
-            _barisKategori('Saldo awal', data.saldoAwal, WarnaKeuangan.kas),
+            _barisKategori(
+              'Saldo lama dari luar aplikasi',
+              data.saldoAwal,
+              WarnaKeuangan.kas,
+            ),
           _barisKategori(
             'Pemasukan tercatat (dasar alokasi)',
             data.tercatat,
@@ -521,52 +521,30 @@ Future<BerkasPdf> buatPdfGlobal(
       ),
       _judul('Rekap saldo dana'),
       pw.Text(
-        'Awal gabungan = saldo bawaan buku sebelumnya + saldo awal dari luar aplikasi.',
+        'Masuk dan Keluar termasuk pindah dana; Keluar juga termasuk penghapusan piutang.',
         style: const pw.TextStyle(fontSize: 8),
       ),
       if (!berkala)
         pw.Text(
-          'Persentase dan alokasi di bawah merujuk pada buku terakhir di akhir rentang, bukan pembagian ulang atas rentang ini.',
+          'Rekap merujuk pada buku terakhir di akhir rentang.',
           style: const pw.TextStyle(fontSize: 8),
         ),
       _tabel(
+        ['Dana', 'Saldo lama', 'Masuk', 'Keluar', 'Sisa'],
         [
-          'Dana',
-          '%',
-          'Awal gabungan',
-          'Alokasi pemasukan',
-          'Keluar',
-          'Pindah bersih',
-          'Piutang dihapus',
-          'Saldo akhir',
-        ],
-        [
-          for (final d in data.dana)
+          for (final (i, baris) in data.rekapSaldoDana.indexed)
             [
-              _teksKategori(
-                d.s('nama'),
-                WarnaKeuangan.untukDana(d.n('dana_id')),
-              ),
-              _persen(d.n('basis_poin')),
-              _uang(r.dana[d.n('dana_id')]!.awal),
-              _uang(r.dana[d.n('dana_id')]!.alokasi),
-              _uang(r.dana[d.n('dana_id')]!.pengeluaran),
-              _uang(
-                r.dana[d.n('dana_id')]!.masuk - r.dana[d.n('dana_id')]!.keluar,
-              ),
-              _uang(r.dana[d.n('dana_id')]!.penghapusan),
-              _uang(r.dana[d.n('dana_id')]!.saldo),
+              i < data.dana.length
+                  ? _teksKategori(
+                      baris.nama,
+                      WarnaKeuangan.untukDana(data.dana[i].n('dana_id')),
+                    )
+                  : baris.nama,
+              _uang(baris.lama),
+              _uang(baris.masuk),
+              _uang(baris.keluar),
+              _uang(baris.sisa),
             ],
-          [
-            'Total',
-            '',
-            _uang(data.totalDana.awal),
-            _uang(data.totalDana.alokasi),
-            _uang(data.totalDana.pengeluaran),
-            _uang(data.totalDana.masuk - data.totalDana.keluar),
-            _uang(data.totalDana.penghapusan),
-            _uang(data.totalDana.saldo),
-          ],
         ],
       ),
       if (r.tercatat > 0 && data.dana.isNotEmpty) _grafikDana(data),

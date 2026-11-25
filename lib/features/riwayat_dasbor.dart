@@ -167,7 +167,6 @@ class RiwayatDana extends StatelessWidget {
       store: store,
       muat: () async => (
         (await store.ringkasan(id)).dana[danaId]!,
-        (await store.saldoAwalDana(id))[danaId] ?? 0,
         await store.baca(
           '''
           SELECT x.id,x.nama,x.tanggal,-x.nominal nominal,'pengeluaran' tabel,
@@ -188,17 +187,13 @@ class RiwayatDana extends StatelessWidget {
         ),
       ),
       builder: (context, data) {
-        final (saldo, saldoAwal, rows) = data;
+        final (saldo, rows) = data;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text(buku.s('nama'), style: Theme.of(context).textTheme.titleLarge),
             for (final (judul, nilai) in [
-              if (saldoAwal > 0) ...[
-                ('Saldo bawaan buku sebelumnya', saldo.awal - saldoAwal),
-                ('Saldo awal', saldoAwal),
-              ] else
-                ('Saldo awal', saldo.awal),
+              ('Saldo lama', saldo.awal),
               ('Alokasi pemasukan buku ini', saldo.alokasi),
               if (saldo.penghapusan > 0)
                 ('Penghapusan piutang', -saldo.penghapusan),

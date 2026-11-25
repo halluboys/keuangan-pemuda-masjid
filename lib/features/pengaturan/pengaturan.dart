@@ -156,16 +156,27 @@ class _FormBukuState extends State<FormBuku> {
   @override
   Widget build(BuildContext context) => DataView(
     store: widget.store,
-    muat: () async => (
-      (await widget.store.baca(
+    muat: () async {
+      final sebelumnya = (await widget.store.baca(
         'SELECT * FROM periode_buku ORDER BY id DESC LIMIT 1',
-      )).firstOrNull,
-      await widget.store.baca(
-        'SELECT * FROM persentase_periode WHERE periode_id=(SELECT MAX(id) FROM periode_buku) AND alokasi_aktif=1 ORDER BY dana_id',
-      ),
+      )).firstOrNull;
+      if (sebelumnya == null) {
+        return (null, const <Baris>[], const <int, int>{});
+      }
+      final id = sebelumnya.n('id');
+      final ringkas = await widget.store.ringkasan(id);
+      return (
+        sebelumnya,
+        await widget.store.danaPeriode(id),
+        ringkas.dana.map((id, dana) => MapEntry(id, dana.saldo)),
+      );
+    },
+    builder: (context, data) => _IsiBuku(
+      store: widget.store,
+      sebelumnya: data.$1,
+      danaLama: data.$2,
+      saldoBawaan: data.$3,
     ),
-    builder: (context, data) =>
-        _IsiBuku(store: widget.store, sebelumnya: data.$1, poinLama: data.$2),
   );
 }
 
@@ -173,11 +184,13 @@ class _IsiBuku extends StatefulWidget {
   const _IsiBuku({
     required this.store,
     this.sebelumnya,
-    required this.poinLama,
+    required this.danaLama,
+    required this.saldoBawaan,
   });
   final AppDatabase store;
   final Baris? sebelumnya;
-  final List<Baris> poinLama;
+  final List<Baris> danaLama;
+  final Map<int, int> saldoBawaan;
 
   @override
   State<_IsiBuku> createState() => _IsiBukuState();
@@ -186,21 +199,50 @@ class _IsiBuku extends StatefulWidget {
 class _IsiBukuState extends State<_IsiBuku> {
   String nama = '';
   late String tanggal = widget.store.hariIni;
-  late final namaDana = widget.poinLama.isEmpty
+  bool get _pertama => widget.sebelumnya == null;
+  late final poinLama = widget.danaLama
+      .where((d) => d.n('alokasi_aktif') == 1)
+      .toList();
+  late final namaDana = _pertama
       ? {...namaDanaBawaan}
-      : {for (final d in widget.poinLama) d.n('dana_id'): d.s('nama')};
-  late final poin = widget.poinLama.isEmpty
+      : {for (final d in poinLama) d.n('dana_id'): d.s('nama')};
+  late final poin = _pertama
       ? {...danaBawaan}
-      : {for (final d in widget.poinLama) d.n('dana_id'): d.n('basis_poin')};
+      : {for (final d in poinLama) d.n('dana_id'): d.n('basis_poin')};
   late final terkunci = {
-    if (widget.poinLama.isEmpty) danaKegiatan,
-    for (final d in widget.poinLama)
+    if (_pertama) danaKegiatan,
+    for (final d in poinLama)
       if (d.n('terkunci') != 0) d.n('dana_id'),
   };
   int _idBaru = -1;
-  final saldo = _IsianSaldoAwal();
+  final saldo = <int, int>{};
+  int _totalUntukDibagi = 0;
+  int _versiIsian = 0;
 
   int get _total => jumlah(poin.values);
+
+  void _bagiSaldoLama() {
+    final urut = poin.keys.indexed.toList()
+      ..sort((a, b) {
+        final sisaA = (_totalUntukDibagi * poin[a.$2]!) % 10000;
+        final sisaB = (_totalUntukDibagi * poin[b.$2]!) % 10000;
+        return sisaA == sisaB ? a.$1.compareTo(b.$1) : sisaB.compareTo(sisaA);
+      });
+    final hasil = poin.map(
+      (id, p) => MapEntry(id, _totalUntukDibagi * p ~/ 10000),
+    );
+    final sisa = _totalUntukDibagi - jumlah(hasil.values);
+    for (final (_, id) in urut.take(sisa)) {
+      hasil.update(id, (v) => v + 1);
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      saldo
+        ..clear()
+        ..addAll(hasil);
+      _versiIsian++;
+    });
+  }
 
   String _teksPoin(int n) => n % 100 == 0
       ? '${n ~/ 100}'
@@ -246,6 +288,31 @@ class _IsiBukuState extends State<_IsiBuku> {
           'Atur dana dan persentasenya. Total harus 100%. Jika dana dihapus, saldo lama tetap tersedia tanpa alokasi baru.',
         ),
         Text('Sisa persentase: ${_teksPoin(10000 - _total)}%'),
+        if (_pertama)
+          BagianForm('Saldo lama (opsional)', [
+            const Text(
+              'Isi langsung pada tiap dana atau masukkan total untuk dibagi. Kosong berarti tidak ada saldo lama.',
+            ),
+            const SizedBox(height: 12),
+            _kolomSaldo(
+              'Total untuk dibagi',
+              _totalUntukDibagi,
+              (v) => setState(() => _totalUntukDibagi = v),
+            ),
+            OutlinedButton(
+              onPressed: _total == 10000 && _totalUntukDibagi > 0
+                  ? _bagiSaldoLama
+                  : null,
+              child: const Text('Bagi sesuai persen'),
+            ),
+            Text(
+              'Saldo lama yang dicatat: ${formatRupiah(jumlah(saldo.values))}',
+            ),
+          ])
+        else
+          const Text(
+            'Saldo lama tiap dana dibawa otomatis dari buku sebelumnya.',
+          ),
         const SizedBox(height: 12),
         for (final (index, id) in poin.keys.toList().indexed)
           Card(
@@ -260,7 +327,7 @@ class _IsiBukuState extends State<_IsiBuku> {
                         child: kolom(
                           'Nama dana ${index + 1}',
                           namaDana[id]!,
-                          (v) => setState(() => namaDana[id] = v),
+                          (v) => namaDana[id] = v,
                           wajib: true,
                         ),
                       ),
@@ -273,7 +340,7 @@ class _IsiBukuState extends State<_IsiBuku> {
                                 poin.remove(id);
                                 namaDana.remove(id);
                                 terkunci.remove(id);
-                                saldo.perDana.remove(id);
+                                saldo.remove(id);
                               }),
                       ),
                     ],
@@ -293,6 +360,20 @@ class _IsiBukuState extends State<_IsiBuku> {
                       }),
                     ],
                   ),
+                  if (_pertama)
+                    _kolomSaldo(
+                      'Saldo lama',
+                      saldo[id] ?? 0,
+                      (v) => setState(() => saldo[id] = v),
+                      key: ValueKey((id, _versiIsian)),
+                    )
+                  else
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Saldo lama: ${formatRupiah(widget.saldoBawaan[id] ?? 0)}',
+                      ),
+                    ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Baru bisa dipakai setelah tutup buku'),
@@ -318,7 +399,16 @@ class _IsiBukuState extends State<_IsiBuku> {
           label: const Text('Tambah dana'),
         ),
         Text('Total: ${_teksPoin(_total)}%'),
-        saldo.form(namaDana, setState),
+        if (!_pertama)
+          for (final d in widget.danaLama)
+            if (!poin.containsKey(d.n('dana_id')))
+              KartuBaris(
+                title: Text(d.s('nama')),
+                subtitle: const Text('Saldo lama — tanpa alokasi baru'),
+                trailing: Text(
+                  formatRupiah(widget.saldoBawaan[d.n('dana_id')] ?? 0),
+                ),
+              ),
       ],
     ),
     simpan: (_) async {
@@ -328,68 +418,17 @@ class _IsiBukuState extends State<_IsiBuku> {
         poin,
         namaDana,
         terkunci: terkunci,
-        saldoAwal: saldo.nominal,
-        saldoAwalPerDana: saldo.pembagian,
+        saldoAwalPerDana: saldo,
       );
       return true;
     },
   );
 }
 
-class _IsianSaldoAwal {
-  _IsianSaldoAwal({this.nominal = 0, Map<int, int>? bagian})
-    : manual = bagian != null,
-      perDana = {...?bagian};
-
-  int nominal;
-  bool manual;
-  final Map<int, int> perDana;
-  Map<int, int>? get pembagian => manual && nominal > 0 ? perDana : null;
-
-  Widget form(
-    Map<int, String> dana,
-    StateSetter ubah, {
-    bool wajib = false,
-  }) => BagianForm('Saldo awal', [
-    const Text(
-      'Catat kas dari luar aplikasi. Saldo ini tidak dihitung sebagai pemasukan baru.',
-    ),
-    const SizedBox(height: 12),
-    _kolomSaldo(
-      'Total saldo awal',
-      nominal,
-      (v) => ubah(() => nominal = v),
-      wajib: wajib,
-    ),
-    if (nominal > 0 || wajib) ...[
-      pilih<bool>(
-        'Cara membagi saldo awal',
-        manual,
-        const {false: 'Ikuti persentase dana', true: 'Isi per dana'},
-        (v) {
-          FocusManager.instance.primaryFocus?.unfocus();
-          ubah(() => manual = v ?? false);
-        },
-      ),
-      if (manual) ...[
-        for (final (i, e) in dana.entries.indexed)
-          _kolomSaldo(
-            'Saldo awal — ${e.value.isEmpty ? 'Dana ${i + 1}' : e.value}',
-            perDana[e.key] ?? 0,
-            (v) => ubah(() => perDana[e.key] = v),
-            key: ValueKey(('saldo-awal', e.key)),
-          ),
-        Text('Total per dana: ${formatRupiah(jumlah(perDana.values))}'),
-      ],
-    ],
-  ]);
-}
-
 Widget _kolomSaldo(
   String label,
   int nilai,
   ValueChanged<int> ubah, {
-  bool wajib = false,
   Key? key,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 12),
@@ -404,12 +443,10 @@ Widget _kolomSaldo(
     ),
     onChanged: (teks) => ubah(parseWholeAmountInput(teks) ?? 0),
     validator: (teks) {
-      if (!wajib && (teks ?? '').isEmpty) return null;
+      if ((teks ?? '').isEmpty) return null;
       final angka = parseWholeAmountInput(teks ?? '');
-      return angka == null || angka < 0 || (wajib && angka == 0)
-          ? (wajib
-                ? 'Isi saldo awal lebih dari nol.'
-                : 'Isi nominal Rupiah yang valid.')
+      return angka == null || angka < 0
+          ? 'Isi nominal Rupiah yang valid.'
           : null;
     },
   ),
@@ -427,19 +464,21 @@ class _KoreksiSaldoAwal extends StatefulWidget {
 }
 
 class _KoreksiSaldoAwalState extends State<_KoreksiSaldoAwal> {
-  late final isian = _IsianSaldoAwal(
-    nominal: widget.saldo.n('nominal'),
-    bagian: widget.bagian,
-  );
+  late final perDana = {...widget.bagian};
   String alasan = '';
 
   @override
   Widget build(BuildContext context) => HalamanForm(
-    judul: 'Koreksi saldo awal',
+    judul: 'Koreksi saldo lama',
     label: 'Simpan koreksi',
     isi: (_) => Column(
       children: [
-        isian.form(widget.dana, setState, wajib: true),
+        for (final e in widget.dana.entries)
+          _kolomSaldo(
+            'Saldo lama — ${e.value}',
+            perDana[e.key] ?? 0,
+            (v) => perDana[e.key] = v,
+          ),
         kolom(
           'Alasan koreksi',
           alasan,
@@ -452,9 +491,8 @@ class _KoreksiSaldoAwalState extends State<_KoreksiSaldoAwal> {
     simpan: (_) async {
       await widget.store.koreksiSaldoAwal(
         widget.saldo.n('id'),
-        isian.nominal,
+        perDana,
         alasan,
-        perDana: isian.pembagian,
       );
       return true;
     },
@@ -691,7 +729,7 @@ class HasilBuku extends StatelessWidget {
               trailing: Text(formatRupiah(r.kas)),
             ),
             if (saldoAwal != null)
-              BagianForm('Saldo awal', [
+              BagianForm('Saldo lama', [
                 Text(formatRupiah(saldoAwal.n('nominal'))),
                 for (final d in dana)
                   if (saldoAwalDana.containsKey(d.n('dana_id')))
@@ -708,7 +746,7 @@ class HasilBuku extends StatelessWidget {
                             d.n('dana_id'): d.s('nama'),
                       }, saldoAwalDana),
                     ),
-                    child: const Text('Koreksi saldo awal'),
+                    child: const Text('Koreksi saldo lama'),
                   ),
                   TextButton(
                     onPressed: () => batalkan(
@@ -717,7 +755,7 @@ class HasilBuku extends StatelessWidget {
                       'saldo_awal',
                       saldoAwal.n('id'),
                     ),
-                    child: const Text('Batalkan saldo awal'),
+                    child: const Text('Batalkan saldo lama'),
                   ),
                 ],
               ]),
@@ -877,7 +915,7 @@ const labelTabel = {
   'pembayaran_denda': 'Pembayaran denda',
   'pengeluaran': 'Pengeluaran',
   'pemasukan_lain': 'Pemasukan lain',
-  'saldo_awal': 'Saldo awal',
+  'saldo_awal': 'Saldo lama',
   'pemindahan_dana': 'Pindah dana',
   'penghapusan_piutang': 'Penghapusan piutang',
 };

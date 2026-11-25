@@ -46,31 +46,36 @@ void main() {
     store.dispose();
   });
 
-  testWidgets('buka buku dapat membagi saldo awal per dana', (tester) async {
+  testWidgets('bagi saldo lama mengisi kolom dana yang masih dapat diedit', (
+    tester,
+  ) async {
     await tester.pumpWidget(MaterialApp(home: FormBuku(store: store)));
     Finder kolom(String teks) => find.widgetWithText(TextFormField, teks);
     await tunggu(tester, () => kolom('Nama periode').evaluate().isNotEmpty);
     await tester.enterText(kolom('Nama periode'), 'Buku saldo lama');
-    final saldo = kolom('Total saldo awal');
+    final saldo = kolom('Total untuk dibagi');
     await tester.ensureVisible(saldo);
-    await tester.enterText(saldo, '300000');
+    await tester.enterText(saldo, '103');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    final mode = find.byType(DropdownButtonFormField<bool>);
-    await tester.ensureVisible(mode);
+    final tombol = find.text('Bagi sesuai persen');
+    await tester.ensureVisible(tombol);
     await tester.pumpAndSettle();
-    await tester.tap(mode);
+    await tester.tap(tombol);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Isi per dana').last);
+    final kolomDana = kolom('Saldo lama');
+    expect(kolomDana, findsNWidgets(3));
+    final nilai = tester
+        .widgetList<EditableText>(
+          find.descendant(of: kolomDana, matching: find.byType(EditableText)),
+        )
+        .map((w) => w.controller.text);
+    expect(nilai, ['41', '31', '31']);
+    await tester.ensureVisible(kolomDana.first);
+    await tester.enterText(kolomDana.first, '42');
     await tester.pumpAndSettle();
-    for (final (id, nominal) in [(1, '200000'), (3, '100000')]) {
-      final dana = kolom('Saldo awal — ${namaDanaBawaan[id]}');
-      await tester.ensureVisible(dana);
-      await tester.enterText(dana, nominal);
-      await tester.pumpAndSettle();
-    }
     expect(
-      find.text('Total per dana: ${formatRupiah(300000)}'),
+      find.text('Saldo lama yang dicatat: ${formatRupiah(104)}'),
       findsOneWidget,
     );
   });

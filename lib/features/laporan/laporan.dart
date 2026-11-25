@@ -411,7 +411,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
               if (global) ...[
                 if (data.saldoAwal > 0)
                   KartuBaris(
-                    title: const Text('Saldo awal'),
+                    title: const Text('Saldo lama'),
                     subtitle: const Text('Kas dari luar aplikasi'),
                     trailing: Text(formatRupiah(data.saldoAwal)),
                   ),
@@ -430,31 +430,44 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   ),
                 BagianForm('Rekap saldo dana', [
                   const Text(
-                    'Awal gabungan = saldo bawaan buku sebelumnya + saldo awal dari luar aplikasi.',
+                    'Masuk dan Keluar termasuk pindah dana; Keluar juga termasuk penghapusan piutang.',
                   ),
                   if (data.filter.buku == null)
                     const Text(
                       'Rekap merujuk pada buku terakhir di akhir rentang.',
                     ),
-                  for (final (nama, saldo) in [
-                    for (final d in data.dana)
-                      (d.s('nama'), data.ringkas.dana[d.n('dana_id')]!),
-                    ('Total dana', data.totalDana),
-                  ])
-                    KartuBaris(
-                      title: Text(nama),
-                      subtitle: KeteranganBaris([
-                        'Awal gabungan: ${formatRupiah(saldo.awal)}',
-                        'Alokasi pemasukan: ${formatRupiah(saldo.alokasi)}',
-                        'Pengeluaran: ${formatRupiah(saldo.pengeluaran)}',
-                        'Pindah bersih: ${formatRupiah(saldo.masuk - saldo.keluar)}',
-                        if (saldo.penghapusan > 0)
-                          'Piutang dihapus: ${formatRupiah(saldo.penghapusan)}',
-                      ]),
-                      trailing: Text(
-                        'Saldo akhir: ${formatRupiah(saldo.saldo)}',
-                      ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: DataTable(
+                      columnSpacing: 16,
+                      horizontalMargin: 8,
+                      columns: [
+                        const DataColumn(label: Text('Dana')),
+                        for (final label in [
+                          'Saldo lama',
+                          'Masuk',
+                          'Keluar',
+                          'Sisa',
+                        ])
+                          DataColumn(label: Text(label), numeric: true),
+                      ],
+                      rows: [
+                        for (final baris in data.rekapSaldoDana)
+                          DataRow(
+                            cells: [
+                              DataCell(Text(baris.nama)),
+                              for (final nominal in [
+                                baris.lama,
+                                baris.masuk,
+                                baris.keluar,
+                                baris.sisa,
+                              ])
+                                DataCell(Text(formatRupiah(nominal))),
+                            ],
+                          ),
+                      ],
                     ),
+                  ),
                 ]),
                 for (final r in data.piutang)
                   KartuBaris(

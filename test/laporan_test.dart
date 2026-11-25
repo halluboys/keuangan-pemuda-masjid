@@ -34,16 +34,10 @@ void main() {
         '2026-10-01',
         danaBawaan,
         namaDanaBawaan,
-        saldoAwal: 100,
+        saldoAwalPerDana: {1: 120, 2: 90, 3: 90},
       );
       await store.tutupBuku(pertama, '2026-10-03');
-      await store.bukaBuku(
-        'Kedua',
-        '2026-10-04',
-        danaBawaan,
-        namaDanaBawaan,
-        saldoAwal: 200,
-      );
+      await store.bukaBuku('Kedua', '2026-10-04', danaBawaan, namaDanaBawaan);
       await store.catatKas('pemasukan_lain', {
         'nama': 'Sumbangan',
         'jenis': 'Sumbangan',
@@ -63,10 +57,17 @@ void main() {
       ));
       expect(
         (laporan.kasAwal, laporan.saldoAwal, laporan.tercatat),
-        (100, 200, 50),
+        (300, 0, 50),
       );
       expect(laporan.sudahDiterima, 50);
       expect(laporan.ringkas.kas, 350);
+      expect(laporan.rekapSaldoDana.last, (
+        nama: 'Total',
+        lama: 300,
+        masuk: 50,
+        keluar: 0,
+        sisa: 350,
+      ));
       expect(
         (
           laporan.totalDana.awal,

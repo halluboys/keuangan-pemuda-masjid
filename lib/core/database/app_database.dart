@@ -356,8 +356,7 @@ class AppDatabase extends ChangeNotifier {
     Map<int, int> persentase,
     Map<int, String> namaDana, {
     Set<int>? terkunci,
-    int saldoAwal = 0,
-    Map<int, int>? saldoAwalPerDana,
+    Map<int, int> saldoAwalPerDana = const {},
   }) => _ubah((db) async {
     if (await bukuAktif(db) != null) {
       throw StateError('Masih ada buku yang terbuka.');
@@ -368,6 +367,11 @@ class AppDatabase extends ChangeNotifier {
       limit: 1,
     )).firstOrNull;
     _tanggal(tanggal);
+    if (sebelumnya != null && saldoAwalPerDana.values.any((v) => v != 0)) {
+      throw StateError(
+        'Saldo lama buku baru berasal dari penutupan buku sebelumnya.',
+      );
+    }
     if (sebelumnya != null &&
         tanggal.compareTo(sebelumnya.s('tanggal_tutup')) < 0) {
       throw StateError(
@@ -433,15 +437,14 @@ class AppDatabase extends ChangeNotifier {
       'buka buku',
       baru: await _baris(db, 'periode_buku', id),
     );
-    if (saldoAwalPerDana?.keys.any((id) => !idDana.containsKey(id)) ?? false) {
+    if (saldoAwalPerDana.keys.any((id) => !idDana.containsKey(id))) {
       throw StateError('Dana saldo awal tidak aktif pada buku ini.');
     }
     await _simpanSaldoAwal(
       db,
       id,
       tanggal,
-      saldoAwal,
-      saldoAwalPerDana?.map((k, v) => MapEntry(idDana[k]!, v)),
+      saldoAwalPerDana.map((k, v) => MapEntry(idDana[k]!, v)),
     );
     return id;
   });
@@ -450,28 +453,25 @@ class AppDatabase extends ChangeNotifier {
     Transaction db,
     int periode,
     String tanggal,
-    int nominal,
-    Map<int, int>? perDana,
+    Map<int, int> perDana,
   ) async {
-    if (nominal < 0) throw StateError('Saldo awal tidak boleh negatif.');
+    if (perDana.isEmpty) return;
     final persentase = await _persentase(db, periode);
-    if (perDana != null &&
-        (perDana.entries.any(
-              (e) => !persentase.containsKey(e.key) || e.value < 0,
-            ) ||
-            jumlah(perDana.values) != nominal)) {
+    if (perDana.entries.any(
+      (e) => !persentase.containsKey(e.key) || e.value < 0,
+    )) {
       throw StateError(
-        'Jumlah saldo per dana harus sama dengan total saldo awal.',
+        'Saldo lama harus berupa nominal positif atau nol pada dana yang aktif.',
       );
     }
+    final nominal = jumlah(perDana.values);
     if (nominal == 0) return;
-    final pembagian = perDana ?? alokasiDana(nominal, persentase);
     final id = await _transaksiBaru(db, 'saldo_awal', {
       'periode_id': periode,
       'tanggal': tanggal,
       'nominal': nominal,
     });
-    for (final e in pembagian.entries.where((e) => e.value > 0)) {
+    for (final e in perDana.entries.where((e) => e.value > 0)) {
       await db.insert('rincian_saldo_awal', {
         'saldo_awal_id': id,
         'periode_id': periode,
@@ -481,22 +481,27 @@ class AppDatabase extends ChangeNotifier {
     }
   }
 
-  Future<void> koreksiSaldoAwal(
-    int id,
-    int nominal,
-    String alasan, {
-    Map<int, int>? perDana,
-  }) => _ubah((db) async {
-    final lama = await _baris(db, 'saldo_awal', id);
-    if (lama.s('status') != 'aktif') {
-      throw StateError('Saldo awal sudah dibatalkan.');
-    }
-    final periode = lama.n('periode_id');
-    await _buku(db, periode);
-    await _tandaiBatal(db, 'saldo_awal', lama, _isi(alasan, 'Alasan koreksi'));
-    if (nominal <= 0) throw StateError('Saldo awal harus lebih dari nol.');
-    await _simpanSaldoAwal(db, periode, lama.s('tanggal'), nominal, perDana);
-  });
+  Future<void> koreksiSaldoAwal(int id, Map<int, int> perDana, String alasan) =>
+      _ubah((db) async {
+        final lama = await _baris(db, 'saldo_awal', id);
+        if (lama.s('status') != 'aktif') {
+          throw StateError('Saldo awal sudah dibatalkan.');
+        }
+        final periode = lama.n('periode_id');
+        await _buku(db, periode);
+        await _tandaiBatal(
+          db,
+          'saldo_awal',
+          lama,
+          _isi(alasan, 'Alasan koreksi'),
+        );
+        if (!perDana.values.any((v) => v > 0)) {
+          throw StateError(
+            'Gunakan Batalkan saldo lama jika semua nominalnya nol.',
+          );
+        }
+        await _simpanSaldoAwal(db, periode, lama.s('tanggal'), perDana);
+      });
 
   Future<Baris?> saldoAwalAktif(int periode) async => (await baca(
     "SELECT * FROM saldo_awal WHERE periode_id=? AND status='aktif'",
@@ -1200,7 +1205,7 @@ class AppDatabase extends ChangeNotifier {
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama
     FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-    UNION ALL SELECT id,tanggal,'',nominal,nominal,'Saldo awal','Kas dari luar aplikasi'
+    UNION ALL SELECT id,tanggal,'',nominal,nominal,'Saldo lama','Kas dari luar aplikasi'
     FROM saldo_awal WHERE periode_id=? AND status='aktif'
     UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,'Pengeluaran',nama
     FROM pengeluaran WHERE periode_id=? AND status='aktif'
