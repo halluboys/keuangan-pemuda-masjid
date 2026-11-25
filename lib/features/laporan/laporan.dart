@@ -436,38 +436,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     const Text(
                       'Rekap merujuk pada buku terakhir di akhir rentang.',
                     ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: DataTable(
-                      columnSpacing: 16,
-                      horizontalMargin: 8,
-                      columns: [
-                        const DataColumn(label: Text('Dana')),
-                        for (final label in [
-                          'Saldo lama',
-                          'Masuk',
-                          'Keluar',
-                          'Sisa',
-                        ])
-                          DataColumn(label: Text(label), numeric: true),
-                      ],
-                      rows: [
-                        for (final baris in data.rekapSaldoDana)
-                          DataRow(
-                            cells: [
-                              DataCell(Text(baris.nama)),
-                              for (final nominal in [
-                                baris.lama,
-                                baris.masuk,
-                                baris.keluar,
-                                baris.sisa,
-                              ])
-                                DataCell(Text(formatRupiah(nominal))),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
+                  _tabelSaldoDana(context, data),
                 ]),
                 for (final r in data.piutang)
                   KartuBaris(
@@ -548,6 +517,46 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
       ),
     ),
   );
+
+  Widget _tabelSaldoDana(BuildContext context, DataLaporan data) {
+    final tema = Theme.of(context);
+    TableRow baris(List<String> sel, {bool tebal = false}) => TableRow(
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: tema.colorScheme.outlineVariant),
+        ),
+      ),
+      children: [
+        for (final (i, teks) in sel.indexed)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            child: Text(
+              teks,
+              textAlign: i == 0 ? TextAlign.start : TextAlign.end,
+              style: tema.textTheme.bodySmall?.copyWith(
+                fontWeight: tebal ? FontWeight.w700 : null,
+              ),
+            ),
+          ),
+      ],
+    );
+    return Semantics(
+      label: 'Rekap saldo dana dalam rupiah',
+      child: Table(
+        columnWidths: const {0: FlexColumnWidth(1.5)},
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          baris(['Dana', 'Saldo lama', 'Masuk', 'Keluar', 'Sisa'], tebal: true),
+          for (final (i, r) in data.rekapSaldoDana.indexed)
+            baris([
+              r.nama,
+              for (final n in [r.lama, r.masuk, r.keluar, r.sisa])
+                formatRupiah(n).replaceFirst('Rp ', ''),
+            ], tebal: i == data.dana.length),
+        ],
+      ),
+    );
+  }
 
   Widget _tombolUnduh(DataLaporan data) => FilledButton.icon(
     onPressed: _sibuk ? null : () => _buat(data, AksiPdf.unduh),
