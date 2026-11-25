@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/services/cache_cadangan.dart';
 import '../../core/services/cadangan_lokal.dart';
 import '../komponen.dart';
 
@@ -44,6 +45,7 @@ class _CadanganState extends State<Cadangan> {
       tombol: bagikan ? 'Buka menu berbagi' : 'Pilih lokasi simpan',
     );
     if (!izin || !mounted) return;
+    await bersihkanCacheCadangan();
     final waktu =
         DateTime.now()
             .toUtc()
@@ -56,7 +58,6 @@ class _CadanganState extends State<Cadangan> {
     final acak = p.basename(dir.path).substring('cadangan-'.length);
     final nama = 'Cadangan_Pemuda_Masjid_${waktu}_$acak.db';
     final file = File(p.join(dir.path, nama));
-    var dibagikan = false;
     try {
       await store.cadangkan(file.path);
       if (!mounted) return;
@@ -64,8 +65,7 @@ class _CadanganState extends State<Cadangan> {
         final hasil = await Share.shareXFiles([
           XFile(file.path, mimeType: 'application/octet-stream'),
         ], subject: 'Cadangan Pemuda Masjid');
-        dibagikan = hasil.status != ShareResultStatus.dismissed;
-        if (!dibagikan || !mounted) return;
+        if (hasil.status == ShareResultStatus.dismissed || !mounted) return;
         final tersimpan = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -105,7 +105,7 @@ class _CadanganState extends State<Cadangan> {
             : 'Cadangan berhasil disimpan. Salin juga ke luar HP.',
       );
     } finally {
-      if (!dibagikan) await dir.delete(recursive: true);
+      await dir.delete(recursive: true);
     }
   }
 
