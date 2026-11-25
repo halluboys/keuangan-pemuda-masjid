@@ -11,6 +11,7 @@ class WholeAmountInputFormatter extends TextInputFormatter {
   static final _pecahanTitik = RegExp(r'\.[0-9]{1,2}\s*$');
   static final _bukanAngka = RegExp(r'[^0-9]');
   static final _angka = RegExp(r'[0-9]');
+  static final _tandaNegatif = RegExp(r'[-−(]');
   static const _batasDigit = 13;
 
   @override
@@ -32,20 +33,24 @@ class WholeAmountInputFormatter extends TextInputFormatter {
             seleksi.end <= pemisah);
     final akhir = koma?.start ?? (titikRibuanLama ? null : pemisah);
     final bulat = akhir == null ? text : text.substring(0, akhir);
+    final negatif = _tandaNegatif.hasMatch(bulat);
     final digit = bulat.replaceAll(_bukanAngka, '');
     final digitTerbatas = digit.substring(
       0,
       digit.length.clamp(0, _batasDigit),
     );
     final jumlah = int.tryParse(digitTerbatas);
-    final hasil = jumlah == null ? '' : formatRupiahInput(jumlah);
+    final hasil =
+        '${negatif ? '-' : ''}${jumlah == null ? '' : formatRupiahInput(jumlah)}';
     final nolDiDepan = digitTerbatas.length - (jumlah?.toString().length ?? 0);
 
     int posisi(int offset) {
       if (offset < 0) return hasil.length;
       final sebelum = bulat.substring(0, offset.clamp(0, bulat.length));
       final digitSebelum = _angka.allMatches(sebelum).length - nolDiDepan;
-      if (digitSebelum <= 0) return 0;
+      if (digitSebelum <= 0) {
+        return negatif && _tandaNegatif.hasMatch(sebelum) ? 1 : 0;
+      }
       final digitHasil = _angka.allMatches(hasil).toList();
       if (digitSebelum > digitHasil.length) return hasil.length;
       return digitHasil[digitSebelum - 1].end;
