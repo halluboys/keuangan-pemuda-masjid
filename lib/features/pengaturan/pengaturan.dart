@@ -574,6 +574,7 @@ class Pengaturan extends StatelessWidget {
         bacaTema(await store.bacaTema()),
       ),
       builder: (context, data) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         children: [
           KartuBaris(
             leading: const Icon(Icons.mosque_rounded),
@@ -667,10 +668,12 @@ class PeriodeBuku extends StatelessWidget {
       store: store,
       muat: () => store.baca('SELECT * FROM periode_buku ORDER BY id DESC'),
       builder: (context, buku) => ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         children: [
           if (buku.isEmpty || buku.first.s('tanggal_tutup').isNotEmpty)
             KartuBaris(
-              leading: const Icon(Icons.add_rounded),
+              aksen: WarnaKartu.kas,
+              ikon: Icons.add_rounded,
               title: const Text('Buka buku baru'),
               onTap: () => bukaHalaman(context, FormBuku(store: store)),
             ),
@@ -743,11 +746,15 @@ class HasilBuku extends StatelessWidget {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(b.s('nama'), style: Theme.of(context).textTheme.headlineSmall),
-            Text(
-              tutup
-                  ? 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}'
-                  : 'Perkiraan hingga buku ditutup',
+            KartuBaris(
+              aksen: WarnaKartu.kas,
+              ikon: Icons.menu_book_rounded,
+              title: Text(b.s('nama')),
+              subtitle: Text(
+                tutup
+                    ? 'Ditutup ${tanggalTeks(b.s('tanggal_tutup'))}'
+                    : 'Perkiraan hingga buku ditutup',
+              ),
             ),
             if (berjalan.isNotEmpty) ...[
               BagianForm('Buku belum bisa ditutup', [
@@ -768,15 +775,13 @@ class HasilBuku extends StatelessWidget {
                 ),
             ],
             for (final d in dana)
-              Card(
-                child: ListTile(
-                  title: Text(d.s('nama')),
-                  subtitle: KeteranganBaris([
-                    'Alokasi: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
-                    'Pengeluaran: ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
-                  ]),
-                  trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
-                ),
+              KartuBaris(
+                title: Text(d.s('nama')),
+                subtitle: KeteranganBaris([
+                  'Alokasi: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
+                  'Pengeluaran: ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
+                ]),
+                trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
               ),
             KartuBaris(
               title: const Text('Pemasukan tercatat'),
@@ -985,34 +990,148 @@ const labelTabel = {
 class _AuditState extends State<Audit> {
   String _tabel = '';
 
-  String _dataAudit(Baris catatan, String kolom) {
-    final teks = catatan.s(kolom);
-    final tabel = catatan.s('tabel');
-    if ((tabel != 'pekerjaan' && tabel != 'saldo_awal') || teks.isEmpty) {
-      return teks;
-    }
+  Baris _dataAudit(String teks) {
+    if (teks.isEmpty) return const {};
     try {
       final data = jsonDecode(teks);
-      if (tabel == 'pekerjaan' &&
-          data is Map<String, dynamic> &&
-          data['status'] == 'draf') {
-        return jsonEncode({...data, 'status': statusPekerjaan('draf')});
-      }
-      if (data case {
-        'nominal': int total,
-        'per_dana': List<dynamic> dana,
-      } when tabel == 'saldo_awal') {
-        return [
-          for (final {'nama': String nama, 'nominal': int nominal} in dana)
-            '$nama: ${formatRupiah(nominal)}',
-          'Total: ${formatRupiah(total)}',
-        ].join('\n');
-      }
+      return data is Map<String, dynamic> ? data : const {};
     } on FormatException {
-      return teks;
+      return const {};
     }
-    return teks;
   }
+
+  List<String> _isiAudit(
+    Baris data,
+    String tabel,
+    Map<(String, int), String> nama,
+  ) {
+    const teks = {
+      'nama': 'Nama',
+      'pemberi': 'Pemberi kerja',
+      'nama_pekerjaan': 'Pekerjaan',
+      'catatan': 'Catatan',
+      'no_hp': 'Nomor HP',
+      'alamat': 'Alamat',
+      'alasan': 'Alasan',
+      'alasan_batal': 'Alasan pembatalan',
+    };
+    const tanggal = {
+      'tanggal': 'Tanggal',
+      'tanggal_buka': 'Tanggal buka buku',
+      'tanggal_tutup': 'Tanggal tutup buku',
+      'dibatalkan_at': 'Tanggal dibatalkan',
+    };
+    const uang = {
+      'nominal': 'Nominal',
+      'tercatat': 'Pemasukan tercatat',
+      'diterima': 'Penerimaan',
+      'diterima_lama': 'Penerimaan dari buku sebelumnya',
+      'kas': 'Uang kas nyata',
+      'piutang': 'Piutang',
+      'pengeluaran': 'Pengeluaran',
+    };
+    final relasi = {
+      'periode_id': ('Buku', 'periode_buku'),
+      'anggota_id': ('Anggota', 'anggota'),
+      'pekerjaan_id': ('Pekerjaan', 'pekerjaan'),
+      'kategori_id': ('Kategori', 'kategori_pengeluaran'),
+      'kegiatan_id': ('Kegiatan', 'kegiatan'),
+      'dana_id': ('Dana', 'dana'),
+      'dari': ('Dari dana', 'dana'),
+      'ke': ('Ke dana', 'dana'),
+      if (tabel == 'penerimaan_upah' || data['jenis'] == 'upah')
+        'sumber_id': ('Pekerjaan', 'pekerjaan'),
+      if (tabel == 'pembayaran_denda' || data['jenis'] == 'denda')
+        'sumber_id': ('Tagihan anggota', 'denda'),
+    };
+    final peserta = <String, Map<int, String>>{};
+    switch (data['peserta']) {
+      case final Map perHari:
+        for (final MapEntry(key: hari, value: anggota) in perHari.entries) {
+          if (hari is! String || anggota is! Map) continue;
+          peserta[hari] = {
+            for (final e in anggota.entries)
+              if (int.tryParse('${e.key}') case final int id)
+                if (e.value is String) id: e.value as String,
+          };
+        }
+      case final List daftar:
+        for (final data in daftar) {
+          if (data case {
+            'tanggal': final String hari,
+            'anggota_id': final int id,
+            'hadir': final String status,
+          }) {
+            (peserta[hari] ??= {})[id] = status;
+          }
+        }
+    }
+    final hari = <String>{
+      ...peserta.keys,
+      if (data['hari'] case final List daftar)
+        for (final data in daftar)
+          if (data case {'tanggal': final String tanggal}) tanggal,
+    }.toList()..sort();
+    return [
+      for (final e in teks.entries)
+        if (data.s(e.key).isNotEmpty) '${e.value}: ${data.s(e.key)}',
+      for (final e in tanggal.entries)
+        if (data.s(e.key).isNotEmpty)
+          '${e.value}: ${tanggalTeks(data.s(e.key))}',
+      for (final e in relasi.entries)
+        if (data[e.key] case final int id)
+          if (nama[(e.value.$2, id)] case final String nilai)
+            '${e.value.$1}: $nilai',
+      if (data['status'] case final String status)
+        if (tabel == 'pekerjaan')
+          'Status: ${statusPekerjaan(status)}'
+        else if (status == 'aktif' || status == 'batal')
+          'Status: ${status == 'aktif' ? 'Aktif' : 'Dibatalkan'}',
+      if (data['aktif'] case final int aktif)
+        'Status: ${aktif == 1 ? 'Aktif' : 'Nonaktif'}',
+      if (tabel == 'periode_buku' && data.isNotEmpty)
+        'Status: ${data['tanggal_tutup'] != null || data.containsKey('kas') ? 'Ditutup' : 'Terbuka'}',
+      if (data['jenis'] == 'upah') 'Jenis: Piutang pemberi kerja',
+      if (data['jenis'] == 'denda') 'Jenis: Piutang anggota',
+      for (final e in uang.entries)
+        if (data[e.key] case final int nominal)
+          '${tabel == 'saldo_awal' && e.key == 'nominal' ? 'Total' : e.value}: ${formatRupiah(nominal)}',
+      if (data['foto'] != null) 'Bukti foto: Tersimpan',
+      if (data['per_dana'] case final List dana)
+        for (final d in dana)
+          if (d case {'nama': final String label, 'nominal': final int nominal})
+            '$label: ${formatRupiah(nominal)}',
+      if (data['dana'] case final Map dana)
+        for (final MapEntry(:key, :value) in dana.entries)
+          if (int.tryParse('$key') case final int id)
+            if (nama[('dana', id)] case final String label)
+              if (value case {'saldo': final int saldo})
+                'Saldo $label: ${formatRupiah(saldo)}',
+      for (final tanggal in hari) ...[
+        'Hari kerja: ${tanggalTeks(tanggal)}',
+        for (final e in (peserta[tanggal] ?? const <int, String>{}).entries)
+          '${nama[('anggota', e.key)] ?? 'Anggota tidak ditemukan'}: ${switch (e.value) {
+            'hadir' => 'Hadir',
+            'tidakHadir' => 'Alpa',
+            'izin' => 'Izin',
+            'sakit' => 'Sakit',
+            _ => 'Tidak tercatat',
+          }}',
+      ],
+    ];
+  }
+
+  String _aksi(String aksi) => switch (aksi) {
+    'buat' => 'Ditambahkan',
+    'ubah' => 'Diubah',
+    'batal' => 'Dibatalkan',
+    'finalkan' => 'Tandai selesai',
+    'buka buku' => 'Buku dibuka',
+    'tutup buku' => 'Buku ditutup',
+    'tambah saldo lama' => 'Saldo lama ditambahkan',
+    'koreksi saldo lama' => 'Saldo lama dikoreksi',
+    _ => 'Data diperbarui',
+  };
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -1029,48 +1148,93 @@ class _AuditState extends State<Audit> {
         Expanded(
           child: DataView(
             store: widget.store,
-            muat: () => widget.store.baca(
-              "SELECT * FROM log_audit WHERE (?='' OR tabel=?) ORDER BY id DESC",
-              [_tabel, _tabel],
+            muat: () async => (
+              await widget.store.baca(
+                "SELECT * FROM log_audit WHERE (?='' OR tabel=?) ORDER BY id DESC",
+                [_tabel, _tabel],
+              ),
+              await widget.store.baca('''
+                SELECT 'anggota' jenis, id, nama FROM anggota
+                UNION ALL SELECT 'pekerjaan', id, nama FROM pekerjaan
+                UNION ALL SELECT 'kategori_pengeluaran', id, nama FROM kategori_pengeluaran
+                UNION ALL SELECT 'kegiatan', id, nama FROM kegiatan
+                UNION ALL SELECT 'periode_buku', id, nama FROM periode_buku
+                UNION ALL SELECT 'dana', id, nama FROM dana
+                UNION ALL SELECT 'denda', d.id, a.nama FROM denda d JOIN anggota a ON a.id=d.anggota_id
+              '''),
             ),
-            builder: (context, data) => data.isEmpty
-                ? daftarKosong('Belum ada perubahan.')
-                : ListView.builder(
-                    itemCount: data.length,
-                    itemBuilder: (context, i) {
-                      final r = data[i];
-                      return KartuBaris(
-                        title: Text(
-                          '${labelTabel[r.s('tabel')] ?? 'Data'} #${r.n('data_id')}',
-                        ),
-                        subtitle: KeteranganBaris([
-                          tanggalTeks(r.s('waktu')),
-                          r.s('aksi') == 'finalkan'
-                              ? 'Tandai selesai'
-                              : r.s('aksi').replaceAll('_', ' '),
-                          r.s('alasan'),
-                        ]),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('Rincian perubahan'),
-                            content: SingleChildScrollView(
-                              child: SelectableText(
-                                'Alasan: ${r.s('alasan').isEmpty ? '—' : r.s('alasan')}\n\nSebelum:\n${_dataAudit(r, 'data_lama')}\n\nSesudah:\n${_dataAudit(r, 'data_baru')}',
+            builder: (context, hasil) {
+              final (data, relasi) = hasil;
+              if (data.isEmpty) return daftarKosong('Belum ada perubahan.');
+              final nama = {
+                for (final r in relasi) (r.s('jenis'), r.n('id')): r.s('nama'),
+              };
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                itemCount: data.length,
+                itemBuilder: (context, i) {
+                  final r = data[i];
+                  final tabel = r.s('tabel');
+                  final jenis = labelTabel[tabel] ?? 'Data';
+                  final lama = _dataAudit(r.s('data_lama'));
+                  final baru = _dataAudit(r.s('data_baru'));
+                  final judul = [
+                    baru.s('nama'),
+                    lama.s('nama'),
+                    nama[(tabel, r.n('data_id'))] ?? '',
+                  ].firstWhere((teks) => teks.isNotEmpty, orElse: () => jenis);
+                  return KartuBaris(
+                    aksen: warnaArus(tabel),
+                    ikon: Icons.history_rounded,
+                    title: Text(judul),
+                    subtitle: KeteranganBaris([
+                      if (judul != jenis) jenis,
+                      _aksi(r.s('aksi')),
+                      tanggalTeks(r.s('waktu')),
+                    ]),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: const Text('Rincian perubahan'),
+                        scrollable: true,
+                        content: SizedBox(
+                          width: 460,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                judul,
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: const Text('Tutup'),
-                              ),
+                              if (r.s('alasan').isNotEmpty)
+                                Text('Alasan: ${r.s('alasan')}'),
+                              for (final (judul, isi) in [
+                                ('Sebelum', _isiAudit(lama, tabel, nama)),
+                                ('Sesudah', _isiAudit(baru, tabel, nama)),
+                              ])
+                                BagianForm(judul, [
+                                  SelectableText(
+                                    isi.isEmpty
+                                        ? 'Tidak ada catatan.'
+                                        : isi.join('\n'),
+                                  ),
+                                ]),
                             ],
                           ),
                         ),
-                      );
-                    },
-                  ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Tutup'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ],
@@ -1109,11 +1273,15 @@ class _PengaturanPinState extends State<PengaturanPin> {
     judul: 'Kunci PIN',
     isi: (_) => Column(
       children: [
-        const Text(
-          'Gunakan PIN 6 angka untuk mengunci aplikasi saat dibuka kembali.',
-        ),
-        KolomPin(controller: baru, label: 'PIN baru'),
-        KolomPin(controller: ulang, label: 'Ulangi PIN baru'),
+        BagianForm(widget.pin.aktif ? 'PIN aktif' : 'PIN belum aktif', const [
+          Text(
+            'Gunakan PIN 6 angka untuk mengunci aplikasi saat dibuka kembali.',
+          ),
+        ]),
+        BagianForm('Atur PIN baru', [
+          KolomPin(controller: baru, label: 'PIN baru'),
+          KolomPin(controller: ulang, label: 'Ulangi PIN baru'),
+        ]),
       ],
     ),
     simpan: (context) async {

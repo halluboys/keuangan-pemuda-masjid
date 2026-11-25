@@ -76,44 +76,56 @@ class _KasState extends State<Kas> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: LayoutBuilder(
-              builder: (context, ukuran) => Wrap(
-                spacing: 6,
-                children: [
-                  for (final e in _bagian.entries)
-                    SizedBox(
-                      width: (ukuran.maxWidth - 13) / 3,
-                      child: Semantics(
-                        selected: bagian == e.key,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 6,
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: LayoutBuilder(
+                  builder: (context, ukuran) => Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    children: [
+                      for (final e in _bagian.entries)
+                        SizedBox(
+                          width: (ukuran.maxWidth - 13) / 3,
+                          child: Semantics(
+                            selected: bagian == e.key,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 44),
+                                textStyle: Theme.of(
+                                  context,
+                                ).textTheme.labelMedium,
+                                backgroundColor: bagian == e.key
+                                    ? Theme.of(
+                                        context,
+                                      ).colorScheme.primaryContainer
+                                    : null,
+                                foregroundColor: bagian == e.key
+                                    ? Theme.of(
+                                        context,
+                                      ).colorScheme.onPrimaryContainer
+                                    : Theme.of(context).colorScheme.onSurface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () => setState(() => bagian = e.key),
+                              child: Text(
+                                e.key == 'pemasukan_lain'
+                                    ? 'Pemasukan'
+                                    : e.value,
+                                textAlign: TextAlign.center,
+                              ),
                             ),
-                            minimumSize: const Size(0, 44),
-                            textStyle: Theme.of(context).textTheme.labelMedium,
-                            backgroundColor: bagian == e.key
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : null,
-                            foregroundColor: bagian == e.key
-                                ? Theme.of(
-                                    context,
-                                  ).colorScheme.onPrimaryContainer
-                                : Theme.of(context).colorScheme.onSurface,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          onPressed: () => setState(() => bagian = e.key),
-                          child: Text(
-                            e.key == 'pemasukan_lain' ? 'Pemasukan' : e.value,
-                            textAlign: TextAlign.center,
                           ),
                         ),
-                      ),
-                    ),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -209,14 +221,16 @@ class _DaftarDendaState extends State<DaftarDenda> {
     children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: pilih('Status denda', filter, const {
-          '': 'Semua',
-          'Belum dibayar': 'Belum dibayar',
-          'Sebagian': 'Sebagian',
-          'Lunas': 'Lunas',
-          'Diselesaikan': 'Diselesaikan',
-          'Dibatalkan': 'Dibatalkan',
-        }, (v) => setState(() => filter = v ?? '')),
+        child: BagianForm('Filter denda', [
+          pilih('Status denda', filter, const {
+            '': 'Semua',
+            'Belum dibayar': 'Belum dibayar',
+            'Sebagian': 'Sebagian',
+            'Lunas': 'Lunas',
+            'Diselesaikan': 'Diselesaikan',
+            'Dibatalkan': 'Dibatalkan',
+          }, (v) => setState(() => filter = v ?? '')),
+        ]),
       ),
       Expanded(
         child: DataView(
@@ -481,33 +495,31 @@ class _FormPenerimaanState extends State<FormPenerimaan> {
         : (widget.jenis == 'upah'
               ? 'Catat penerimaan upah'
               : 'Catat pembayaran denda'),
-    isi: (context) => Column(
-      children: [
-        Text('Sisa piutang: ${formatRupiah(widget.sisa)}'),
-        const SizedBox(height: 12),
+    isi: (context) => BagianForm('Rincian pembayaran', [
+      Text('Sisa piutang: ${formatRupiah(widget.sisa)}'),
+      const SizedBox(height: 12),
+      kolom(
+        'Nominal',
+        formatRupiahInput(widget.sisa),
+        (v) => nominal = parseWholeAmountInput(v) ?? 0,
+        nominal: true,
+      ),
+      pilihTanggal(
+        context,
+        'Tanggal',
+        tanggal,
+        (v) => setState(() => tanggal = v),
+        max: widget.store.hariIni,
+      ),
+      if (widget.penghapusan)
         kolom(
-          'Nominal',
-          formatRupiahInput(widget.sisa),
-          (v) => nominal = parseWholeAmountInput(v) ?? 0,
-          nominal: true,
+          'Alasan penghapusan',
+          '',
+          (v) => alasan = v,
+          wajib: true,
+          baris: 2,
         ),
-        pilihTanggal(
-          context,
-          'Tanggal',
-          tanggal,
-          (v) => setState(() => tanggal = v),
-          max: widget.store.hariIni,
-        ),
-        if (widget.penghapusan)
-          kolom(
-            'Alasan penghapusan',
-            '',
-            (v) => alasan = v,
-            wajib: true,
-            baris: 2,
-          ),
-      ],
-    ),
+    ]),
     simpan: (context) async {
       if (nominal > widget.sisa) {
         throw StateError('Nominal melebihi sisa piutang.');
@@ -595,58 +607,64 @@ class _DaftarArusState extends State<DaftarArus> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
           children: [
-            pilih(
-              'Periode buku',
-              id,
-              {for (final b in widget.buku) b.n('id'): b.s('nama')},
-              (v) {
-                _mulai = null;
-                _akhir = null;
-                widget.pilihPeriode(v);
-              },
-            ),
+            BagianForm('Buku transaksi', [
+              pilih(
+                'Periode buku',
+                id,
+                {for (final b in widget.buku) b.n('id'): b.s('nama')},
+                (v) {
+                  _mulai = null;
+                  _akhir = null;
+                  widget.pilihPeriode(v);
+                },
+              ),
+            ]),
             if (pengeluaran)
-              ExpansionTile(
-                title: const Text('Filter pengeluaran'),
-                children: [
-                  pilih('Dana', _dana ?? 0, {
-                    0: 'Semua dana',
-                    for (final d in dana) d.n('dana_id'): d.s('nama'),
-                  }, (v) => setState(() => _dana = v == 0 ? null : v)),
-                  pilih(
-                    'Kategori',
-                    _kategori ?? 0,
-                    {
-                      0: 'Semua kategori',
-                      for (final k in kategori) k.n('id'): k.s('nama'),
-                    },
-                    (v) => setState(() => _kategori = v == 0 ? null : v),
-                  ),
-                  pilihTanggal(
-                    context,
-                    'Dari tanggal',
-                    _mulai ?? '',
-                    (v) => setState(() => _mulai = v),
-                    max: widget.store.hariIni,
-                  ),
-                  pilihTanggal(
-                    context,
-                    'Sampai tanggal',
-                    _akhir ?? '',
-                    (v) => setState(() => _akhir = v),
-                    min: _mulai,
-                    max: widget.store.hariIni,
-                  ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _mulai = null;
-                      _akhir = null;
-                      _dana = null;
-                      _kategori = null;
-                    }),
-                    child: const Text('Bersihkan filter'),
-                  ),
-                ],
+              Card(
+                child: ExpansionTile(
+                  shape: const Border(),
+                  childrenPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: const Text('Filter pengeluaran'),
+                  children: [
+                    pilih('Dana', _dana ?? 0, {
+                      0: 'Semua dana',
+                      for (final d in dana) d.n('dana_id'): d.s('nama'),
+                    }, (v) => setState(() => _dana = v == 0 ? null : v)),
+                    pilih(
+                      'Kategori',
+                      _kategori ?? 0,
+                      {
+                        0: 'Semua kategori',
+                        for (final k in kategori) k.n('id'): k.s('nama'),
+                      },
+                      (v) => setState(() => _kategori = v == 0 ? null : v),
+                    ),
+                    pilihTanggal(
+                      context,
+                      'Dari tanggal',
+                      _mulai ?? '',
+                      (v) => setState(() => _mulai = v),
+                      max: widget.store.hariIni,
+                    ),
+                    pilihTanggal(
+                      context,
+                      'Sampai tanggal',
+                      _akhir ?? '',
+                      (v) => setState(() => _akhir = v),
+                      min: _mulai,
+                      max: widget.store.hariIni,
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _mulai = null;
+                        _akhir = null;
+                        _dana = null;
+                        _kategori = null;
+                      }),
+                      child: const Text('Bersihkan filter'),
+                    ),
+                  ],
+                ),
               ),
             if (hasil.isEmpty)
               const Padding(

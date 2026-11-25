@@ -234,24 +234,23 @@ void main() {
       );
     });
     await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
-    final catatan = find.textContaining('koreksi saldo lama');
+    final catatan = find.text('Saldo lama dikoreksi');
     await tunggu(tester, () => catatan.evaluate().isNotEmpty);
     await tester.tap(catatan);
     await tester.pumpAndSettle();
     final rincian = tester
-        .widget<SelectableText>(find.byType(SelectableText))
-        .data;
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((widget) => widget.data)
+        .toList();
+    expect(find.text('Sebelum'), findsOneWidget);
+    expect(find.text('Sesudah'), findsOneWidget);
     expect(
-      rincian,
-      contains(
-        'Sebelum:\n${namaDanaBawaan[1]}: Rp 100\n${namaDanaBawaan[2]}: Rp 0',
-      ),
+      rincian.first,
+      contains('${namaDanaBawaan[1]}: Rp 100\n${namaDanaBawaan[2]}: Rp 0'),
     );
     expect(
-      rincian,
-      contains(
-        'Sesudah:\n${namaDanaBawaan[1]}: Rp 0\n${namaDanaBawaan[2]}: Rp 100',
-      ),
+      rincian.last,
+      contains('${namaDanaBawaan[1]}: Rp 0\n${namaDanaBawaan[2]}: Rp 100'),
     );
   });
 
@@ -391,7 +390,7 @@ void main() {
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
     tester,
   ) async {
-    final id = (await tester.runAsync(() async {
+    await tester.runAsync(() async {
       final hari = store.hariIni;
       await store.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
       final anggota = await store.simpanAnggota({
@@ -417,22 +416,31 @@ void main() {
         kehadiran,
         id: pekerjaan,
       );
-      return pekerjaan;
-    }))!;
+    });
     await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
     final entri = find.descendant(
-      of: find.widgetWithText(ListTile, 'ubah'),
-      matching: find.text('Pekerjaan #$id'),
+      of: find.widgetWithText(ListTile, 'Diubah'),
+      matching: find.text('Kerja bakti'),
     );
     await tunggu(tester, () => entri.evaluate().isNotEmpty);
     await tester.tap(entri);
     await tester.pumpAndSettle();
     final isi = tester
-        .widget<SelectableText>(find.byType(SelectableText))
-        .data!;
-    expect('"status":"Berjalan"'.allMatches(isi), hasLength(2));
-    expect(isi, isNot(contains('"status":"draf"')));
-    expect(isi, contains('Data internal: draf'));
+        .widgetList<SelectableText>(find.byType(SelectableText))
+        .map((widget) => widget.data!)
+        .toList();
+    expect(find.text('Sebelum'), findsOneWidget);
+    expect(find.text('Sesudah'), findsOneWidget);
+    expect(isi, hasLength(2));
+    expect(isi.every((teks) => teks.contains('Status: Berjalan')), isTrue);
+    expect(isi.every((teks) => teks.contains('Ali: Hadir')), isTrue);
+    expect(isi.first, contains('Nominal: Rp 200.000'));
+    expect(isi.last, contains('Nominal: Rp 300.000'));
+    expect(isi.last, contains('Data internal: draf'));
+    expect(
+      isi.join(),
+      isNot(contains(RegExp(r'periode_id|PEKERJAAN-|"status"'))),
+    );
   });
 
   testWidgets('rincian denda batal menyimpan konteks sebelum koreksi', (
@@ -564,6 +572,8 @@ void main() {
     Finder statusBudi(String status) =>
         find.descendant(of: barisBudi, matching: find.text(status));
     expect(statusBudi('Hadir'), findsOneWidget);
+    await tester.ensureVisible(find.text('Budi'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Budi'));
     await tester.pump();
     expect(statusBudi('Alpa'), findsOneWidget);
@@ -819,6 +829,7 @@ void main() {
       tester.widget<Text>(find.text(nama)).overflow,
       TextOverflow.ellipsis,
     );
+    expect(tester.widget<Text>(find.text(nama)).maxLines, 2);
     expect(find.text('Buku kas pemuda'), findsOneWidget);
     final avatar = find.descendant(
       of: find.byType(FotoOrganisasi),
@@ -929,6 +940,10 @@ void main() {
   testWidgets('Beranda membuka piutang menurut jenis dan riwayat dana buku', (
     tester,
   ) async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => '/unused-backup');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await tester.runAsync(() async {
       await store.simpanOrganisasi('Pemuda Masjid', '', null);
       await store.bukaBuku(
@@ -1015,6 +1030,8 @@ void main() {
         await tester.tap(lihat);
         final tagih = find.text('Tagih denda');
         await tunggu(tester, () => tagih.evaluate().isNotEmpty);
+        await tester.ensureVisible(tagih);
+        await tester.pumpAndSettle();
         await tester.tap(tagih);
         await tester.pumpAndSettle();
         final pesan = tester

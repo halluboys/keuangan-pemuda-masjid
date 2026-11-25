@@ -155,116 +155,134 @@ class _LaporanState extends State<Laporan> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (!terkunci)
+          BagianForm('Jenis dan periode laporan', [
+            if (!terkunci)
+              pilih(
+                'Jenis laporan',
+                _jenis,
+                {for (final j in JenisLaporan.values) j: j.label},
+                (v) => setState(() => _jenis = v ?? JenisLaporan.global),
+              ),
+            if (terkunci)
+              Text(_jenis.label, style: Theme.of(context).textTheme.titleLarge),
             pilih(
-              'Jenis laporan',
-              _jenis,
-              {for (final j in JenisLaporan.values) j: j.label},
-              (v) => setState(() => _jenis = v ?? JenisLaporan.global),
-            ),
-          if (terkunci)
-            Text(_jenis.label, style: Theme.of(context).textTheme.titleLarge),
-          pilih(
-            'Pilihan periode',
-            _rentang,
-            {
-              for (final r in _Rentang.values)
-                if (widget.buku.isNotEmpty || r != _Rentang.buku) r: r.label,
-            },
-            (v) => setState(() {
-              _rentang = v ?? _Rentang.buku;
-              if (_rentang == _Rentang.bebas && _sampai.compareTo(_dari) < 0) {
-                _sampai = _dari;
-              }
-              _pekerjaan = null;
-              _kegiatan = null;
-              _dana = null;
-            }),
-          ),
-          if (_rentang == _Rentang.buku)
-            pilih(
-              'Periode buku',
-              periode,
-              {for (final b in widget.buku) b.n('id'): b.s('nama')},
+              'Pilihan periode',
+              _rentang,
+              {
+                for (final r in _Rentang.values)
+                  if (widget.buku.isNotEmpty || r != _Rentang.buku) r: r.label,
+              },
               (v) => setState(() {
-                _periode = v;
+                _rentang = v ?? _Rentang.buku;
+                if (_rentang == _Rentang.bebas &&
+                    _sampai.compareTo(_dari) < 0) {
+                  _sampai = _dari;
+                }
                 _pekerjaan = null;
                 _kegiatan = null;
                 _dana = null;
               }),
-            )
-          else ...[
-            if (_rentang == _Rentang.bebas)
+            ),
+            if (_rentang == _Rentang.buku)
+              pilih(
+                'Periode buku',
+                periode,
+                {for (final b in widget.buku) b.n('id'): b.s('nama')},
+                (v) => setState(() {
+                  _periode = v;
+                  _pekerjaan = null;
+                  _kegiatan = null;
+                  _dana = null;
+                }),
+              )
+            else ...[
+              if (_rentang == _Rentang.bebas)
+                pilihTanggal(
+                  context,
+                  'Mulai',
+                  _dari,
+                  (v) => setState(() {
+                    _dari = v;
+                    if (_dari.compareTo(_sampai) > 0) _sampai = _dari;
+                  }),
+                  max: widget.store.hariIni,
+                ),
               pilihTanggal(
                 context,
-                'Mulai',
-                _dari,
-                (v) => setState(() {
-                  _dari = v;
-                  if (_dari.compareTo(_sampai) > 0) _sampai = _dari;
-                }),
+                _rentang == _Rentang.bebas ? 'Sampai' : 'Tanggal acuan',
+                _sampai,
+                (v) => setState(() => _sampai = v),
+                min: _rentang == _Rentang.bebas ? _dari : null,
                 max: widget.store.hariIni,
               ),
-            pilihTanggal(
-              context,
-              _rentang == _Rentang.bebas ? 'Sampai' : 'Tanggal acuan',
-              _sampai,
-              (v) => setState(() => _sampai = v),
-              min: _rentang == _Rentang.bebas ? _dari : null,
-              max: widget.store.hariIni,
-            ),
-          ],
-          if (_jenis == JenisLaporan.anggota && widget.anggota == null)
-            pilih('Anggota', _orang, {
-              for (final a in anggota)
-                a.n('id'): '${a.s('nama')} (${a.s('kode')})',
-            }, (v) => setState(() => _orang = v)),
-          if (orang != null && _jenis == JenisLaporan.anggota)
-            KeteranganBaris([orang.s('nama'), orang.s('kode')]),
-          if (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null)
-            pilih(
-              'Pekerjaan',
-              _pekerjaan ?? 0,
-              {
-                0: 'Semua pekerjaan',
-                for (final p in kerja)
-                  if (periode == null || p.n('periode_id') == periode)
-                    p.n('id'): p.s('nama'),
-              },
-              (v) => setState(() => _pekerjaan = v == 0 ? null : v),
-            ),
-          if (_jenis == JenisLaporan.pengeluaran) ...[
-            if (widget.kegiatan == null)
-              pilih(
-                'Kegiatan',
-                _kegiatan ?? 0,
-                {
-                  0: 'Semua kegiatan',
-                  for (final k in kegiatan)
-                    if (periode == null || k.n('periode_id') == periode)
-                      k.n('id'): '${k.s('nama')} (${k.s('buku')})',
-                },
-                (v) => setState(() => _kegiatan = v == 0 ? null : v),
-              ),
-            pilih(
-              'Kategori',
-              _kategori ?? 0,
-              {
-                0: 'Semua kategori',
-                for (final k in kategori) k.n('id'): k.s('nama'),
-              },
-              (v) => setState(() => _kategori = v == 0 ? null : v),
-            ),
-            pilih('Dana', _dana ?? 0, {
-              0: 'Semua dana',
-              if (periode == null)
-                for (final d in dana) d.n('id'): d.s('nama')
-              else
-                for (final d in danaPeriode)
-                  if (d.n('periode_id') == periode) d.n('dana_id'): d.s('nama'),
-            }, (v) => setState(() => _dana = v == 0 ? null : v)),
-          ],
-          Text(f.label),
+            ],
+          ]),
+          if (_jenis == JenisLaporan.anggota ||
+              _jenis == JenisLaporan.pengeluaran ||
+              (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null))
+            BagianForm('Rincian laporan', [
+              if (_jenis == JenisLaporan.anggota && widget.anggota == null)
+                pilih('Anggota', _orang, {
+                  for (final a in anggota)
+                    a.n(
+                      'id',
+                    ): '${a.s('nama')} · bergabung ${tanggalTeks(a.s('tanggal'))}',
+                }, (v) => setState(() => _orang = v)),
+              if (orang != null && _jenis == JenisLaporan.anggota)
+                KeteranganBaris([
+                  orang.s('nama'),
+                  orang.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
+                ]),
+              if (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null)
+                pilih(
+                  'Pekerjaan',
+                  _pekerjaan ?? 0,
+                  {
+                    0: 'Semua pekerjaan',
+                    for (final p in kerja)
+                      if (periode == null || p.n('periode_id') == periode)
+                        p.n('id'): p.s('nama'),
+                  },
+                  (v) => setState(() => _pekerjaan = v == 0 ? null : v),
+                ),
+              if (_jenis == JenisLaporan.pengeluaran) ...[
+                if (widget.kegiatan == null)
+                  pilih(
+                    'Kegiatan',
+                    _kegiatan ?? 0,
+                    {
+                      0: 'Semua kegiatan',
+                      for (final k in kegiatan)
+                        if (periode == null || k.n('periode_id') == periode)
+                          k.n('id'): '${k.s('nama')} (${k.s('buku')})',
+                    },
+                    (v) => setState(() => _kegiatan = v == 0 ? null : v),
+                  ),
+                pilih(
+                  'Kategori',
+                  _kategori ?? 0,
+                  {
+                    0: 'Semua kategori',
+                    for (final k in kategori) k.n('id'): k.s('nama'),
+                  },
+                  (v) => setState(() => _kategori = v == 0 ? null : v),
+                ),
+                pilih('Dana', _dana ?? 0, {
+                  0: 'Semua dana',
+                  if (periode == null)
+                    for (final d in dana) d.n('id'): d.s('nama')
+                  else
+                    for (final d in danaPeriode)
+                      if (d.n('periode_id') == periode)
+                        d.n('dana_id'): d.s('nama'),
+                }, (v) => setState(() => _dana = v == 0 ? null : v)),
+              ],
+            ]),
+          KartuBaris(
+            leading: const Icon(Icons.date_range_rounded),
+            title: const Text('Periode yang ditampilkan'),
+            subtitle: Text(f.label),
+          ),
           const SizedBox(height: 12),
           FilledButton.icon(
             icon: const Icon(Icons.preview_rounded),
@@ -478,7 +496,9 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
               if (anggota) ...[
                 KartuBaris(
                   title: Text(widget.anggota!.s('nama')),
-                  subtitle: Text(widget.anggota!.s('kode')),
+                  subtitle: Text(
+                    'Bergabung ${tanggalTeks(widget.anggota!.s('tanggal'))}',
+                  ),
                 ),
                 for (final e
                     in data

@@ -207,8 +207,8 @@ class Dasbor extends StatelessWidget {
                   children: [
                     Text(
                       organisasi.s('nama'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                      maxLines: 1,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(

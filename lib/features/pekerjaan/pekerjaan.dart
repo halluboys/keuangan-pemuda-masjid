@@ -40,9 +40,11 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: pilih('Periode buku', id, {
-              for (final b in widget.buku) b.n('id'): b.s('nama'),
-            }, (v) => setState(() => periode = v)),
+            child: BagianForm('Pilih buku', [
+              pilih('Periode buku', id, {
+                for (final b in widget.buku) b.n('id'): b.s('nama'),
+              }, (v) => setState(() => periode = v)),
+            ]),
           ),
           Expanded(
             child: DataView(
@@ -59,7 +61,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                   return daftarKosong('Belum ada pekerjaan dalam periode ini.');
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 80),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 80),
                   itemCount: hasil.length,
                   itemBuilder: (context, i) {
                     final p = hasil[i];
@@ -342,56 +344,56 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
             key: _bagianHari,
             style: Theme.of(context).textTheme.titleMedium,
           ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (index, entri) in hariKerja.indexed)
-                ChoiceChip(
-                  label: Text(tanggalTeks(entri.tanggal)),
-                  selected: index == hariAktif,
-                  onSelected: (_) => setState(() => hariAktif = index),
+          BagianForm('Jadwal pekerjaan', [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (index, entri) in hariKerja.indexed)
+                  ChoiceChip(
+                    label: Text(tanggalTeks(entri.tanggal)),
+                    selected: index == hariAktif,
+                    onSelected: (_) => setState(() => hariAktif = index),
+                  ),
+              ],
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: pilihTanggal(
+                    context,
+                    'Tanggal kerja',
+                    hari.tanggal,
+                    (v) => _ubahTanggal(hari, v),
+                    min: widget.buku.s('tanggal_buka'),
+                    max: widget.store.hariIni,
+                  ),
                 ),
-            ],
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: pilihTanggal(
-                  context,
-                  'Tanggal kerja',
-                  hari.tanggal,
-                  (v) => _ubahTanggal(hari, v),
-                  min: widget.buku.s('tanggal_buka'),
-                  max: widget.store.hariIni,
+                IconButton(
+                  tooltip: 'Hapus hari ini',
+                  onPressed: hariKerja.length == 1
+                      ? null
+                      : () => setState(() {
+                          hariKerja.removeAt(hariAktif);
+                          hariAktif = 0;
+                        }),
+                  icon: const Icon(Icons.remove_circle_rounded),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Hapus hari ini',
-                onPressed: hariKerja.length == 1
-                    ? null
-                    : () => setState(() {
-                        hariKerja.removeAt(hariAktif);
-                        hariAktif = 0;
-                      }),
-                icon: const Icon(Icons.remove_circle_rounded),
-              ),
-            ],
-          ),
-          OutlinedButton.icon(
-            onPressed: _tambahHari,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Tambah hari kerja'),
-          ),
-          Text(
-            'Peserta pada hari ini',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text('${peserta.length} peserta'),
-          _JumlahKehadiran(hadir, absen, izin, sakit),
-          Text(
-            'Perkiraan denda: ${formatRupiah(dasar)} per anggota yang dikenai denda. Total: ${formatRupiah(dasar * (absen + (dendaIzin ? izin : 0)))}.',
-          ),
-          _LegendaKehadiran(dendaIzin: dendaIzin),
+              ],
+            ),
+            OutlinedButton.icon(
+              onPressed: _tambahHari,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Tambah hari kerja'),
+            ),
+          ]),
+          BagianForm('Peserta pada hari ini', [
+            Text('${peserta.length} peserta'),
+            _JumlahKehadiran(hadir, absen, izin, sakit),
+            Text(
+              'Perkiraan denda: ${formatRupiah(dasar)} per anggota yang dikenai denda. Total: ${formatRupiah(dasar * (absen + (dendaIzin ? izin : 0)))}.',
+            ),
+            _LegendaKehadiran(dendaIzin: dendaIzin),
+          ]),
           OutlinedButton.icon(
             icon: const Icon(Icons.select_all_rounded),
             label: const Text('Pilih semua anggota aktif'),
@@ -419,7 +421,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
                   key: ValueKey(a.n('id')),
                   contentPadding: EdgeInsets.zero,
                   title: Text(a.s('nama')),
-                  subtitle: Text(a.s('kode')),
+                  subtitle: Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
                   value: peserta.containsKey(a.n('id')),
                   onChanged: (pilih) => setState(() {
                     if (pilih == true) {
@@ -613,31 +615,34 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
     isi: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        pilihTanggal(
-          context,
-          'Tanggal kerja',
-          tanggal,
-          (baru) {
-            if (widget.terpakai.contains(baru)) {
-              kabar(context, 'Tanggal sudah digunakan oleh hari kerja lain.');
-            } else {
-              setState(() => tanggal = baru);
-            }
-          },
-          min: widget.buku.s('tanggal_buka'),
-          max: widget.store.hariIni,
-        ),
-        const Text(
-          'Ketuk nama untuk mengganti Hadir atau Alpa. Ketuk status untuk pilihan lain.',
-        ),
-        const _LegendaKehadiran(),
-        const SizedBox(height: 12),
-        kolom(
-          'Cari anggota',
-          '',
-          (v) => setState(() => cari = v.toLowerCase()),
-          kapital: false,
-        ),
+        BagianForm('Tanggal dan kehadiran', [
+          pilihTanggal(
+            context,
+            'Tanggal kerja',
+            tanggal,
+            (baru) {
+              if (widget.terpakai.contains(baru)) {
+                kabar(context, 'Tanggal sudah digunakan oleh hari kerja lain.');
+              } else {
+                setState(() => tanggal = baru);
+              }
+            },
+            min: widget.buku.s('tanggal_buka'),
+            max: widget.store.hariIni,
+          ),
+          const Text(
+            'Ketuk nama untuk mengganti Hadir atau Alpa. Ketuk status untuk pilihan lain.',
+          ),
+          const _LegendaKehadiran(),
+        ]),
+        BagianForm('Daftar peserta', [
+          kolom(
+            'Cari anggota',
+            '',
+            (v) => setState(() => cari = v.toLowerCase()),
+            kapital: false,
+          ),
+        ]),
         for (final a in widget.anggota.where(
           (a) => '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(cari),
         ))
@@ -649,44 +654,42 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
   Widget _barisAnggota(Baris a) {
     final id = a.n('id');
     final status = peserta[id];
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          status == Kehadiran.hadir
-              ? Icons.check_circle_rounded
-              : Icons.person_rounded,
-        ),
-        title: Text(a.s('nama')),
-        subtitle: Text(a.s('kode')),
-        onTap: () => _pilih(
-          id,
-          status == Kehadiran.hadir ? Kehadiran.tidakHadir : Kehadiran.hadir,
-        ),
-        trailing: PopupMenuButton<Kehadiran>(
-          tooltip: 'Ubah status ${a.s('nama')}',
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (status == null)
-                const Text('Bukan peserta')
-              else
-                LencanaKehadiran(status),
-              const Icon(Icons.expand_more_rounded, size: 20),
-            ],
-          ),
-          itemBuilder: (context) => [
-            for (final opsi in Kehadiran.values)
-              PopupMenuItem(
-                value: opsi,
-                onTap: () => _pilih(id, opsi),
-                child: LencanaKehadiran(opsi),
-              ),
-            PopupMenuItem(
-              onTap: () => _pilih(id, null),
-              child: const Text('Bukan peserta'),
-            ),
+    return KartuBaris(
+      leading: Icon(
+        status == Kehadiran.hadir
+            ? Icons.check_circle_rounded
+            : Icons.person_rounded,
+      ),
+      title: Text(a.s('nama')),
+      subtitle: Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
+      onTap: () => _pilih(
+        id,
+        status == Kehadiran.hadir ? Kehadiran.tidakHadir : Kehadiran.hadir,
+      ),
+      trailing: PopupMenuButton<Kehadiran>(
+        tooltip: 'Ubah status ${a.s('nama')}',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (status == null)
+              const Text('Bukan peserta')
+            else
+              LencanaKehadiran(status),
+            const Icon(Icons.expand_more_rounded, size: 20),
           ],
         ),
+        itemBuilder: (context) => [
+          for (final opsi in Kehadiran.values)
+            PopupMenuItem(
+              value: opsi,
+              onTap: () => _pilih(id, opsi),
+              child: LencanaKehadiran(opsi),
+            ),
+          PopupMenuItem(
+            onTap: () => _pilih(id, null),
+            child: const Text('Bukan peserta'),
+          ),
+        ],
       ),
     );
   }
@@ -770,9 +773,10 @@ class DetailPekerjaan extends StatelessWidget {
                   Text(tanggalTeks(p.s('tanggal'))),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text('Upah untuk organisasi: ${formatRupiah(p.n('nominal'))}'),
               if (p.s('catatan').isNotEmpty) Text(p.s('catatan')),
+            ]),
+            BagianForm('Ringkasan pekerjaan', [
+              Text('Upah untuk organisasi: ${formatRupiah(p.n('nominal'))}'),
               Text('${hariKerja.length} hari kerja'),
               Text(
                 draf
