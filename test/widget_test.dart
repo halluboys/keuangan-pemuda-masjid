@@ -32,6 +32,33 @@ Future<void> tunggu(WidgetTester tester, bool Function() siap) async {
   expect(siap(), isTrue);
 }
 
+Future<void> cekPencarianPeserta(
+  WidgetTester tester,
+  String label,
+  int ali,
+  int budi,
+) async {
+  final kolom = find.widgetWithText(TextFormField, label);
+  await tester.ensureVisible(kolom);
+  await tester.pumpAndSettle();
+  expect(find.text('Anggota #$ali'), findsOneWidget);
+  expect(find.text('08123456'), findsOneWidget);
+  for (final (id, nama, lainnya) in [
+    (ali, 'Ali', 'Budi'),
+    (budi, 'Budi', 'Ali'),
+  ]) {
+    for (final cari in ['Anggota #$id', '#$id', '$id']) {
+      await tester.enterText(kolom, cari);
+      await tester.pumpAndSettle();
+      expect(find.text(nama), findsOneWidget, reason: '$label: $cari');
+      expect(find.text(lainnya), findsNothing, reason: '$label: $cari');
+    }
+  }
+  await tester.enterText(kolom, '');
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pumpAndSettle();
+}
+
 Future<void> siapkanMutasiKas(AppDatabase store) async {
   final tanggal = store.hariIni;
   await store.simpanOrganisasi('Pemuda Masjid', '', null);
@@ -97,7 +124,13 @@ Future<void> siapkanMutasiKas(AppDatabase store) async {
 
 void main() {
   test('pencarian peserta mengenali semua bentuk nomor anggota', () {
-    final anggota = {'id': 12, 'nama': 'Ali', 'kode': 'PM-0042'};
+    final anggota = {
+      'id': 12,
+      'nama': 'Ali',
+      'kode': 'PM-0042',
+      'no_hp': '08112',
+    };
+    final lainnya = {'id': 112, 'nama': 'Budi', 'kode': 'PM-0112'};
     for (final cari in [
       'Anggota #12',
       '#12',
@@ -105,10 +138,11 @@ void main() {
       '  anggota #12 ',
       'Ali',
       'PM-0042',
+      '08112',
     ]) {
-      expect(cocokPencarianAnggota(anggota, 'Anggota #12', cari), isTrue);
+      expect(cariAnggota([anggota, lainnya], cari), [anggota]);
     }
-    expect(cocokPencarianAnggota(anggota, 'Anggota #12', '#13'), isFalse);
+    expect(cariAnggota([anggota, lainnya], '#13'), isEmpty);
   });
 
   test('rincian pemilih membedakan anggota senama tanpa kode', () {
@@ -706,7 +740,7 @@ void main() {
   testWidgets('rincian draf menambah dan mengedit kehadiran per hari', (
     tester,
   ) async {
-    final (buku, id) = (await tester.runAsync(() async {
+    final (buku, id, ali, budi) = (await tester.runAsync(() async {
       final pertama = tanggalIso(
         DateTime.parse(store.hariIni).subtract(const Duration(days: 2)),
       );
@@ -722,7 +756,12 @@ void main() {
       Future<int> anggota(String nama) =>
           store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': pertama});
       final ali = await anggota('Ali');
-      final budi = await anggota('Budi');
+      final budi = await store.simpanAnggota({
+        'nama': 'Budi',
+        'aktif': 1,
+        'tanggal': pertama,
+        'no_hp': '08123456',
+      });
       final id = await store.simpanPekerjaan(
         {'nama': 'Kerja bakti', 'pemberi': 'Pak Hasan', 'nominal': 900000},
         {
@@ -735,6 +774,8 @@ void main() {
           buku,
         ])).single,
         id,
+        ali,
+        budi,
       );
     }))!;
     await tester.pumpWidget(
@@ -767,6 +808,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tunggu(tester, () => find.text('Budi').evaluate().isNotEmpty);
+    await cekPencarianPeserta(tester, 'Cari anggota', ali, budi);
     final barisBudi = find.ancestor(
       of: find.text('Budi'),
       matching: find.byType(ListTile),
@@ -848,13 +890,18 @@ void main() {
     testWidgets(
       'form menyimpan perubahan pekerjaan ${finalkan ? 'final' : 'draf'}',
       (tester) async {
-        final (buku, pekerjaan) = (await tester.runAsync(() async {
+        final (buku, pekerjaan, ali, budi) = (await tester.runAsync(() async {
           final hari = store.hariIni;
           await store.bukaBuku('Buku', hari, danaBawaan, namaDanaBawaan);
           Future<int> anggota(String nama) =>
               store.simpanAnggota({'nama': nama, 'aktif': 1, 'tanggal': hari});
           final ali = await anggota('Ali');
-          final budi = await anggota('Budi');
+          final budi = await store.simpanAnggota({
+            'nama': 'Budi',
+            'aktif': 1,
+            'tanggal': hari,
+            'no_hp': '08123456',
+          });
           final id = await store.simpanPekerjaan(
             {'nama': 'Kerja bakti', 'pemberi': 'Pak Hasan', 'nominal': 900000},
             {
@@ -867,6 +914,8 @@ void main() {
             (await store.baca('SELECT * FROM pekerjaan WHERE id=?', [
               id,
             ])).single,
+            ali,
+            budi,
           );
         }))!;
         await tester.pumpWidget(
@@ -895,6 +944,9 @@ void main() {
         await tester.enterText(fields.at(1), 'Pak Amir');
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pumpAndSettle();
+        if (!finalkan) {
+          await cekPencarianPeserta(tester, 'Cari peserta', ali, budi);
+        }
         final sakit = find.widgetWithText(ChoiceChip, 'Sakit').last;
         await tester.ensureVisible(sakit);
         await tester.pumpAndSettle();

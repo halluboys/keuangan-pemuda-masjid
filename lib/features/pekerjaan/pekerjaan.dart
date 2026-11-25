@@ -412,9 +412,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
             hint: 'Nama atau ID anggota',
             kapital: false,
           ),
-          for (final a in widget.anggota.where(
-            (a) => cocokPencarianAnggota(a, rincian[a.n('id')]!, cari),
-          ))
+          for (final a in cariAnggota(widget.anggota, cari))
             Column(
               children: [
                 CheckboxListTile(
@@ -649,9 +647,7 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
               kapital: false,
             ),
           ]),
-          for (final a in widget.anggota.where(
-            (a) => cocokPencarianAnggota(a, rincian[a.n('id')]!, cari),
-          ))
+          for (final a in cariAnggota(widget.anggota, cari))
             _barisAnggota(a, rincian[a.n('id')]!),
         ],
       );
