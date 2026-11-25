@@ -70,6 +70,17 @@ void main() {
       tester,
       () => find.text('Piutang pemberi kerja').evaluate().isNotEmpty,
     );
+    final kas = find.text('Uang kas nyata');
+    await tester.ensureVisible(kas);
+    await tester.tap(kas);
+    await tunggu(
+      tester,
+      () => find.text('Saldo kas awal').evaluate().isNotEmpty,
+    );
+    expect(find.text('Saldo kas akhir'), findsOneWidget);
+    expect(find.text('Belum ada mutasi kas.'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     for (final (label, nama, lain) in [
       ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
       ('Piutang anggota', 'Budi', 'Pak Hasan'),

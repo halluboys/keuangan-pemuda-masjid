@@ -41,6 +41,71 @@ void main() {
       );
 
   test(
+    'mutasi kas mencatat semua jenis dan penerimaan setelah tutup',
+    () async {
+      final pertama = await buka();
+      final upah = await pekerjaan({
+        await anggota('Ali'): Kehadiran.hadir,
+        await anggota('Budi'): Kehadiran.tidakHadir,
+      });
+      final denda = (await db.piutang())
+          .singleWhere((r) => r.s('jenis') == 'denda')
+          .n('sumber_id');
+      await db.terima('upah', upah, hari, 800000);
+      await db.terima('denda', denda, hari, 200000);
+      await db.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi',
+        'tanggal': hari,
+        'nominal': 100000,
+      });
+      final kategori = await db.simpanKategori('Belanja', danaKas);
+      await db.catatKas('pengeluaran', {
+        'nama': 'Belanja',
+        'kategori_id': kategori,
+        'dana_id': danaKas,
+        'tanggal': hari,
+        'nominal': 50000,
+      });
+      await db.catatKas('pemindahan_dana', {
+        'dari': danaKas,
+        'ke': danaSosial,
+        'alasan': 'Uji',
+        'tanggal': hari,
+        'nominal': 30000,
+      });
+      final mutasi = await db.mutasiKas(pertama);
+      expect(
+        {for (final r in mutasi) r.s('jenis'): r.n('perubahan')},
+        {
+          'Penerimaan upah': 800000,
+          'Pembayaran denda': 200000,
+          'Pemasukan lain': 100000,
+          'Pengeluaran': -50000,
+          'Pindah dana': 0,
+        },
+      );
+      expect(
+        mutasi.singleWhere((r) => r.s('jenis') == 'Pindah dana').n('nominal'),
+        30000,
+      );
+      expect(
+        jumlah(mutasi.map((r) => r.n('perubahan'))),
+        (await db.ringkasan(pertama)).kas,
+      );
+
+      await db.tutupBuku(pertama, hari);
+      await db.terima('upah', upah, hari, 60000);
+      expect(await db.kasSetelahTutup(pertama), 60000);
+      expect((await db.mutasiKas(pertama)).length, 6);
+      final kedua = await buka();
+      expect(await db.kasSetelahTutup(pertama), 0);
+      expect((await db.mutasiKas(pertama)).length, 5);
+      expect((await db.mutasiKas(kedua)).single.n('perubahan'), 60000);
+    },
+  );
+
+  test(
     'piutang denda yang sama dibedakan menurut hari di buku aktif dan resmi',
     () async {
       const kemarin = '2026-10-09';

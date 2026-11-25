@@ -132,11 +132,7 @@ class Dasbor extends StatelessWidget {
         'SELECT COUNT(*) total FROM anggota WHERE aktif=1',
       )).single.n('total'),
       piutang: rekapPiutang(await store.piutang(periode: id)),
-      setelahTutup: (await store.baca(
-        """SELECT COALESCE(SUM(nominal),0) total FROM (
-        SELECT nominal FROM penerimaan_upah WHERE periode_id IS NULL AND status='aktif'
-        UNION ALL SELECT nominal FROM pembayaran_denda WHERE periode_id IS NULL AND status='aktif')""",
-      )).single.n('total'),
+      setelahTutup: await store.kasSetelahTutup(id),
     );
   }
 
@@ -216,7 +212,8 @@ class Dasbor extends StatelessWidget {
               'Uang kas nyata',
               formatRupiah(r.kas + data.setelahTutup),
               Icons.account_balance_wallet_outlined,
-              () => bukaKas('Kas'),
+              () =>
+                  buka('Uang kas nyata', RiwayatKas(store: store, buku: buku)),
             ),
             (
               labelPiutang['upah']!,

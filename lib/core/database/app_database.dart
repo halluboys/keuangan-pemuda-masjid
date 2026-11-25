@@ -900,6 +900,42 @@ class AppDatabase extends ChangeNotifier {
     return _ringkasan(db, periode);
   }
 
+  static const _jedaBuku =
+      'x.periode_id IS NULL AND ?=(SELECT MAX(id) FROM periode_buku)';
+
+  Future<int> kasSetelahTutup(int periode) async => (await baca(
+    '''SELECT COALESCE(SUM(nominal),0) total FROM (
+    SELECT nominal FROM penerimaan_upah x WHERE $_jedaBuku AND status='aktif'
+    UNION ALL SELECT nominal FROM pembayaran_denda x WHERE $_jedaBuku AND status='aktif')''',
+    [periode, periode],
+  )).single.n('total');
+
+  Future<List<Baris>> mutasiKas(int periode) => baca(
+    '''
+    SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal perubahan,
+      'Penerimaan upah' jenis,p.pemberi || ' · ' || p.nama nama
+    FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id
+    WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
+    UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal,
+      'Pembayaran denda',a.nama || ' · ' || p.nama
+    FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
+    JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
+    WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
+    UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama
+    FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
+    UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,'Pengeluaran',nama
+    FROM pengeluaran WHERE periode_id=? AND status='aktif'
+    UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,0,'Pindah dana',
+      f.nama || ' → ' || k.nama
+    FROM pemindahan_dana x
+    JOIN persentase_periode f ON f.periode_id=x.periode_id AND f.dana_id=x.dari
+    JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke
+    WHERE x.periode_id=? AND x.status='aktif'
+    ORDER BY tanggal,created_at,jenis,id
+    ''',
+    [periode, periode, periode, periode, periode, periode, periode],
+  );
+
   Future<Ringkasan?> _snapshot(DatabaseExecutor db, int id) async {
     final baris = (await db.query(
       'hasil_tutup_buku',

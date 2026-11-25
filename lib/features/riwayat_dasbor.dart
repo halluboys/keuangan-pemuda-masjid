@@ -67,6 +67,63 @@ class DaftarPemasukanTercatat extends StatelessWidget {
   );
 }
 
+class RiwayatKas extends StatelessWidget {
+  const RiwayatKas({super.key, required this.store, required this.buku});
+  final AppDatabase store;
+  final Baris buku;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = buku.n('id');
+    return DataView(
+      store: store,
+      muat: () async => (await store.ringkasan(id), await store.mutasiKas(id)),
+      builder: (context, data) {
+        final (ringkas, mutasi) = data;
+        final awal =
+            ringkas.kas -
+            ringkas.diterima -
+            ringkas.diterimaLama +
+            ringkas.pengeluaran;
+        var saldo = awal;
+        final baris = [for (final r in mutasi) (r, saldo += r.n('perubahan'))];
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(buku.s('nama'), style: Theme.of(context).textTheme.titleLarge),
+            ListTile(
+              title: const Text('Saldo kas awal'),
+              trailing: Text(formatRupiah(awal)),
+            ),
+            ListTile(
+              title: const Text('Saldo kas akhir'),
+              trailing: Text(formatRupiah(saldo)),
+            ),
+            const Divider(),
+            if (baris.isEmpty)
+              const ListTile(title: Text('Belum ada mutasi kas.')),
+            for (final (r, saldoBaris) in baris.reversed)
+              ListTile(
+                title: Text(r.s('jenis')),
+                subtitle: Text(
+                  '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}\nSaldo: ${formatRupiah(saldoBaris)}',
+                ),
+                trailing: Text(
+                  '${r.n('perubahan') == 0
+                      ? ''
+                      : r.n('perubahan') < 0
+                      ? '−'
+                      : '+'}${formatRupiah(r.n('nominal'))}',
+                ),
+                isThreeLine: true,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class RiwayatDana extends StatelessWidget {
   const RiwayatDana({
     super.key,
