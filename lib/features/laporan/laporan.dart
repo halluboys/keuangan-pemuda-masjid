@@ -171,6 +171,9 @@ class _LaporanState extends State<Laporan> {
             },
             (v) => setState(() {
               _rentang = v ?? _Rentang.buku;
+              if (_rentang == _Rentang.bebas && _sampai.compareTo(_dari) < 0) {
+                _sampai = _dari;
+              }
               _pekerjaan = null;
               _kegiatan = null;
             }),

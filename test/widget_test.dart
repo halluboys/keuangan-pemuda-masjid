@@ -73,6 +73,55 @@ void main() {
     expect(tambah, findsNothing);
   });
 
+  testWidgets('rentang bebas tetap sah setelah mengganti tanggal acuan', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku aktif',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(tester, () => find.text('Laporan').evaluate().isNotEmpty);
+    await tester.tap(find.text('Laporan'));
+    final periode = find.ancestor(
+      of: find.text('Pilihan periode'),
+      matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField),
+    );
+    await tunggu(tester, () => periode.evaluate().isNotEmpty);
+    Future<void> pilihMode(String label) async {
+      await tester.tap(periode);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await pilihMode('Harian');
+    await tester.tap(find.textContaining('Tanggal acuan:'));
+    await tester.pumpAndSettle();
+    final kalender = find.byType(CalendarDatePicker);
+    tester
+        .widget<CalendarDatePicker>(kalender)
+        .onDateChanged(
+          DateTime.parse(store.hariIni).subtract(const Duration(days: 1)),
+        );
+    await tester.pump();
+    final ok = MaterialLocalizations.of(tester.element(kalender)).okButtonLabel;
+    await tester.tap(find.text(ok));
+    await tester.pumpAndSettle();
+    await pilihMode('Rentang tanggal');
+    final mulai = tester.widget<Text>(find.textContaining('Mulai:')).data!;
+    final sampai = tester.widget<Text>(find.textContaining('Sampai:')).data!;
+    expect(
+      sampai.replaceFirst('Sampai:', ''),
+      mulai.replaceFirst('Mulai:', ''),
+    );
+  });
+
   testWidgets('penyiapan meminta organisasi dahulu dan validasi persentase', (
     tester,
   ) async {
