@@ -1245,22 +1245,22 @@ class AppDatabase extends ChangeNotifier {
 
   Future<List<Baris>> mutasiKas(int periode) => baca('''
     SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal perubahan,
-      'Penerimaan upah' jenis,p.pemberi || ' · ' || p.nama nama
+      'Penerimaan upah' jenis,p.pemberi || ' · ' || p.nama nama,'penerimaan_upah' tabel
     FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
     UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,x.nominal,
-      'Pembayaran denda',a.nama || ' · ' || $namaPekerjaanDenda
+      'Pembayaran denda',a.nama || ' · ' || $namaPekerjaanDenda,'pembayaran_denda'
     FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
     JOIN anggota a ON a.id=d.anggota_id
     WHERE (x.periode_id=? OR ($_jedaBuku)) AND x.status='aktif'
-    UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama
+    UNION ALL SELECT id,tanggal,created_at,nominal,nominal,'Pemasukan lain',nama,'pemasukan_lain'
     FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-    UNION ALL SELECT id,tanggal,'',nominal,nominal,'Saldo lama','Kas dari luar aplikasi'
+    UNION ALL SELECT id,tanggal,'',nominal,nominal,'Saldo lama','Kas dari luar aplikasi','saldo_awal'
     FROM saldo_awal WHERE periode_id=? AND status='aktif'
-    UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,'Pengeluaran',nama
+    UNION ALL SELECT id,tanggal,created_at,nominal,-nominal,'Pengeluaran',nama,'pengeluaran'
     FROM pengeluaran WHERE periode_id=? AND status='aktif'
     UNION ALL SELECT x.id,x.tanggal,x.created_at,x.nominal,0,'Pindah dana',
-      f.nama || ' → ' || k.nama
+      f.nama || ' → ' || k.nama,'pemindahan_dana'
     FROM pemindahan_dana x
     JOIN persentase_periode f ON f.periode_id=x.periode_id AND f.dana_id=x.dari
     JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke

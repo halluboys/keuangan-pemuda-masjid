@@ -59,8 +59,6 @@ class DaftarPemasukanTercatat extends StatelessWidget {
                       store: store,
                       tabel: 'pemasukan_lain',
                       id: r.n('id'),
-                      ringkas: r,
-                      terbuka: buku.s('tanggal_tutup').isEmpty,
                     ),
                   }),
                 ),
@@ -97,24 +95,32 @@ class RiwayatKas extends StatelessWidget {
           }
         }
         Widget entri(Baris r, [int? saldoBaris]) => KartuBaris(
-          aksen: switch (r.s('jenis')) {
-            'Penerimaan upah' => WarnaKartu.upah,
-            'Pembayaran denda' => WarnaKartu.denda,
-            'Pemasukan lain' => WarnaKartu.pemasukan,
-            'Pengeluaran' => WarnaKartu.pengeluaran,
-            _ => WarnaKartu.kas,
-          },
+          aksen: warnaArus(r.s('tabel')),
           title: Text(r.s('jenis')),
           subtitle: Text(
             '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}'
             '${saldoBaris == null ? '' : '\nSaldo: ${formatRupiah(saldoBaris)}'}',
           ),
-          trailing: Text(
-            '${r.n('perubahan') == 0
-                ? ''
-                : r.n('perubahan') < 0
-                ? '−'
-                : '+'}${formatRupiah(r.n('nominal'))}',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  '${r.n('perubahan') == 0
+                      ? ''
+                      : r.n('perubahan') < 0
+                      ? '−'
+                      : '+'}${formatRupiah(r.n('nominal'))}',
+                  textAlign: TextAlign.end,
+                ),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded, size: 19),
+            ],
+          ),
+          onTap: () => bukaHalaman(
+            context,
+            DetailArus(store: store, tabel: r.s('tabel'), id: r.n('id')),
           ),
           isThreeLine: true,
         );
@@ -222,13 +228,7 @@ class RiwayatDana extends StatelessWidget {
                 ),
                 onTap: () => bukaHalaman(
                   context,
-                  DetailArus(
-                    store: store,
-                    tabel: r.s('tabel'),
-                    id: r.n('id'),
-                    ringkas: {...r, 'dana': dana.s('nama')},
-                    terbuka: buku.s('tanggal_tutup').isEmpty,
-                  ),
+                  DetailArus(store: store, tabel: r.s('tabel'), id: r.n('id')),
                 ),
               ),
           ],

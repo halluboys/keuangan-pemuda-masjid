@@ -94,6 +94,29 @@ class FormOrganisasi extends StatefulWidget {
   State<FormOrganisasi> createState() => _FormOrganisasiState();
 }
 
+class FotoOrganisasi extends StatelessWidget {
+  const FotoOrganisasi({super.key, required this.foto, this.ukuran = 48});
+  final Uint8List? foto;
+  final double ukuran;
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = Image.asset('assets/kaskita.png', fit: BoxFit.cover);
+    return SizedBox.square(
+      dimension: ukuran,
+      child: ClipOval(
+        child: foto == null
+            ? logo
+            : Image.memory(
+                foto!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => logo,
+              ),
+      ),
+    );
+  }
+}
+
 class _FormOrganisasiState extends State<FormOrganisasi> {
   late final data = (jsonDecode(widget.awal?.s('nilai') ?? '{}') as Map)
       .cast<String, Object?>();
@@ -106,35 +129,44 @@ class _FormOrganisasiState extends State<FormOrganisasi> {
     judul: 'Profil organisasi',
     isi: (context) => Column(
       children: [
-        if (foto != null)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.memory(
-              foto!,
-              width: 100,
-              height: 100,
-              fit: BoxFit.cover,
+        BagianForm('Foto profil', [
+          Center(child: FotoOrganisasi(foto: foto, ukuran: 80)),
+          const SizedBox(height: 12),
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.image_rounded),
+                  label: Text(foto == null ? 'Pilih foto' : 'Ganti foto'),
+                  onPressed: () async {
+                    try {
+                      final baru = await ambilFoto();
+                      if (baru != null && mounted) setState(() => foto = baru);
+                    } catch (e) {
+                      if (context.mounted) kabar(context, pesanError(e));
+                    }
+                  },
+                ),
+                if (foto != null)
+                  TextButton(
+                    onPressed: () => setState(() => foto = null),
+                    child: const Text('Hapus foto'),
+                  ),
+              ],
             ),
           ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.image_rounded),
-          label: const Text('Pilih logo'),
-          onPressed: () async {
-            try {
-              final baru = await ambilFoto();
-              if (baru != null && mounted) setState(() => foto = baru);
-            } catch (e) {
-              if (context.mounted) kabar(context, pesanError(e));
-            }
-          },
-        ),
-        if (foto != null)
-          TextButton(
-            onPressed: () => setState(() => foto = null),
-            child: const Text('Lepas logo'),
+        ]),
+        BagianForm('Identitas organisasi', [
+          kolom('Nama organisasi / masjid', nama, (v) => nama = v, wajib: true),
+          kolom(
+            'Alamat masjid (opsional)',
+            alamat,
+            (v) => alamat = v,
+            baris: 2,
           ),
-        kolom('Nama organisasi / masjid', nama, (v) => nama = v, wajib: true),
-        kolom('Alamat masjid (opsional)', alamat, (v) => alamat = v, baris: 2),
+        ]),
       ],
     ),
     simpan: (_) async {

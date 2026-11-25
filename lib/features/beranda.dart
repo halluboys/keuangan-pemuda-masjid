@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
@@ -67,7 +70,7 @@ class _BerandaState extends State<Beranda> {
             2 => DaftarPekerjaan(store: db, buku: buku),
             3 => Kas(store: db, buku: buku),
             4 => Laporan(store: db, buku: buku),
-            _ => Dasbor(store: db, buku: buku.first),
+            _ => Dasbor(store: db, buku: buku.first, profil: profil.single),
           },
           bottomNavigationBar: MediaQuery.withClampedTextScaling(
             maxScaleFactor: MediaQuery.sizeOf(context).width <= 360
@@ -110,9 +113,14 @@ class _BerandaState extends State<Beranda> {
 }
 
 class Dasbor extends StatelessWidget {
-  const Dasbor({super.key, required this.store, required this.buku});
+  const Dasbor({
+    super.key,
+    required this.store,
+    required this.buku,
+    required this.profil,
+  });
   final AppDatabase store;
-  final Baris buku;
+  final Baris buku, profil;
 
   Future<
     ({
@@ -184,12 +192,37 @@ class Dasbor extends StatelessWidget {
         ],
       );
       final bulan = data.bulan.reversed.toList();
+      final organisasi = (jsonDecode(profil.s('nilai')) as Map)
+          .cast<String, Object?>();
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            buku.s('nama'),
-            style: Theme.of(context).textTheme.headlineSmall,
+          Row(
+            children: [
+              FotoOrganisasi(foto: profil['foto'] as Uint8List?),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      organisasi.s('nama'),
+                      style: Theme.of(context).textTheme.titleLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      buku.s('nama'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: warna.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -319,89 +352,7 @@ class Dasbor extends StatelessWidget {
                   '${d.s('nama')}: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
                 ),
           ],
-          if (bulan.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Pemasukan dan pengeluaran bulanan',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            Wrap(
-              spacing: 16,
-              children: [
-                _LegendaGrafik(
-                  WarnaKartu.pemasukan.warna,
-                  'Pemasukan tercatat',
-                ),
-                _LegendaGrafik(WarnaKartu.pengeluaran.warna, 'Pengeluaran'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ExcludeSemantics(
-              child: SizedBox(
-                height: 150,
-                child: BarChart(
-                  BarChartData(
-                    barTouchData: BarTouchData(enabled: false),
-                    borderData: FlBorderData(show: false),
-                    gridData: FlGridData(
-                      drawVerticalLine: false,
-                      getDrawingHorizontalLine: (_) =>
-                          FlLine(color: warna.outlineVariant, strokeWidth: 1),
-                    ),
-                    titlesData: FlTitlesData(
-                      leftTitles: const AxisTitles(),
-                      rightTitles: const AxisTitles(),
-                      topTitles: const AxisTitles(),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          getTitlesWidget: (n, _) =>
-                              n.toInt() >= 0 && n.toInt() < bulan.length
-                              ? Text(bulan[n.toInt()].s('bulan').substring(5))
-                              : const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
-                    barGroups: [
-                      for (var i = 0; i < bulan.length; i++)
-                        BarChartGroupData(
-                          x: i,
-                          barRods: [
-                            BarChartRodData(
-                              toY: bulan[i].n('masuk').toDouble(),
-                              color: WarnaKartu.pemasukan.warna,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(6),
-                              ),
-                            ),
-                            BarChartRodData(
-                              toY: bulan[i].n('keluar').toDouble(),
-                              color: WarnaKartu.pengeluaran.warna,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(6),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            for (final b in bulan)
-              KartuBaris(
-                title: Text(
-                  formatBulanTahun(
-                    int.parse(b.s('bulan').substring(5)),
-                    int.parse(b.s('bulan').substring(0, 4)),
-                  ),
-                ),
-                subtitle: KeteranganBaris([
-                  'Pemasukan tercatat: ${formatRupiah(b.n('masuk'))}',
-                  'Pengeluaran: ${formatRupiah(b.n('keluar'))}',
-                ]),
-              ),
-          ],
+          if (bulan.isNotEmpty) _RingkasanBulanan(buku: buku, bulan: bulan),
           const SizedBox(height: 16),
           Text(
             'Transaksi terakhir',
@@ -424,8 +375,6 @@ class Dasbor extends StatelessWidget {
                         store: store,
                         tabel: e.s('tabel'),
                         id: e.n('id'),
-                        ringkas: e,
-                        terbuka: !resmi,
                       ),
               ),
             ),
@@ -433,6 +382,110 @@ class Dasbor extends StatelessWidget {
       );
     },
   );
+}
+
+class _RingkasanBulanan extends StatelessWidget {
+  const _RingkasanBulanan({required this.buku, required this.bulan});
+  final Baris buku;
+  final List<Baris> bulan;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return BagianForm(
+      'Pemasukan dan pengeluaran bulanan',
+      [
+        for (final b in bulan) ...[
+          if (b != bulan.first) const Divider(height: 28),
+          Text(
+            formatBulanTahun(
+              int.parse(b.s('bulan').substring(5)),
+              int.parse(b.s('bulan').substring(0, 4)),
+            ),
+            style: tema.textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, batas) {
+              final gaya = tema.textTheme.titleMedium!.copyWith(
+                fontWeight: FontWeight.w600,
+              );
+              const jarak = 12.0;
+              final masuk = b.n('masuk');
+              final keluar = b.n('keluar');
+              final nominalMasuk = formatRupiah(masuk);
+              final nominalKeluar = formatRupiah(keluar);
+              double lebarTeks(String teks, TextStyle gaya) {
+                final ukur = TextPainter(
+                  text: TextSpan(text: teks, style: gaya),
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                )..layout();
+                final lebar = ukur.width;
+                ukur.dispose();
+                return lebar;
+              }
+
+              final label = tema.textTheme.labelLarge!;
+              final separuh = (batas.maxWidth - jarak) / 2;
+              final sejajar =
+                  lebarTeks(nominalMasuk, gaya) <= separuh &&
+                  lebarTeks(nominalKeluar, gaya) <= separuh &&
+                  lebarTeks('Pengeluaran', label) <= separuh &&
+                  lebarTeks('Pemasukan', label) <= separuh;
+
+              Widget angka(String judul, String nominal, WarnaKartu aksen) =>
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(judul, style: label.copyWith(color: aksen.warna)),
+                      Text(nominal, style: gaya),
+                    ],
+                  );
+
+              final pemasukan = angka(
+                'Pemasukan',
+                nominalMasuk,
+                WarnaKartu.pemasukan,
+              );
+              final pengeluaran = angka(
+                'Pengeluaran',
+                nominalKeluar,
+                WarnaKartu.pengeluaran,
+              );
+              return sejajar
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: pemasukan),
+                        const SizedBox(width: jarak),
+                        Expanded(child: pengeluaran),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        pemasukan,
+                        const SizedBox(height: jarak),
+                        pengeluaran,
+                      ],
+                    );
+            },
+          ),
+          const SizedBox(height: 8),
+          Text(_selisih(b.n('masuk') - b.n('keluar'))),
+        ],
+      ],
+      petunjuk:
+          '${buku.s('nama')} · Selisih memakai pemasukan tercatat, bukan saldo kas.',
+    );
+  }
+
+  String _selisih(int nominal) => switch (nominal) {
+    > 0 => 'Selisih: surplus ${formatRupiah(nominal)}',
+    < 0 => 'Selisih: defisit ${formatRupiah(nominal.abs())}',
+    _ => 'Selisih: impas (Rp 0)',
+  };
 }
 
 class _LegendaGrafik extends StatelessWidget {

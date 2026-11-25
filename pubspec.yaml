@@ -37,6 +37,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/kaskita.png
   fonts:
     - family: Plus Jakarta Sans
       fonts:

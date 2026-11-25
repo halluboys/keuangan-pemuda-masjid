@@ -29,6 +29,69 @@ Future<void> tunggu(WidgetTester tester, bool Function() siap) async {
   expect(siap(), isTrue);
 }
 
+Future<void> siapkanMutasiKas(AppDatabase store) async {
+  final tanggal = store.hariIni;
+  await store.simpanOrganisasi('Pemuda Masjid', '', null);
+  final buku = await store.bukaBuku(
+    'Buku kas pemuda',
+    tanggal,
+    danaBawaan,
+    namaDanaBawaan,
+    saldoAwalPerDana: {danaKas: 400000, danaSosial: 100000},
+  );
+  await store.koreksiSaldoAwal(
+    buku,
+    {danaKas: 450000, danaSosial: 100000},
+    'Cocokkan catatan kas lama',
+    idSaldo: (await store.saldoAwalAktif(buku))!.n('id'),
+  );
+  final hadir = await store.simpanAnggota({
+    'nama': 'Ahmad',
+    'aktif': 1,
+    'tanggal': tanggal,
+  });
+  final alpa = await store.simpanAnggota({
+    'nama': 'Budi',
+    'aktif': 1,
+    'tanggal': tanggal,
+  });
+  final pekerjaan = await store.simpanPekerjaan(
+    {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 1000000},
+    {
+      tanggal: {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir},
+    },
+    finalkan: true,
+  );
+  final denda = (await store.piutang())
+      .singleWhere((r) => r.s('jenis') == 'denda')
+      .n('sumber_id');
+  await store.terima('upah', pekerjaan, tanggal, 300000);
+  await store.terima('upah', pekerjaan, tanggal, 200000);
+  await store.terima('denda', denda, tanggal, 50000);
+  await store.catatKas('pemasukan_lain', {
+    'nama': 'Sedekah Jumat',
+    'jenis': 'Donasi',
+    'tanggal': tanggal,
+    'nominal': 250000,
+    'catatan': 'Kotak sedekah',
+  });
+  final kategori = await store.simpanKategori('Perlengkapan', danaKas);
+  await store.catatKas('pengeluaran', {
+    'nama': 'Konsumsi kerja bakti',
+    'kategori_id': kategori,
+    'dana_id': danaKas,
+    'tanggal': tanggal,
+    'nominal': 85000,
+  });
+  await store.catatKas('pemindahan_dana', {
+    'dari': danaKas,
+    'ke': danaSosial,
+    'tanggal': tanggal,
+    'nominal': 30000,
+    'alasan': 'Tambahan bantuan warga',
+  });
+}
+
 void main() {
   sqfliteFfiInit();
   late AppDatabase store;
@@ -729,6 +792,140 @@ void main() {
     expect(nilai, '  3. Kerja bakti');
   });
 
+  testWidgets('Beranda menampilkan profil tersimpan tanpa overflow', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    const nama = 'Persatuan Pemuda Masjid untuk Kegiatan Sosial dan Lingkungan';
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi(nama, '', null);
+      await store.bukaBuku(
+        'Buku kas pemuda',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
+    expect(
+      tester.widget<Text>(find.text(nama)).overflow,
+      TextOverflow.ellipsis,
+    );
+    expect(find.text('Buku kas pemuda'), findsOneWidget);
+    final avatar = find.descendant(
+      of: find.byType(FotoOrganisasi),
+      matching: find.byType(Image),
+    );
+    expect(tester.widget<Image>(avatar).image, isA<AssetImage>());
+    final foto = await tester.runAsync(() async {
+      final data = await rootBundle.load('assets/kaskita.png');
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      await store.simpanOrganisasi(nama, '', bytes);
+      return bytes;
+    });
+    await tunggu(tester, () {
+      final gambar = tester.widgetList<Image>(avatar).firstOrNull?.image;
+      return gambar is MemoryImage;
+    });
+    expect((tester.widget<Image>(avatar).image as MemoryImage).bytes, foto);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('riwayat kas membuka rincian tepat untuk setiap jenis transaksi', (
+    tester,
+  ) async {
+    await tester.runAsync(() => siapkanMutasiKas(store));
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    final kas = find.text('Uang kas nyata');
+    await tunggu(tester, () => kas.evaluate().isNotEmpty);
+    await tester.tap(kas);
+    await tunggu(
+      tester,
+      () => find.text('Saldo kas akhir').evaluate().isNotEmpty,
+    );
+    await tester.pumpAndSettle();
+    for (final (jenis, nominal, rincian) in [
+      ('Pemasukan lain', 250000, 'Donasi'),
+      ('Penerimaan upah', 200000, 'Pak Hasan'),
+      ('Penerimaan upah', 300000, 'Pak Hasan'),
+      ('Pembayaran denda', 50000, 'Budi'),
+      ('Pengeluaran', 85000, 'Perlengkapan'),
+      ('Pindah dana', 30000, 'Tambahan bantuan warga'),
+      ('Saldo lama', 550000, 'Saldo lama per dana'),
+    ]) {
+      final entri = find.ancestor(
+        of: find.text(
+          jenis == 'Pindah dana'
+              ? formatRupiah(nominal)
+              : '${jenis == 'Pengeluaran' ? '−' : '+'}${formatRupiah(nominal)}',
+        ),
+        matching: find.byType(KartuBaris),
+      );
+      await tester.scrollUntilVisible(
+        entri,
+        160,
+        scrollable: find.descendant(
+          of: find.byType(RiwayatKas),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.ensureVisible(entri);
+      await tester.pumpAndSettle();
+      await tester.tap(entri);
+      await tunggu(tester, () => find.text(rincian).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, jenis), findsOneWidget);
+      expect(find.text(formatRupiah(nominal)), findsWidgets);
+      expect(find.text('Rincian transaksi'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^[A-Z_]+-\d+$')), findsNothing);
+      if (jenis == 'Saldo lama') {
+        await tester.scrollUntilVisible(
+          find.text('Cocokkan catatan kas lama'),
+          120,
+        );
+        expect(find.text(formatRupiah(450000)), findsOneWidget);
+        expect(find.text(formatRupiah(400000)), findsOneWidget);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets(
+    'rincian transaksi batal menampilkan alasan, bukan tombol batal',
+    (tester) async {
+      final id = (await tester.runAsync(() async {
+        await siapkanMutasiKas(store);
+        final id = (await store.baca(
+          'SELECT id FROM pemasukan_lain',
+        )).single.n('id');
+        await store.batalkan('pemasukan_lain', id, 'Pencatatan ganda');
+        return id;
+      }))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DetailArus(store: store, tabel: 'pemasukan_lain', id: id),
+        ),
+      );
+      await tunggu(tester, () => find.text('Dibatalkan').evaluate().isNotEmpty);
+      expect(find.text('Pencatatan ganda'), findsOneWidget);
+      expect(find.text('Batalkan transaksi'), findsNothing);
+    },
+  );
+
   testWidgets('Beranda membuka piutang menurut jenis dan riwayat dana buku', (
     tester,
   ) async {
@@ -852,10 +1049,24 @@ void main() {
     expect(find.text('Buku dasbor'), findsWidgets);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    final ringkasanGrafik = find.text('Pemasukan tercatat: Rp 4.000.000');
+    final ringkasanGrafik = find.widgetWithText(
+      BagianForm,
+      'Pemasukan dan pengeluaran bulanan',
+    );
     await tester.scrollUntilVisible(ringkasanGrafik, 200);
     expect(ringkasanGrafik, findsOneWidget);
-    expect(find.text('Pengeluaran: Rp 0'), findsOneWidget);
+    for (final label in [
+      'Pemasukan',
+      'Rp 4.000.000',
+      'Pengeluaran',
+      'Rp 0',
+      'Selisih: surplus Rp 4.000.000',
+    ]) {
+      expect(
+        find.descendant(of: ringkasanGrafik, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (
