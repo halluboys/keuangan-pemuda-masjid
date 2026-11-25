@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
 import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
+import 'package:pemudamasjid/core/security/pin_aplikasi.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/theme/app_theme.dart';
 import 'package:pemudamasjid/core/utils/currency.dart';
@@ -104,6 +106,77 @@ void main() {
     );
     expect(judul.didExceedMaxLines, isFalse);
     expect(judul.size.height, greaterThan(30));
+  });
+
+  testWidgets('ubah dan nonaktifkan PIN meminta PIN lama di popup', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final pin = PinAplikasi();
+    await tester.runAsync(() => pin.simpan('123456'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => bukaHalaman(context, PengaturanPin(pin: pin)),
+              child: const Text('Buka pengaturan PIN'),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(String teks) async {
+      final tombol = find.text(teks);
+      await tester.ensureVisible(tombol);
+      await tester.tap(tombol);
+      await tester.pumpAndSettle();
+    }
+
+    final dialog = find.byType(AlertDialog);
+    final kode = find.descendant(of: dialog, matching: find.byType(TextField));
+    Future<void> konfirmasiDengan(String pin) async {
+      await tester.enterText(kode, pin);
+      await tap('Konfirmasi');
+    }
+
+    await tap('Buka pengaturan PIN');
+    expect(find.text('PIN saat ini'), findsNothing);
+    await tap('Nonaktifkan PIN');
+    expect(find.text('Masukkan PIN'), findsOneWidget);
+    await konfirmasiDengan('111111');
+    await tunggu(
+      tester,
+      () => find.text('PIN saat ini tidak cocok.').evaluate().isNotEmpty,
+    );
+    expect(pin.aktif, isTrue);
+    await tap('Batal');
+    expect(pin.aktif, isTrue);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'PIN baru'),
+      '765432',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ulangi PIN baru'),
+      '765432',
+    );
+    await tap('Simpan');
+    expect(find.text('Masukkan PIN'), findsOneWidget);
+    await konfirmasiDengan('123456');
+    await tunggu(
+      tester,
+      () =>
+          find.text('Buka pengaturan PIN').hitTestable().evaluate().isNotEmpty,
+    );
+    expect(await tester.runAsync(() => pin.cocok('765432')), isTrue);
+
+    await tap('Buka pengaturan PIN');
+    await tap('Nonaktifkan PIN');
+    await konfirmasiDengan('765432');
+    await tunggu(tester, () => !pin.aktif);
+    await tester.pumpAndSettle();
+    expect(find.text('Buka pengaturan PIN'), findsOneWidget);
   });
 
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
