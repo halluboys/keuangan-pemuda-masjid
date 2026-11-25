@@ -7,6 +7,7 @@ import 'package:pemudamasjid/core/database/app_database.dart';
 import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/features/pengaturan/pengaturan.dart';
+import 'package:pemudamasjid/features/riwayat_dasbor.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 Future<void> tunggu(WidgetTester tester, bool Function() siap) async {
@@ -115,6 +116,83 @@ void main() {
       () => find.text('Alokasi pemasukan buku ini').evaluate().isNotEmpty,
     );
     expect(find.text('Buku dasbor'), findsWidgets);
+  });
+
+  testWidgets('saldo awal kas mencakup penerimaan sebelum tanggal buka', (
+    tester,
+  ) async {
+    const tutup = '2024-10-10';
+    const jeda = '2024-10-11';
+    const buka = '2024-10-12';
+    final buku = (await tester.runAsync(() async {
+      final pertama = await store.bukaBuku(
+        'Buku lama',
+        tutup,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final anggota = await store.simpanAnggota({
+        'nama': 'Ahmad',
+        'aktif': 1,
+        'tanggal': tutup,
+      });
+      final upah = await store.simpanPekerjaan(
+        {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 2000000},
+        {
+          tutup: {anggota: Kehadiran.hadir},
+        },
+        finalkan: true,
+      );
+      await store.terima('upah', upah, tutup, 200000);
+      await store.tutupBuku(pertama, tutup);
+      final penerimaan = await store.terima('upah', upah, jeda, 300000);
+      final kedua = await store.bukaBuku(
+        'Buku baru',
+        buka,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final pindah = (await store.baca(
+        'SELECT periode_id,tanggal FROM penerimaan_upah WHERE id=?',
+        [penerimaan],
+      )).single;
+      expect(pindah, {'periode_id': kedua, 'tanggal': jeda});
+      await store.terima('upah', upah, buka, 125000);
+      await store.catatKas('pemasukan_lain', {
+        'nama': 'Donasi',
+        'jenis': 'Donasi',
+        'tanggal': '2024-10-13',
+        'nominal': 25000,
+      });
+      return store.bukuAktif();
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RiwayatKas(store: store, buku: buku),
+        ),
+      ),
+    );
+    await tunggu(
+      tester,
+      () => find.text('Saldo kas awal').evaluate().isNotEmpty,
+    );
+    final awal = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Saldo kas awal'),
+    );
+    final akhir = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, 'Saldo kas akhir'),
+    );
+    expect((awal.trailing! as Text).data, 'Rp 500.000');
+    expect((akhir.trailing! as Text).data, 'Rp 650.000');
+    expect(find.textContaining('Saldo: Rp 625.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 650.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
+    await tester.tap(find.text('Penerimaan sebelum buka buku'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('11 Oktober 2024'), findsOneWidget);
+    expect(find.text('+Rp 300.000'), findsOneWidget);
+    expect(find.textContaining('Saldo: Rp 500.000'), findsNothing);
   });
 
   testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (

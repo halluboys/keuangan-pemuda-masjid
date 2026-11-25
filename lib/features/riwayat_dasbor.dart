@@ -80,13 +80,38 @@ class RiwayatKas extends StatelessWidget {
       muat: () async => (await store.ringkasan(id), await store.mutasiKas(id)),
       builder: (context, data) {
         final (ringkas, mutasi) = data;
-        final awal =
+        var awal =
             ringkas.kas -
             ringkas.diterima -
             ringkas.diterimaLama +
             ringkas.pengeluaran;
         var saldo = awal;
-        final baris = [for (final r in mutasi) (r, saldo += r.n('perubahan'))];
+        final sebelumBuka = <Baris>[];
+        final baris = <(Baris, int)>[];
+        for (final r in mutasi) {
+          saldo += r.n('perubahan');
+          if (r.s('tanggal').compareTo(buku.s('tanggal_buka')) < 0) {
+            awal += r.n('perubahan');
+            sebelumBuka.add(r);
+          } else {
+            baris.add((r, saldo));
+          }
+        }
+        Widget entri(Baris r, [int? saldoBaris]) => ListTile(
+          title: Text(r.s('jenis')),
+          subtitle: Text(
+            '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}'
+            '${saldoBaris == null ? '' : '\nSaldo: ${formatRupiah(saldoBaris)}'}',
+          ),
+          trailing: Text(
+            '${r.n('perubahan') == 0
+                ? ''
+                : r.n('perubahan') < 0
+                ? '−'
+                : '+'}${formatRupiah(r.n('nominal'))}',
+          ),
+          isThreeLine: true,
+        );
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -95,28 +120,20 @@ class RiwayatKas extends StatelessWidget {
               title: const Text('Saldo kas awal'),
               trailing: Text(formatRupiah(awal)),
             ),
+            if (sebelumBuka.isNotEmpty)
+              ExpansionTile(
+                title: const Text('Penerimaan sebelum buka buku'),
+                subtitle: const Text('Sudah termasuk dalam saldo kas awal'),
+                children: [for (final r in sebelumBuka.reversed) entri(r)],
+              ),
             ListTile(
               title: const Text('Saldo kas akhir'),
               trailing: Text(formatRupiah(saldo)),
             ),
             const Divider(),
-            if (baris.isEmpty)
+            if (baris.isEmpty && sebelumBuka.isEmpty)
               const ListTile(title: Text('Belum ada mutasi kas.')),
-            for (final (r, saldoBaris) in baris.reversed)
-              ListTile(
-                title: Text(r.s('jenis')),
-                subtitle: Text(
-                  '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}\nSaldo: ${formatRupiah(saldoBaris)}',
-                ),
-                trailing: Text(
-                  '${r.n('perubahan') == 0
-                      ? ''
-                      : r.n('perubahan') < 0
-                      ? '−'
-                      : '+'}${formatRupiah(r.n('nominal'))}',
-                ),
-                isThreeLine: true,
-              ),
+            for (final (r, saldoBaris) in baris.reversed) entri(r, saldoBaris),
           ],
         );
       },
