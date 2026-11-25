@@ -468,6 +468,45 @@ void main() {
     expect(isi, isNot(contains('Dari dana: Kas Pemuda')));
   });
 
+  testWidgets('audit pembayaran dan penghapusan menunjukkan denda yang tepat', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await siapkanMutasiKas(store);
+      final denda = (await store.baca('SELECT id FROM denda')).single;
+      await store.terima(
+        'denda',
+        denda.n('id'),
+        store.hariIni,
+        10000,
+        hapus: 'Koreksi tagihan',
+      );
+    });
+    await tester.pumpWidget(MaterialApp(home: Audit(store: store)));
+    await tunggu(
+      tester,
+      () => find.text('Penghapusan piutang').evaluate().isNotEmpty,
+    );
+    for (final judul in ['Penghapusan piutang', 'Pembayaran denda']) {
+      final baris = find.text(judul);
+      await tester.scrollUntilVisible(baris, 100);
+      await tester.tap(baris);
+      await tester.pumpAndSettle();
+      final isi = tester
+          .widget<SelectableText>(find.byType(SelectableText).last)
+          .data;
+      expect(isi, contains('Anggota: Budi'));
+      expect(isi, contains('Pekerjaan: Bersih halaman'));
+      expect(isi, contains('Pemberi kerja: Pak Hasan'));
+      expect(
+        isi,
+        contains('Hari kerja: Hari ke-1, ${tanggalTeks(store.hariIni)}'),
+      );
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('rincian audit pekerjaan menampilkan status Berjalan', (
     tester,
   ) async {

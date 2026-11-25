@@ -1006,6 +1006,7 @@ class _AuditState extends State<Audit> {
     Map<(String, int), String> nama,
     Map<(int, int), String> namaDanaBuku, {
     required int? idBuku,
+    required Map<int, Baris> denda,
   }) {
     final buku = data['periode_id'] is int ? data.n('periode_id') : idBuku;
     String? namaDana(int id) =>
@@ -1046,9 +1047,10 @@ class _AuditState extends State<Audit> {
       'ke': ('Ke dana', 'dana'),
       if (tabel == 'penerimaan_upah' || data['jenis'] == 'upah')
         'sumber_id': ('Pekerjaan', 'pekerjaan'),
-      if (tabel == 'pembayaran_denda' || data['jenis'] == 'denda')
-        'sumber_id': ('Tagihan anggota', 'denda'),
     };
+    final tagihan = tabel == 'pembayaran_denda' || data['jenis'] == 'denda'
+        ? denda[data.n('sumber_id')]
+        : null;
     final peserta = <String, Map<int, String>>{};
     switch (data['peserta']) {
       case final Map perHari:
@@ -1088,6 +1090,12 @@ class _AuditState extends State<Audit> {
           if ((e.value.$2 == 'dana' ? namaDana(id) : nama[(e.value.$2, id)])
               case final String nilai)
             '${e.value.$1}: $nilai',
+      if (tagihan != null) ...[
+        'Anggota: ${tagihan.s('anggota')}',
+        'Pekerjaan: ${tagihan.s('pekerjaan')}',
+        'Pemberi kerja: ${tagihan.s('pemberi')}',
+        'Hari kerja: ${tagihan.n('hari_ke') > 0 ? 'Hari ke-${tagihan.n('hari_ke')}, ' : ''}${tanggalTeks(tagihan.s('tanggal'))}',
+      ],
       if (data['status'] case final String status)
         if (tabel == 'pekerjaan')
           'Status: ${statusPekerjaan(status)}'
@@ -1180,22 +1188,30 @@ class _AuditState extends State<Audit> {
                 UNION ALL SELECT 'kegiatan', id, nama FROM kegiatan
                 UNION ALL SELECT 'periode_buku', id, nama FROM periode_buku
                 UNION ALL SELECT 'dana', id, nama FROM dana
-                UNION ALL SELECT 'denda', d.id, a.nama FROM denda d JOIN anggota a ON a.id=d.anggota_id
               '''),
               await widget.store.baca(
                 'SELECT periode_id, dana_id, nama FROM persentase_periode',
               ),
+              await widget.store.baca('''
+                SELECT d.id, a.nama anggota, $namaPekerjaanDenda pekerjaan,
+                  COALESCE(NULLIF(d.pemberi,''), 'Tidak tercatat') pemberi,
+                  d.hari_ke, d.tanggal
+                FROM denda d JOIN anggota a ON a.id=d.anggota_id
+              '''),
             ),
             builder: (context, hasil) {
-              final (data, relasi, dana) = hasil;
+              final (data, relasi, dana, daftarDenda) = hasil;
               if (data.isEmpty) return daftarKosong('Belum ada perubahan.');
               final nama = {
                 for (final r in relasi) (r.s('jenis'), r.n('id')): r.s('nama'),
+                for (final r in daftarDenda)
+                  ('denda', r.n('id')): r.s('anggota'),
               };
               final namaDanaBuku = {
                 for (final r in dana)
                   (r.n('periode_id'), r.n('dana_id')): r.s('nama'),
               };
+              final denda = {for (final r in daftarDenda) r.n('id'): r};
               return ListView.builder(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 itemCount: data.length,
@@ -1252,6 +1268,7 @@ class _AuditState extends State<Audit> {
                                       nama,
                                       namaDanaBuku,
                                       idBuku: idBuku,
+                                      denda: denda,
                                     ),
                                   ),
                               ])
