@@ -80,51 +80,62 @@ class _KasState extends State<Kas> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: LayoutBuilder(
-                  builder: (context, ukuran) => Wrap(
-                    spacing: 6,
-                    runSpacing: 2,
-                    children: [
-                      for (final e in _bagian.entries)
-                        SizedBox(
-                          width: (ukuran.maxWidth - 13) / 3,
-                          child: Semantics(
-                            selected: bagian == e.key,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 6,
+                  builder: (context, ukuran) {
+                    final kolom =
+                        ukuran.maxWidth <
+                            MediaQuery.textScalerOf(context).scale(252)
+                        ? 2
+                        : 3;
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      children: [
+                        for (final e in _bagian.entries)
+                          SizedBox(
+                            width:
+                                (ukuran.maxWidth - 6 * (kolom - 1) - 1) / kolom,
+                            child: Semantics(
+                              selected: bagian == e.key,
+                              child: OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: const Size(0, 44),
+                                  textStyle: Theme.of(
+                                    context,
+                                  ).textTheme.labelMedium,
+                                  backgroundColor: bagian == e.key
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.primaryContainer
+                                      : null,
+                                  foregroundColor: bagian == e.key
+                                      ? Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer
+                                      : Theme.of(context).colorScheme.onSurface,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
-                                minimumSize: const Size(0, 44),
-                                textStyle: Theme.of(
-                                  context,
-                                ).textTheme.labelMedium,
-                                backgroundColor: bagian == e.key
-                                    ? Theme.of(
-                                        context,
-                                      ).colorScheme.primaryContainer
-                                    : null,
-                                foregroundColor: bagian == e.key
-                                    ? Theme.of(
-                                        context,
-                                      ).colorScheme.onPrimaryContainer
-                                    : Theme.of(context).colorScheme.onSurface,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                onPressed: () => setState(() => bagian = e.key),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    e.key == 'pemasukan_lain'
+                                        ? 'Pemasukan'
+                                        : e.value,
+                                    maxLines: 1,
+                                  ),
                                 ),
-                              ),
-                              onPressed: () => setState(() => bagian = e.key),
-                              child: Text(
-                                e.key == 'pemasukan_lain'
-                                    ? 'Pemasukan'
-                                    : e.value,
-                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

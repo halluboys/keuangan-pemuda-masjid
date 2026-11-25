@@ -1243,6 +1243,9 @@ void main() {
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.runAsync(() async {
@@ -1277,6 +1280,12 @@ void main() {
       expect(tester.getRect(pilih).right, lessThanOrEqualTo(360));
       final teks = find.descendant(of: pilih, matching: find.text(label));
       final paragraf = tester.renderObject<RenderParagraph>(teks);
+      expect(
+        paragraf.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: label.length),
+        ),
+        hasLength(1),
+      );
       final batas = tester.getRect(pilih);
       for (var i = 0; i < label.length; i++) {
         if (label[i] == ' ') continue;
