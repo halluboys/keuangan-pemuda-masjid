@@ -416,7 +416,25 @@ class AppDatabase extends ChangeNotifier {
     int? id,
     bool finalkan = false,
     String alasan = '',
-  }) => _ubah((db) async {
+  }) => _ubah(
+    (db) => _simpanPekerjaan(
+      db,
+      nilai,
+      hariKerja,
+      id: id,
+      finalkan: finalkan,
+      alasan: alasan,
+    ),
+  );
+
+  Future<int> _simpanPekerjaan(
+    Transaction db,
+    Baris nilai,
+    Map<String, Map<int, Kehadiran>> hariKerja, {
+    int? id,
+    bool finalkan = false,
+    String alasan = '',
+  }) async {
     final lama = id == null ? null : await _baris(db, 'pekerjaan', id);
     final buku = await _buku(db, lama?['periode_id'] as int?);
     final upah = nilai.n('nominal');
@@ -429,11 +447,10 @@ class AppDatabase extends ChangeNotifier {
       _tanggal(hari, awal: buku.s('tanggal_buka'));
     }
     final denda = finalkan
-        ? hitungDendaHarian(upah, [
-            for (final hari in tanggal)
-              hariKerja[hari]!.values.where((s) => s == Kehadiran.hadir).length,
+        ? hitungDendaPesertaHarian(upah, [
+            for (final hari in tanggal) hariKerja[hari]!,
           ])
-        : const <int>[];
+        : const <Map<int, int>>[];
     if (lama?.s('status') == 'batal') {
       throw StateError('Pekerjaan sudah dibatalkan.');
     }
@@ -519,13 +536,13 @@ class AppDatabase extends ChangeNotifier {
           'anggota_id': e.key,
           'hadir': e.value.name,
         });
-        if (finalkan && e.value == Kehadiran.tidakHadir) {
+        if (finalkan && denda[index][e.key] != null) {
           await _transaksiBaru(db, 'denda', {
             'pekerjaan_id': pk,
             'tanggal': hari,
             'anggota_id': e.key,
             'periode_id': buku.n('id'),
-            'nominal': denda[index],
+            'nominal': denda[index][e.key],
           });
         }
       }
@@ -541,7 +558,57 @@ class AppDatabase extends ChangeNotifier {
       );
     }
     return pk;
+  }
+
+  Future<void> _ubahDrafPekerjaan(
+    int id,
+    void Function(Map<String, Map<int, Kehadiran>>) ubah, {
+    bool finalkan = false,
+  }) => _ubah((db) async {
+    final pekerjaan = await _baris(db, 'pekerjaan', id);
+    if (pekerjaan.s('status') != 'draf') {
+      throw StateError('Kehadiran hanya bisa diubah pada pekerjaan draf.');
+    }
+    final hari = {
+      for (final h in await db.query(
+        'hari_pekerjaan',
+        where: 'pekerjaan_id=?',
+        whereArgs: [id],
+      ))
+        h.s('tanggal'): <int, Kehadiran>{},
+    };
+    for (final p in await db.query(
+      'peserta_pekerjaan',
+      where: 'pekerjaan_id=?',
+      whereArgs: [id],
+    )) {
+      hari[p.s('tanggal')]![p.n('anggota_id')] = Kehadiran.values.byName(
+        p.s('hadir'),
+      );
+    }
+    ubah(hari);
+    await _simpanPekerjaan(db, pekerjaan, hari, id: id, finalkan: finalkan);
   });
+
+  Future<void> simpanHariDraf(
+    int id,
+    String tanggal,
+    Map<int, Kehadiran> peserta, {
+    String? tanggalAwal,
+  }) => _ubahDrafPekerjaan(id, (hari) {
+    if (tanggalAwal != null && hari.remove(tanggalAwal) == null) {
+      throw StateError(
+        'Hari kerja sudah berubah. Buka kembali rincian pekerjaan.',
+      );
+    }
+    if (hari.containsKey(tanggal)) {
+      throw StateError('Tanggal sudah digunakan oleh hari kerja lain.');
+    }
+    hari[tanggal] = peserta;
+  });
+
+  Future<void> selesaikanDraf(int id) =>
+      _ubahDrafPekerjaan(id, (_) {}, finalkan: true);
 
   String _sumber(String jenis) => switch (jenis) {
     'upah' => 'pekerjaan',

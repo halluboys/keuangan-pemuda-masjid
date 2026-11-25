@@ -547,18 +547,25 @@ void main() {
   );
 
   test(
-    'izin bebas denda; koreksi harus membatalkan pembayaran dahulu',
+    'izin dan alpa didenda, sakit bebas; pembatalan menunggu pembayaran dibatalkan',
     () async {
       final periode = await buka();
       final a = await anggota('Ali');
       final b = await anggota('Budi');
       final c = await anggota('Cahyo');
+      final d = await anggota('Dani');
       final p = await pekerjaan({
         a: Kehadiran.hadir,
         b: Kehadiran.tidakHadir,
         c: Kehadiran.izin,
+        d: Kehadiran.sakit,
       });
-      final denda = (await db.baca('SELECT * FROM denda')).single;
+      final daftarDenda = await db.baca(
+        'SELECT * FROM denda ORDER BY anggota_id',
+      );
+      expect(daftarDenda.map((r) => r.n('anggota_id')), [b, c]);
+      expect(daftarDenda.map((r) => r.n('nominal')), [10000000, 10000000]);
+      final denda = daftarDenda.first;
       expect(denda.n('anggota_id'), b);
       expect(denda.n('nominal'), 10000000);
       final bayar = await db.terima('denda', denda.n('id'), hari, 10);
@@ -566,13 +573,13 @@ void main() {
       await db.batalkan('pembayaran_denda', bayar, 'Salah');
       await db.batalkan('pekerjaan', p, 'Salah');
       expect((await db.ringkasan(periode)).tercatat, 0);
-      expect(
-        (await db.baca('SELECT * FROM denda')).single.s('status'),
+      expect((await db.baca('SELECT * FROM denda')).map((r) => r.s('status')), [
         'batal',
-      );
+        'batal',
+      ]);
       expect(
         await db.baca("SELECT * FROM log_audit WHERE aksi='batal'"),
-        hasLength(3),
+        hasLength(4),
       );
     },
   );

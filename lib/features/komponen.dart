@@ -35,7 +35,12 @@ class LencanaKehadiran extends StatelessWidget {
         gelap ? const Color(0xFFFFBBC4) : const Color(0xFF91283C),
         Icons.cancel_rounded,
       ),
-      Kehadiran.izin || Kehadiran.sakit => (
+      Kehadiran.izin => (
+        gelap ? const Color(0xFF583523) : const Color(0xFFFFE2D3),
+        gelap ? const Color(0xFFFFCAA9) : const Color(0xFF873810),
+        Icons.warning_rounded,
+      ),
+      Kehadiran.sakit => (
         gelap ? const Color(0xFF503D22) : const Color(0xFFFFEDCC),
         gelap ? const Color(0xFFFFD899) : const Color(0xFF764800),
         Icons.info_rounded,
@@ -202,6 +207,7 @@ class HalamanForm extends StatefulWidget {
     this.aksiKedua,
     this.labelKedua,
     this.bolehSimpan,
+    this.aksiTetap = false,
   });
   final String judul;
   final WidgetBuilder isi;
@@ -210,6 +216,7 @@ class HalamanForm extends StatefulWidget {
   final String label;
   final String? labelKedua;
   final bool Function()? bolehSimpan;
+  final bool aksiTetap;
 
   @override
   State<HalamanForm> createState() => _HalamanFormState();
@@ -234,6 +241,17 @@ class _HalamanFormState extends State<HalamanForm> {
   @override
   Widget build(BuildContext context) {
     final aktif = !_sibuk && (widget.bolehSimpan?.call() ?? true);
+    final tindakan = [
+      FilledButton(
+        onPressed: aktif ? () => _jalan(widget.simpan) : null,
+        child: Text(_sibuk ? 'Memproses…' : widget.label),
+      ),
+      if (widget.aksiKedua case final aksi?)
+        OutlinedButton(
+          onPressed: aktif ? () => _jalan(aksi) : null,
+          child: Text(widget.labelKedua!),
+        ),
+    ];
     return PopScope(
       canPop: !_sibuk,
       child: Scaffold(
@@ -245,19 +263,23 @@ class _HalamanFormState extends State<HalamanForm> {
             padding: const EdgeInsets.all(16),
             children: [
               AbsorbPointer(absorbing: _sibuk, child: widget.isi(context)),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: aktif ? () => _jalan(widget.simpan) : null,
-                child: Text(_sibuk ? 'Memproses…' : widget.label),
-              ),
-              if (widget.aksiKedua case final aksi?)
-                OutlinedButton(
-                  onPressed: aktif ? () => _jalan(aksi) : null,
-                  child: Text(widget.labelKedua!),
-                ),
+              if (!widget.aksiTetap) ...[
+                const SizedBox(height: 16),
+                ...tindakan,
+              ],
             ],
           ),
         ),
+        bottomNavigationBar: widget.aksiTetap
+            ? SafeArea(
+                minimum: const EdgeInsets.all(12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: tindakan,
+                ),
+              )
+            : null,
       ),
     );
   }
@@ -265,6 +287,18 @@ class _HalamanFormState extends State<HalamanForm> {
 
 Widget ruang(Widget child) =>
     Padding(padding: const EdgeInsets.only(bottom: 12), child: child);
+
+final _hurufAwal = RegExp(r'\p{L}', unicode: true);
+
+final _kapitalHurufAwal = TextInputFormatter.withFunction((_, baru) {
+  if (!baru.composing.isCollapsed) return baru;
+  final cocok = _hurufAwal.firstMatch(baru.text);
+  if (cocok == null) return baru;
+  return baru.replaced(
+    TextRange(start: cocok.start, end: cocok.end),
+    cocok[0]!.toUpperCase(),
+  );
+});
 
 Widget kolom(
   String label,
@@ -277,15 +311,26 @@ Widget kolom(
   Key? key,
   List<TextInputFormatter>? formatter,
   TextInputType? tipe,
+  bool kapital = true,
 }) => ruang(
   TextFormField(
     key: key,
     initialValue: awal,
     onChanged: berubah,
     keyboardType: tipe ?? (nominal ? TextInputType.number : null),
+    textCapitalization: !kapital || nominal || tipe != null
+        ? TextCapitalization.none
+        : baris > 1
+        ? TextCapitalization.sentences
+        : TextCapitalization.words,
     maxLines: baris,
     inputFormatters:
-        formatter ?? (nominal ? const [WholeAmountInputFormatter()] : null),
+        formatter ??
+        (nominal
+            ? const [WholeAmountInputFormatter()]
+            : kapital && tipe == null
+            ? [_kapitalHurufAwal]
+            : null),
     decoration: InputDecoration(
       labelText: label,
       hintText: hint,

@@ -306,12 +306,25 @@ class Dasbor extends StatelessWidget {
               'Pemasukan dan pengeluaran bulanan',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const Text('Batang kiri: pemasukan tercatat • kanan: pengeluaran'),
+            Wrap(
+              spacing: 16,
+              children: [
+                _LegendaGrafik(warna.primary, 'Pemasukan tercatat'),
+                _LegendaGrafik(warna.tertiary, 'Pengeluaran'),
+              ],
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               height: 150,
               child: BarChart(
                 BarChartData(
                   barTouchData: BarTouchData(enabled: false),
+                  borderData: FlBorderData(show: false),
+                  gridData: FlGridData(
+                    drawVerticalLine: false,
+                    getDrawingHorizontalLine: (_) =>
+                        FlLine(color: warna.outlineVariant, strokeWidth: 1),
+                  ),
                   titlesData: FlTitlesData(
                     leftTitles: const AxisTitles(),
                     rightTitles: const AxisTitles(),
@@ -334,10 +347,16 @@ class Dasbor extends StatelessWidget {
                           BarChartRodData(
                             toY: bulan[i].n('masuk').toDouble(),
                             color: warna.primary,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(6),
+                            ),
                           ),
                           BarChartRodData(
                             toY: bulan[i].n('keluar').toDouble(),
                             color: warna.tertiary,
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(6),
+                            ),
                           ),
                         ],
                       ),
@@ -375,5 +394,22 @@ class Dasbor extends StatelessWidget {
         ],
       );
     },
+  );
+}
+
+class _LegendaGrafik extends StatelessWidget {
+  const _LegendaGrafik(this.warna, this.label);
+
+  final Color warna;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(Icons.circle_rounded, color: warna, size: 10),
+      const SizedBox(width: 6),
+      Text(label, style: Theme.of(context).textTheme.labelMedium),
+    ],
   );
 }

@@ -1,5 +1,8 @@
 enum Kehadiran { hadir, tidakHadir, izin, sakit }
 
+bool dikenaiDenda(Kehadiran status) =>
+    status == Kehadiran.tidakHadir || status == Kehadiran.izin;
+
 const labelKehadiran = {
   Kehadiran.hadir: 'Hadir',
   Kehadiran.tidakHadir: 'Alpa',
@@ -28,6 +31,23 @@ List<int> hitungDendaHarian(int upah, List<int> hadir) {
     throw StateError('Setiap hari kerja harus memiliki anggota yang hadir.');
   }
   return [for (final n in hadir) dasarDenda(upah, hadir.length * n)];
+}
+
+List<Map<int, int>> hitungDendaPesertaHarian(
+  int upah,
+  List<Map<int, Kehadiran>> hari,
+) {
+  final dasar = hitungDendaHarian(upah, [
+    for (final peserta in hari)
+      peserta.values.where((status) => status == Kehadiran.hadir).length,
+  ]);
+  return [
+    for (final (i, peserta) in hari.indexed)
+      {
+        for (final e in peserta.entries)
+          if (dikenaiDenda(e.value)) e.key: dasar[i],
+      },
+  ];
 }
 
 Map<int, int> alokasiDana(int total, Map<int, int> persentase) {

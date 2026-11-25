@@ -28,6 +28,26 @@ void main() {
       expect(hitungDendaHarian(1, [1, 1]), [1, 1]);
       expect(hitungDendaHarian(5, [3, 1]), [1, 3]);
       expect(() => hitungDendaHarian(2000000, [15, 0]), throwsStateError);
+      expect(
+        hitungDendaPesertaHarian(1200000, [
+          {
+            1: Kehadiran.hadir,
+            2: Kehadiran.izin,
+            3: Kehadiran.sakit,
+            4: Kehadiran.tidakHadir,
+          },
+          {
+            1: Kehadiran.hadir,
+            2: Kehadiran.hadir,
+            3: Kehadiran.izin,
+            4: Kehadiran.sakit,
+          },
+        ]),
+        [
+          {2: 600000, 4: 600000},
+          {3: 300000},
+        ],
+      );
     },
   );
 

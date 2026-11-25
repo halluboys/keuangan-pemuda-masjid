@@ -93,7 +93,8 @@ pw.Widget _warnaHadir(String label, Kehadiran status) => pw.Text(
     color: switch (status) {
       Kehadiran.hadir => PdfColors.green800,
       Kehadiran.tidakHadir => PdfColors.red800,
-      Kehadiran.izin || Kehadiran.sakit => PdfColors.brown700,
+      Kehadiran.izin => PdfColors.deepOrange800,
+      Kehadiran.sakit => PdfColors.brown700,
     },
   ),
 );
@@ -233,13 +234,14 @@ Future<BerkasPdf> buatPdfAnggota(
       ),
       _judul('Ringkasan'),
       _tabel(
-        ['Hari kerja', 'Hadir', 'Alpa', 'Izin/sakit'],
+        ['Hari kerja', 'Hadir', 'Alpa', 'Izin', 'Sakit'],
         [
           [
             '${kerja.length}',
             '${kerja.where((r) => r.s('hadir') == Kehadiran.hadir.name).length}',
             '${kerja.where((r) => r.s('hadir') == Kehadiran.tidakHadir.name).length}',
-            '${kerja.where((r) => [Kehadiran.izin.name, Kehadiran.sakit.name].contains(r.s('hadir'))).length}',
+            '${kerja.where((r) => r.s('hadir') == Kehadiran.izin.name).length}',
+            '${kerja.where((r) => r.s('hadir') == Kehadiran.sakit.name).length}',
           ],
         ],
       ),
@@ -283,7 +285,7 @@ Future<BerkasPdf> buatPdfAnggota(
       ),
       pw.SizedBox(height: 10),
       pw.Text(
-        'Seluruh upah borongan menjadi pemasukan organisasi. Denda per hari = (total upah ÷ jumlah hari kerja) ÷ jumlah anggota yang hadir hari itu.',
+        'Seluruh upah borongan menjadi pemasukan organisasi. Untuk pekerjaan baru, Alpa dan Izin dikenai denda; Sakit tidak. Denda per hari = (total upah ÷ jumlah hari kerja) ÷ jumlah anggota yang Hadir hari itu. Nominal pekerjaan yang sudah selesai mengikuti catatan saat dibukukan.',
         style: const pw.TextStyle(fontSize: 9),
       ),
     ], dibuat ?? DateTime.now()),
@@ -325,7 +327,8 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
       'Pekerjaan',
       'Hadir',
       'Alpa',
-      'Izin/sakit',
+      'Izin',
+      'Sakit',
       'Total denda',
     ],
     [
@@ -336,6 +339,7 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
           _warnaHadir('${hari.n('hadir')}', Kehadiran.hadir),
           _warnaHadir('${hari.n('absen')}', Kehadiran.tidakHadir),
           _warnaHadir('${hari.n('izin')}', Kehadiran.izin),
+          _warnaHadir('${hari.n('sakit')}', Kehadiran.sakit),
           _uang(hari.n('denda')),
         ],
     ],

@@ -141,6 +141,7 @@ class _FormAnggotaState extends State<FormAnggota> {
           'Nomor HP (opsional)',
           nilai.s('no_hp'),
           (v) => nilai['no_hp'] = v,
+          tipe: TextInputType.phone,
         ),
         kolom(
           'Alamat (opsional)',
