@@ -607,6 +607,8 @@ class _DaftarArusState extends State<DaftarArus> {
     final pengeluaran = t == 'pengeluaran';
     final pindah = t == 'pemindahan_dana';
     final pemasukan = t == 'pemasukan_lain';
+    const periodePenerimaan = '''x.periode_id=? OR
+      (x.periode_id IS NULL AND ?=(SELECT MAX(id) FROM periode_buku))''';
     return DataView(
       store: widget.store,
       muat: () async => (
@@ -623,23 +625,23 @@ class _DaftarArusState extends State<DaftarArus> {
               JOIN persentase_periode k ON k.dana_id=x.ke AND k.periode_id=x.periode_id
               WHERE x.periode_id=? ORDER BY x.tanggal DESC,x.id DESC"""
               : '''
-          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,x.nama,x.jenis keterangan,
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,x.nama,x.jenis keterangan,x.periode_id,
             'pemasukan_lain' tabel
           FROM pemasukan_lain x WHERE x.periode_id=?
           UNION ALL
-          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,p.nama,p.pemberi,
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,p.nama,p.pemberi,x.periode_id,
             'penerimaan_upah'
-          FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id WHERE x.periode_id=?
+          FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id WHERE $periodePenerimaan
           UNION ALL
-          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,a.nama,$namaPekerjaanDenda,
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,a.nama,$namaPekerjaanDenda,x.periode_id,
             'pembayaran_denda'
           FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
-          JOIN anggota a ON a.id=d.anggota_id WHERE x.periode_id=?
+          JOIN anggota a ON a.id=d.anggota_id WHERE $periodePenerimaan
           ORDER BY tanggal DESC,created_at DESC,id DESC,tabel
           ''',
           [
             id,
-            if (pemasukan) ...[id, id],
+            if (pemasukan) ...[id, id, id, id],
           ],
         ),
         await widget.store.baca(
@@ -761,7 +763,16 @@ class _DaftarArusState extends State<DaftarArus> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (pemasukan) _ChipPemasukan(r.s('tabel')),
+                    if (pemasukan)
+                      Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _ChipPemasukan(r.s('tabel')),
+                          if (r['periode_id'] == null)
+                            const TandaStatus('Di antara buku'),
+                        ],
+                      ),
                     KeteranganBaris([
                       if (r.s('keterangan').isNotEmpty) r.s('keterangan'),
                       tanggalTeks(r.s('tanggal')),

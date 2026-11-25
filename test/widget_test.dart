@@ -1773,6 +1773,76 @@ void main() {
     expect(find.byTooltip('Tambah pemasukan lain'), findsOneWidget);
   });
 
+  testWidgets(
+    'Kas menampilkan penerimaan di antara buku hanya di buku terbaru',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 1200);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final buku = await tester.runAsync(() async {
+        final tanggal = store.hariIni;
+        final lama = await store.bukaBuku(
+          'Buku lama',
+          tanggal,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+        await store.tutupBuku(lama, tanggal);
+        final terbaru = await store.bukaBuku(
+          'Buku kas pemuda',
+          tanggal,
+          danaBawaan,
+          namaDanaBawaan,
+        );
+        final hadir = await store.simpanAnggota({
+          'nama': 'Ahmad',
+          'aktif': 1,
+          'tanggal': tanggal,
+        });
+        final alpa = await store.simpanAnggota({
+          'nama': 'Budi',
+          'aktif': 1,
+          'tanggal': tanggal,
+        });
+        final pekerjaan = await store.simpanPekerjaan(
+          {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 500000},
+          {
+            tanggal: {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir},
+          },
+          finalkan: true,
+        );
+        final denda = (await store.baca('SELECT id FROM denda')).single;
+        await store.tutupBuku(terbaru, tanggal);
+        await store.terima('upah', pekerjaan, tanggal, 120000);
+        await store.terima('denda', denda.n('id'), tanggal, 35000);
+        return store.baca('SELECT * FROM periode_buku ORDER BY id DESC');
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Kas(store: store, buku: buku!, bagianAwal: 'pemasukan_lain'),
+        ),
+      );
+      final jeda = find.text('Di antara buku');
+      final upah = find.text('Rp 120.000');
+      final denda = find.text('Rp 35.000');
+      await tunggu(tester, () => jeda.evaluate().length == 2);
+      expect(upah, findsOneWidget);
+      expect(denda, findsOneWidget);
+      await tester.tap(find.text('Buku kas pemuda'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Buku lama').last);
+      await tunggu(
+        tester,
+        () =>
+            find.text('Belum ada transaksi yang sesuai.').evaluate().isNotEmpty,
+      );
+      expect(jeda, findsNothing);
+      expect(upah, findsNothing);
+      expect(denda, findsNothing);
+    },
+  );
+
   testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (
     tester,
   ) async {
