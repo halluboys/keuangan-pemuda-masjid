@@ -46,17 +46,15 @@ class _CadanganState extends State<Cadangan> {
     );
     if (!izin || !mounted) return;
     await bersihkanCacheCadangan();
-    final waktu =
-        DateTime.now()
-            .toUtc()
-            .toIso8601String()
-            .split('.')
-            .first
-            .replaceAll(':', '-') +
-        'Z';
+    final waktu = DateTime.now()
+        .toUtc()
+        .toIso8601String()
+        .split('.')
+        .first
+        .replaceAll(':', '-');
     final dir = await (await getTemporaryDirectory()).createTemp('cadangan-');
     final acak = p.basename(dir.path).substring('cadangan-'.length);
-    final nama = 'Cadangan_Pemuda_Masjid_${waktu}_$acak.db';
+    final nama = 'Cadangan_Pemuda_Masjid_${waktu}Z_$acak.db';
     final file = File(p.join(dir.path, nama));
     try {
       await store.cadangkan(file.path);
