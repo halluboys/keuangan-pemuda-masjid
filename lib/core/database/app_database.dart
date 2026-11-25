@@ -14,6 +14,20 @@ extension NilaiBaris on Baris {
   String s(String k) => this[k] as String? ?? '';
 }
 
+Map<String, int> rekapPiutang(Iterable<Baris> piutang) {
+  final hasil = {'upah': 0, 'denda': 0};
+  for (final r in piutang) {
+    final jenis = r.s('jenis');
+    hasil[jenis] = (hasil[jenis] ?? 0) + r.n('sisa');
+  }
+  return hasil;
+}
+
+const labelPiutang = {
+  'upah': 'Piutang pemberi kerja',
+  'denda': 'Piutang anggota',
+};
+
 String tanggalIso(DateTime tanggal) =>
     tanggal.toIso8601String().split('T').first;
 

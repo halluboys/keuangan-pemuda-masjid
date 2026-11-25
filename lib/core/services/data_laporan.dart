@@ -91,6 +91,7 @@ class DataLaporan {
   int get lainnya => jumlah(pemasukan.map((r) => r.n('nominal')));
   int get tercatat => upah + totalDenda + lainnya;
   int get biaya => jumlah(pengeluaran.map((r) => r.n('nominal')));
+  Map<String, int> get sisaMenurutJenis => rekapPiutang(piutang);
 
   RekapDenda rekapDendaAnggota(int id) => _rekapDenda[id] ?? const RekapDenda();
 }
@@ -172,6 +173,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     """SELECT p.id pekerjaan_id,p.nama,h.tanggal,
     (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='hadir') hadir,
     (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir='tidakHadir') absen,
+    (SELECT COUNT(*) FROM peserta_pekerjaan WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND hadir IN ('izin','sakit')) izin,
     COALESCE((SELECT SUM(nominal) FROM denda WHERE pekerjaan_id=p.id AND tanggal=h.tanggal AND status='aktif'),0) denda
     FROM hari_pekerjaan h JOIN pekerjaan p ON p.id=h.pekerjaan_id
     WHERE p.status='final' AND $batasHari$hanyaPekerjaan ORDER BY h.tanggal,p.id""",

@@ -11,6 +11,7 @@ import 'komponen.dart';
 import 'laporan/laporan.dart';
 import 'pekerjaan/pekerjaan.dart';
 import 'pengaturan/pengaturan.dart';
+import 'riwayat_dasbor.dart';
 
 class Beranda extends StatefulWidget {
   const Beranda({super.key, required this.store, this.pin});
@@ -104,7 +105,7 @@ class Dasbor extends StatelessWidget {
       List<Baris> bulan,
       List<Baris> terbaru,
       int anggota,
-      int denda,
+      Map<String, int> piutang,
       int setelahTutup,
     })
   >
@@ -126,20 +127,19 @@ class Dasbor extends StatelessWidget {
         [id, id, id, id],
       ),
       terbaru: await store.baca(
-        """SELECT nama,nominal,tanggal,1 masuk FROM pekerjaan WHERE periode_id=? AND status='final'
-        UNION ALL SELECT nama,nominal,tanggal,1 FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
-        UNION ALL SELECT nama,nominal,tanggal,0 FROM pengeluaran WHERE periode_id=? AND status='aktif'
+        """SELECT id,nama,nominal,tanggal,'pekerjaan' tabel,'' kategori,'' dana,'' kegiatan FROM pekerjaan WHERE periode_id=? AND status='final'
+        UNION ALL SELECT id,nama,nominal,tanggal,'pemasukan_lain','','','' FROM pemasukan_lain WHERE periode_id=? AND status='aktif'
+        UNION ALL SELECT x.id,x.nama,x.nominal,x.tanggal,'pengeluaran',k.nama,d.nama,COALESCE(g.nama,'')
+        FROM pengeluaran x JOIN kategori_pengeluaran k ON k.id=x.kategori_id
+        JOIN persentase_periode d ON d.dana_id=x.dana_id AND d.periode_id=x.periode_id
+        LEFT JOIN kegiatan g ON g.id=x.kegiatan_id WHERE x.periode_id=? AND x.status='aktif'
         ORDER BY tanggal DESC LIMIT 5""",
         [id, id, id],
       ),
       anggota: (await store.baca(
         'SELECT COUNT(*) total FROM anggota WHERE aktif=1',
       )).single.n('total'),
-      denda: jumlah(
-        (await store.piutang())
-            .where((r) => r.s('jenis') == 'denda')
-            .map((r) => r.n('sisa')),
-      ),
+      piutang: rekapPiutang(await store.piutang(periode: id)),
       setelahTutup: (await store.baca(
         """SELECT COALESCE(SUM(nominal),0) total FROM (
         SELECT nominal FROM penerimaan_upah WHERE periode_id IS NULL AND status='aktif'
@@ -164,6 +164,27 @@ class Dasbor extends StatelessWidget {
         warna.onTertiaryContainer,
       ];
       Color warnaDana(Baris d) => palet[(d.n('dana_id') - 1) % palet.length];
+      void buka(String judul, Widget isi) => bukaHalaman(
+        context,
+        Scaffold(
+          appBar: AppBar(title: Text(judul)),
+          body: isi,
+        ),
+      );
+      void bukaKas(String judul) =>
+          buka(judul, Kas(store: store, buku: [buku]));
+      void bukaPiutang(String jenis) => buka(
+        labelPiutang[jenis]!,
+        DaftarPiutang(store: store, periode: buku.n('id'), jenis: jenis),
+      );
+      Widget nilaiDenganPanah(String nilai) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(nilai),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_right, size: 19),
+        ],
+      );
       final bulan = data.bulan.reversed.toList();
       return ListView(
         padding: const EdgeInsets.all(16),
@@ -183,40 +204,68 @@ class Dasbor extends StatelessWidget {
               label: const Text('Buka buku baru'),
               onPressed: () => bukaHalaman(context, FormBuku(store: store)),
             ),
-          const SizedBox(height: 12),
-          for (final (label, nilai, icon) in [
+          const SizedBox(height: 16),
+          Text(
+            'Ringkasan keuangan',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          for (final (label, nilai, icon, aksi) in [
             (
               'Pemasukan tercatat',
               formatRupiah(r.tercatat),
               Icons.receipt_long_outlined,
+              () => buka(
+                'Pemasukan tercatat',
+                DaftarPemasukanTercatat(store: store, buku: buku),
+              ),
             ),
             (
               'Uang kas nyata',
               formatRupiah(r.kas + data.setelahTutup),
               Icons.account_balance_wallet_outlined,
+              () => bukaKas('Kas'),
             ),
             (
-              'Total piutang',
-              formatRupiah(r.piutang - data.setelahTutup),
+              labelPiutang['upah']!,
+              formatRupiah(data.piutang['upah']!),
               Icons.request_quote_outlined,
+              () => bukaPiutang('upah'),
             ),
             (
-              'Denda belum dibayar',
-              formatRupiah(data.denda),
+              labelPiutang['denda']!,
+              formatRupiah(data.piutang['denda']!),
               Icons.pending_actions,
+              () => bukaPiutang('denda'),
             ),
             (
               'Total pengeluaran',
               formatRupiah(r.pengeluaran),
               Icons.payments_outlined,
+              () => bukaKas('Pengeluaran'),
             ),
-            ('Anggota aktif', '${data.anggota}', Icons.people_outline),
+            (
+              'Anggota aktif',
+              '${data.anggota}',
+              Icons.people_outline,
+              () => buka(
+                'Anggota aktif',
+                DaftarAnggota(store: store, hanyaAktif: true),
+              ),
+            ),
           ])
             Card(
+              color: warna.surfaceContainerLow,
+              elevation: 1,
               child: ListTile(
-                leading: Icon(icon),
+                leading: CircleAvatar(
+                  backgroundColor: warna.secondaryContainer,
+                  foregroundColor: warna.onSecondaryContainer,
+                  child: Icon(icon, size: 20),
+                ),
                 title: Text(label),
-                trailing: Text(nilai),
+                trailing: nilaiDenganPanah(nilai),
+                onTap: aksi,
               ),
             ),
           if (!r.seimbang)
@@ -231,7 +280,13 @@ class Dasbor extends StatelessWidget {
               dense: true,
               leading: Icon(Icons.circle, color: warnaDana(d), size: 12),
               title: Text(d.s('nama')),
-              trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
+              trailing: nilaiDenganPanah(
+                formatRupiah(r.dana[d.n('dana_id')]!.saldo),
+              ),
+              onTap: () => buka(
+                d.s('nama'),
+                RiwayatDana(store: store, buku: buku, dana: d),
+              ),
             ),
           if (r.tercatat > 0)
             SizedBox(
@@ -308,8 +363,20 @@ class Dasbor extends StatelessWidget {
             ListTile(
               title: Text(e.s('nama')),
               subtitle: Text(tanggalTeks(e.s('tanggal'))),
-              trailing: Text(
-                '${e.n('masuk') == 1 ? '+' : '−'}${formatRupiah(e.n('nominal'))}',
+              trailing: nilaiDenganPanah(
+                '${e.s('tabel') == 'pengeluaran' ? '−' : '+'}${formatRupiah(e.n('nominal'))}',
+              ),
+              onTap: () => bukaHalaman(
+                context,
+                e.s('tabel') == 'pekerjaan'
+                    ? DetailPekerjaan(store: store, buku: buku, id: e.n('id'))
+                    : DetailArus(
+                        store: store,
+                        tabel: e.s('tabel'),
+                        id: e.n('id'),
+                        ringkas: e,
+                        terbuka: !resmi,
+                      ),
               ),
             ),
         ],

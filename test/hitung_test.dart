@@ -22,6 +22,10 @@ void main() {
     () {
       expect(hitungDendaHarian(2000000, [15, 19]), [66667, 52632]);
       expect(hitungDendaHarian(2000000, [19]), [105263]);
+      expect(hitungDendaHarian(2000000, [1]), [2000000]);
+      expect(hitungDendaHarian(2000000, [2]), [1000000]);
+      expect(hitungDendaHarian(2000000, [1, 2]), [1000000, 500000]);
+      expect(hitungDendaHarian(1, [1, 1]), [1, 1]);
       expect(hitungDendaHarian(5, [3, 1]), [1, 3]);
       expect(() => hitungDendaHarian(2000000, [15, 0]), throwsStateError);
     },

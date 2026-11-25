@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+
+import '../core/database/app_database.dart';
+import '../core/utils/currency.dart';
+import 'kas/kas.dart';
+import 'komponen.dart';
+import 'pekerjaan/pekerjaan.dart';
+
+class DaftarPemasukanTercatat extends StatelessWidget {
+  const DaftarPemasukanTercatat({
+    super.key,
+    required this.store,
+    required this.buku,
+  });
+  final AppDatabase store;
+  final Baris buku;
+
+  @override
+  Widget build(BuildContext context) => DataView(
+    store: store,
+    muat: () => store.baca('''
+      SELECT id,nama,tanggal,nominal,'pekerjaan' jenis FROM pekerjaan
+        WHERE periode_id=? AND status='final'
+      UNION ALL SELECT d.id,a.nama,d.tanggal,d.nominal,'denda' FROM denda d
+        JOIN anggota a ON a.id=d.anggota_id WHERE d.periode_id=? AND d.status='aktif'
+      UNION ALL SELECT id,nama,tanggal,nominal,'pemasukan_lain' FROM pemasukan_lain
+        WHERE periode_id=? AND status='aktif'
+      ORDER BY tanggal DESC,id DESC
+      ''', List.filled(3, buku.n('id'))),
+    builder: (context, rows) => rows.isEmpty
+        ? daftarKosong('Belum ada pemasukan tercatat.')
+        : ListView(
+            children: [
+              for (final r in rows)
+                ListTile(
+                  title: Text(r.s('nama')),
+                  subtitle: Text(
+                    '${tanggalTeks(r.s('tanggal'))} • ${switch (r.s('jenis')) {
+                      'pekerjaan' => 'Upah borongan',
+                      'denda' => 'Denda',
+                      _ => 'Pemasukan lain',
+                    }}',
+                  ),
+                  trailing: Text(formatRupiah(r.n('nominal'))),
+                  onTap: () => bukaHalaman(context, switch (r.s('jenis')) {
+                    'pekerjaan' => DetailPekerjaan(
+                      store: store,
+                      buku: buku,
+                      id: r.n('id'),
+                    ),
+                    'denda' => DetailPiutang(
+                      store: store,
+                      jenis: 'denda',
+                      id: r.n('id'),
+                    ),
+                    _ => DetailArus(
+                      store: store,
+                      tabel: 'pemasukan_lain',
+                      id: r.n('id'),
+                      ringkas: r,
+                      terbuka: buku.s('tanggal_tutup').isEmpty,
+                    ),
+                  }),
+                ),
+            ],
+          ),
+  );
+}
+
+class RiwayatDana extends StatelessWidget {
+  const RiwayatDana({
+    super.key,
+    required this.store,
+    required this.buku,
+    required this.dana,
+  });
+  final AppDatabase store;
+  final Baris buku, dana;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = buku.n('id');
+    final danaId = dana.n('dana_id');
+    return DataView(
+      store: store,
+      muat: () async => (
+        (await store.ringkasan(id)).dana[danaId]!,
+        await store.baca(
+          '''
+          SELECT x.id,x.nama,x.tanggal,-x.nominal nominal,'pengeluaran' tabel,
+             k.nama kategori,COALESCE(g.nama,'') kegiatan,'' dari_nama,'' ke_nama
+          FROM pengeluaran x JOIN kategori_pengeluaran k ON k.id=x.kategori_id
+          LEFT JOIN kegiatan g ON g.id=x.kegiatan_id
+          WHERE x.periode_id=? AND x.dana_id=? AND x.status='aktif'
+          UNION ALL SELECT x.id,'Pindah dana',x.tanggal,
+            CASE WHEN x.ke=? THEN x.nominal ELSE -x.nominal END,'pemindahan_dana',
+            '','',f.nama,k.nama
+          FROM pemindahan_dana x
+          JOIN persentase_periode f ON f.periode_id=x.periode_id AND f.dana_id=x.dari
+          JOIN persentase_periode k ON k.periode_id=x.periode_id AND k.dana_id=x.ke
+          WHERE x.periode_id=? AND (x.dari=? OR x.ke=?) AND x.status='aktif'
+          ORDER BY tanggal DESC,id DESC
+        ''',
+          [id, danaId, danaId, id, danaId, danaId],
+        ),
+      ),
+      builder: (context, data) {
+        final (saldo, rows) = data;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(buku.s('nama'), style: Theme.of(context).textTheme.titleLarge),
+            for (final (judul, nilai) in [
+              ('Saldo awal', saldo.awal),
+              ('Alokasi pemasukan buku ini', saldo.alokasi),
+              if (saldo.penghapusan > 0)
+                ('Penghapusan piutang', -saldo.penghapusan),
+              ('Saldo dana', saldo.saldo),
+            ])
+              ListTile(title: Text(judul), trailing: Text(formatRupiah(nilai))),
+            const Divider(),
+            Text(
+              'Riwayat pengeluaran dan pindah dana',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (rows.isEmpty)
+              const ListTile(
+                title: Text('Belum ada pengeluaran atau pindah dana.'),
+              ),
+            for (final r in rows)
+              ListTile(
+                title: Text(r.s('nama')),
+                subtitle: Text(tanggalTeks(r.s('tanggal'))),
+                trailing: Text(
+                  '${r.n('nominal') < 0 ? '−' : '+'}${formatRupiah(r.n('nominal').abs())}',
+                ),
+                onTap: () => bukaHalaman(
+                  context,
+                  DetailArus(
+                    store: store,
+                    tabel: r.s('tabel'),
+                    id: r.n('id'),
+                    ringkas: {...r, 'dana': dana.s('nama')},
+                    terbuka: buku.s('tanggal_tutup').isEmpty,
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}

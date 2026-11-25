@@ -528,10 +528,11 @@ class HasilBuku extends StatelessWidget {
               title: const Text('Uang kas nyata'),
               trailing: Text(formatRupiah(r.kas)),
             ),
-            ListTile(
-              title: const Text('Belum diterima'),
-              trailing: Text(formatRupiah(r.piutang)),
-            ),
+            for (final e in rekapPiutang(piutang).entries)
+              ListTile(
+                title: Text(labelPiutang[e.key]!),
+                trailing: Text(formatRupiah(e.value)),
+              ),
             for (final p in piutang)
               ListTile(
                 title: Text(p.s('pihak')),

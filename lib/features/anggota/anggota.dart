@@ -7,8 +7,13 @@ import '../komponen.dart';
 import '../laporan/laporan.dart';
 
 class DaftarAnggota extends StatefulWidget {
-  const DaftarAnggota({super.key, required this.store});
+  const DaftarAnggota({
+    super.key,
+    required this.store,
+    this.hanyaAktif = false,
+  });
   final AppDatabase store;
+  final bool hanyaAktif;
   @override
   State<DaftarAnggota> createState() => _DaftarAnggotaState();
 }
@@ -36,16 +41,17 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                 (v) => setState(() => _cari = v),
                 hint: 'Nama atau ID anggota',
               ),
-              pilih(
-                'Status anggota',
-                _filter,
-                const {
-                  'semua': 'Semua',
-                  'aktif': 'Aktif',
-                  'nonaktif': 'Nonaktif',
-                },
-                (v) => setState(() => _filter = v ?? 'semua'),
-              ),
+              if (!widget.hanyaAktif)
+                pilih(
+                  'Status anggota',
+                  _filter,
+                  const {
+                    'semua': 'Semua',
+                    'aktif': 'Aktif',
+                    'nonaktif': 'Nonaktif',
+                  },
+                  (v) => setState(() => _filter = v ?? 'semua'),
+                ),
             ],
           ),
         ),
@@ -62,6 +68,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
               final hasil = anggota
                   .where(
                     (a) =>
+                        (!widget.hanyaAktif || a.n('aktif') == 1) &&
                         (_filter == 'semua' ||
                             (a.n('aktif') == 1) == (_filter == 'aktif')) &&
                         '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(
@@ -232,7 +239,7 @@ class ProfilAnggota extends StatelessWidget {
             ListTile(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
-              trailing: Text(teksKehadiran(p.s('hadir'))),
+              trailing: LencanaKehadiran(Kehadiran.values.byName(p.s('hadir'))),
             ),
         ],
         [

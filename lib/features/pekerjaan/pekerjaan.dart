@@ -389,12 +389,19 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
                   }),
                 ),
                 if (peserta.containsKey(a.n('id')))
-                  pilih(
-                    'Kehadiran ${a.s('nama')}',
-                    peserta[a.n('id')],
-                    labelKehadiran,
-                    (v) => setState(
-                      () => peserta[a.n('id')] = v ?? Kehadiran.hadir,
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final status in Kehadiran.values)
+                          LencanaKehadiran(
+                            status,
+                            dipilih: peserta[a.n('id')] == status,
+                            onSelected: (_) =>
+                                setState(() => peserta[a.n('id')] = status),
+                          ),
+                      ],
                     ),
                   ),
               ],
@@ -500,25 +507,51 @@ class DetailPekerjaan extends StatelessWidget {
                 tanggalTeks(hari.s('tanggal')),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+              if (p.s('status') == 'final')
+                Builder(
+                  builder: (context) {
+                    final daftar = peserta.where(
+                      (a) => a.s('tanggal') == hari.s('tanggal'),
+                    );
+                    final hadir = daftar
+                        .where((a) => a.s('hadir') == Kehadiran.hadir.name)
+                        .length;
+                    final alpa = daftar
+                        .where((a) => a.s('hadir') == Kehadiran.tidakHadir.name)
+                        .toList();
+                    return Text(
+                      '$hadir hadir • ${alpa.length} alpa'
+                      '${alpa.isEmpty ? '' : ' • ${formatRupiah(alpa.first.n('nominal'))} per anggota alpa'}',
+                    );
+                  },
+                ),
               for (final a in peserta.where(
                 (a) => a.s('tanggal') == hari.s('tanggal'),
               ))
-                ListTile(
-                  title: Text(a.s('nama')),
-                  subtitle: Text(teksKehadiran(a.s('hadir'))),
-                  trailing: a['denda_id'] == null
-                      ? null
-                      : Text(formatRupiah(a.n('nominal'))),
-                  onTap: a['denda_id'] == null
-                      ? null
-                      : () => bukaHalaman(
-                          context,
-                          DetailPiutang(
-                            store: store,
-                            jenis: 'denda',
-                            id: a.n('denda_id'),
+                Card(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  child: ListTile(
+                    title: Text(a.s('nama')),
+                    subtitle: Align(
+                      alignment: Alignment.centerLeft,
+                      child: LencanaKehadiran(
+                        Kehadiran.values.byName(a.s('hadir')),
+                      ),
+                    ),
+                    trailing: a['denda_id'] == null
+                        ? null
+                        : Text(formatRupiah(a.n('nominal'))),
+                    onTap: a['denda_id'] == null
+                        ? null
+                        : () => bukaHalaman(
+                            context,
+                            DetailPiutang(
+                              store: store,
+                              jenis: 'denda',
+                              id: a.n('denda_id'),
+                            ),
                           ),
-                        ),
+                  ),
                 ),
             ],
             if (dapatUbah)

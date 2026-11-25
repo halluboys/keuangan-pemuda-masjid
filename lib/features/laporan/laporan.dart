@@ -417,10 +417,11 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   title: const Text('Uang kas nyata'),
                   trailing: Text(formatRupiah(data.ringkas.kas)),
                 ),
-                ListTile(
-                  title: const Text('Piutang (belum masuk kas)'),
-                  trailing: Text(formatRupiah(data.ringkas.piutang)),
-                ),
+                for (final e in data.sisaMenurutJenis.entries)
+                  ListTile(
+                    title: Text(labelPiutang[e.key]!),
+                    trailing: Text(formatRupiah(e.value)),
+                  ),
                 for (final d in data.dana)
                   ListTile(
                     title: Text(d.s('nama')),

@@ -57,8 +57,22 @@ void main() {
         '2026-10-03': kehadiran(15),
         '2026-10-06': kehadiran(19),
       }, finalkan: true);
+      await store.simpanPekerjaan(
+        borongan,
+        {
+          '2026-10-03': {
+            ...kehadiran(15),
+            anggota[15]: Kehadiran.izin,
+            anggota[16]: Kehadiran.sakit,
+          },
+          '2026-10-06': kehadiran(19),
+        },
+        id: pekerjaan,
+        finalkan: true,
+        alasan: 'Perbaiki status izin dan sakit',
+      );
       final denda = await store.baca(
-        'SELECT id,tanggal,nominal FROM denda WHERE anggota_id=? ORDER BY tanggal',
+        "SELECT id,tanggal,nominal FROM denda WHERE anggota_id=? AND status='aktif' ORDER BY tanggal",
         [anggota.last],
       );
       expect(denda.map((d) => (d.s('tanggal'), d.n('nominal'))), [
@@ -73,7 +87,7 @@ void main() {
       await expectLater(store.tutupBuku(id, '2026-10-05'), throwsStateError);
       expect(
         (await store.saldoPada('2026-10-05')).tercatat,
-        2000000 + 5 * 66667,
+        2000000 + 3 * 66667,
       );
       final data = await muatLaporan(store, (
         buku: null,
@@ -90,6 +104,8 @@ void main() {
       expect(data.denda.single.n('nominal'), 52632);
       expect(data.hariKerja.single.n('hadir'), 19);
       expect(data.hariKerja.single.n('denda'), 52632);
+      expect(data.sisaMenurutJenis, {'upah': 1000000, 'denda': 252633});
+      expect(jumlah(data.sisaMenurutJenis.values), data.ringkas.piutang);
       expect(data.rekapDendaAnggota(anggota.last).rincian.values, [
         66667,
         52632,

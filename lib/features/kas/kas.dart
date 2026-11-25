@@ -27,15 +27,21 @@ String statusBayar(int nominal, int dibayar, int dihapus) {
 }
 
 class Kas extends StatefulWidget {
-  const Kas({super.key, required this.store, required this.buku});
+  const Kas({
+    super.key,
+    required this.store,
+    required this.buku,
+    this.bagianAwal = 'pengeluaran',
+  });
   final AppDatabase store;
   final List<Baris> buku;
+  final String bagianAwal;
   @override
   State<Kas> createState() => _KasState();
 }
 
 class _KasState extends State<Kas> {
-  String bagian = 'pengeluaran';
+  late String bagian = widget.bagianAwal;
   int? _periode;
   AppDatabase get db => widget.store;
 
@@ -61,24 +67,32 @@ class _KasState extends State<Kas> {
           : null,
       body: Column(
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                for (final e in _bagian.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text(e.value),
-                      selected: bagian == e.key,
-                      onSelected: (_) => setState(() {
-                        if (bagian != e.key) _periode = null;
-                        bagian = e.key;
-                      }),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: LayoutBuilder(
+              builder: (context, ukuran) => Wrap(
+                spacing: 6,
+                children: [
+                  for (final e in _bagian.entries)
+                    SizedBox(
+                      width: (ukuran.maxWidth - 13) / 3,
+                      child: ChoiceChip(
+                        label: Center(
+                          child: Text(
+                            e.key == 'pemasukan_lain' ? 'Pemasukan' : e.value,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        labelPadding: EdgeInsets.zero,
+                        showCheckmark: false,
+                        selected: bagian == e.key,
+                        onSelected: (_) => setState(() {
+                          bagian = e.key;
+                        }),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -103,12 +117,22 @@ class _KasState extends State<Kas> {
 }
 
 class DaftarPiutang extends StatelessWidget {
-  const DaftarPiutang({super.key, required this.store});
+  const DaftarPiutang({
+    super.key,
+    required this.store,
+    this.periode,
+    this.jenis,
+  });
   final AppDatabase store;
+  final int? periode;
+  final String? jenis;
   @override
   Widget build(BuildContext context) => DataView(
     store: store,
-    muat: () => store.piutang(),
+    muat: () async => [
+      for (final r in await store.piutang(periode: periode))
+        if (jenis == null || r.s('jenis') == jenis) r,
+    ],
     builder: (context, data) => data.isEmpty
         ? daftarKosong('Tidak ada piutang yang belum diselesaikan.')
         : ListView(

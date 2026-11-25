@@ -69,7 +69,7 @@ pw.Widget _judul(String judul) => pw.Padding(
   ),
 );
 
-pw.Widget _tabel(List<String> kepala, List<List<String>> isi) => isi.isEmpty
+pw.Widget _tabel(List<String> kepala, List<List<Object>> isi) => isi.isEmpty
     ? pw.Text('Tidak ada catatan.', style: const pw.TextStyle(fontSize: 9))
     : pw.TableHelper.fromTextArray(
         headers: kepala,
@@ -85,6 +85,18 @@ pw.Widget _tabel(List<String> kepala, List<List<String>> isi) => isi.isEmpty
         cellPadding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         oddRowDecoration: const pw.BoxDecoration(color: PdfColors.grey100),
       );
+
+pw.Widget _warnaHadir(String label, Kehadiran status) => pw.Text(
+  label,
+  style: pw.TextStyle(
+    fontSize: 8,
+    color: switch (status) {
+      Kehadiran.hadir => PdfColors.green800,
+      Kehadiran.tidakHadir => PdfColors.red800,
+      Kehadiran.izin || Kehadiran.sakit => PdfColors.brown700,
+    },
+  ),
+);
 
 pw.Widget _tandaTangan() => pw.Padding(
   padding: const pw.EdgeInsets.only(top: 20),
@@ -246,7 +258,10 @@ Future<BerkasPdf> buatPdfAnggota(
             [
               _tanggal(r.s('tanggal')),
               r.s('nama'),
-              teksKehadiran(r.s('hadir')),
+              _warnaHadir(
+                teksKehadiran(r.s('hadir')),
+                Kehadiran.values.byName(r.s('hadir')),
+              ),
               _uang(r.n('denda')),
             ],
         ],
@@ -305,14 +320,22 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d) => [
   ),
   _judul('Kehadiran dan denda per hari kerja'),
   _tabel(
-    ['Tanggal kerja', 'Pekerjaan', 'Hadir', 'Alpa', 'Total denda'],
+    [
+      'Tanggal kerja',
+      'Pekerjaan',
+      'Hadir',
+      'Alpa',
+      'Izin/sakit',
+      'Total denda',
+    ],
     [
       for (final hari in d.hariKerja)
         [
           _tanggal(hari.s('tanggal')),
           hari.s('nama'),
-          '${hari.n('hadir')}',
-          '${hari.n('absen')}',
+          _warnaHadir('${hari.n('hadir')}', Kehadiran.hadir),
+          _warnaHadir('${hari.n('absen')}', Kehadiran.tidakHadir),
+          _warnaHadir('${hari.n('izin')}', Kehadiran.izin),
           _uang(hari.n('denda')),
         ],
     ],
@@ -415,7 +438,8 @@ Future<BerkasPdf> buatPdfGlobal(
                 : 'Di antaranya penerimaan dari buku lain',
             _uang(data.penerimaanLama),
           ],
-          ['Belum diterima (piutang)', _uang(r.piutang)],
+          for (final e in data.sisaMenurutJenis.entries)
+            [labelPiutang[e.key]!, _uang(e.value)],
           ['Pengeluaran aktual', _uang(data.biaya)],
           ['Uang kas nyata akhir', _uang(r.kas)],
         ],

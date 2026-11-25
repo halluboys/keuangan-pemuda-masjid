@@ -2,12 +2,78 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/database/app_database.dart';
+import '../core/keuangan/hitung.dart';
 import '../core/utils/currency.dart';
 import '../core/utils/date.dart';
 import '../core/utils/whole_amount_input_formatter.dart';
 
 Future<T?> bukaHalaman<T>(BuildContext context, Widget halaman) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => halaman));
+
+class LencanaKehadiran extends StatelessWidget {
+  const LencanaKehadiran(
+    this.status, {
+    super.key,
+    this.dipilih,
+    this.onSelected,
+  });
+  final Kehadiran status;
+  final bool? dipilih;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final gelap = Theme.of(context).brightness == Brightness.dark;
+    final (latar, teks, ikon) = switch (status) {
+      Kehadiran.hadir => (
+        gelap ? const Color(0xFF234337) : const Color(0xFFD7F1E2),
+        gelap ? const Color(0xFFA6EAC0) : const Color(0xFF135A34),
+        Icons.check_circle_outline,
+      ),
+      Kehadiran.tidakHadir => (
+        gelap ? const Color(0xFF552E38) : const Color(0xFFFCE0E3),
+        gelap ? const Color(0xFFFFBBC4) : const Color(0xFF91283C),
+        Icons.cancel_outlined,
+      ),
+      Kehadiran.izin || Kehadiran.sakit => (
+        gelap ? const Color(0xFF503D22) : const Color(0xFFFFEDCC),
+        gelap ? const Color(0xFFFFD899) : const Color(0xFF764800),
+        Icons.info_outline,
+      ),
+    };
+    final label = Text(labelKehadiran[status]!, style: TextStyle(color: teks));
+    if (dipilih case final bool aktif) {
+      return ChoiceChip(
+        selected: aktif,
+        label: label,
+        avatar: Icon(ikon, size: 16, color: teks),
+        showCheckmark: false,
+        selectedColor: latar,
+        side: BorderSide(
+          color: aktif ? teks : Theme.of(context).colorScheme.outlineVariant,
+        ),
+        onSelected: onSelected,
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: latar,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ikon, size: 15, color: teks),
+            const SizedBox(width: 4),
+            label,
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 String tanggalTeks(String iso) {
   final tanggal = DateTime.tryParse(iso);

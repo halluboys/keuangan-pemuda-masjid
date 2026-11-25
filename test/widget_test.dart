@@ -35,6 +35,103 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('Beranda membuka piutang menurut jenis dan riwayat dana buku', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku dasbor',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final hadir = await store.simpanAnggota({
+        'nama': 'Ahmad',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      final alpa = await store.simpanAnggota({
+        'nama': 'Budi',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 2000000},
+        {
+          store.hariIni: {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir},
+        },
+        finalkan: true,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(
+      tester,
+      () => find.text('Piutang pemberi kerja').evaluate().isNotEmpty,
+    );
+    for (final (label, nama, lain) in [
+      ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
+      ('Piutang anggota', 'Budi', 'Pak Hasan'),
+    ]) {
+      final kartu = find.text(label);
+      await tester.ensureVisible(kartu);
+      await tester.tap(kartu);
+      await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
+      expect(find.text(lain), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    final dana = find.text(namaDanaBawaan[danaKegiatan]!);
+    await tester.ensureVisible(dana);
+    await tester.tap(dana);
+    await tunggu(
+      tester,
+      () => find.text('Alokasi pemasukan buku ini').evaluate().isNotEmpty,
+    );
+    expect(find.text('Buku dasbor'), findsWidgets);
+  });
+
+  testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku kas',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    await tunggu(
+      tester,
+      () => find.text('Pemasukan tercatat').evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Kas'));
+    await tunggu(
+      tester,
+      () => find.text('Belum ada transaksi yang sesuai.').evaluate().isNotEmpty,
+    );
+    for (final label in [
+      'Pengeluaran',
+      'Denda',
+      'Piutang',
+      'Pemasukan',
+      'Pindah dana',
+      'Kegiatan',
+    ]) {
+      final pilih = find.widgetWithText(ChoiceChip, label);
+      expect(pilih.hitTestable(), findsOneWidget);
+      expect(tester.getRect(pilih).right, lessThanOrEqualTo(360));
+    }
+    expect(find.byTooltip('Tambah pengeluaran'), findsOneWidget);
+  });
+
   testWidgets(
     'pilihan tema dimulai dari sistem dan Gelap bertahan saat app dibuka kembali',
     (tester) async {
