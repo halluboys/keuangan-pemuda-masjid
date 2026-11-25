@@ -108,7 +108,7 @@ const skemaPinjaman = [
     status TEXT NOT NULL DEFAULT 'aktif', created_at TEXT NOT NULL,
     dibatalkan_at TEXT, alasan_batal TEXT)''',
   '''CREATE TABLE pengembalian_pinjaman(id INTEGER PRIMARY KEY, kode TEXT UNIQUE,
-    periode_id INTEGER NOT NULL REFERENCES periode_buku,
+    periode_id INTEGER REFERENCES periode_buku,
     pinjaman_id INTEGER NOT NULL REFERENCES pinjaman, tanggal TEXT NOT NULL,
     nominal INTEGER NOT NULL CHECK(nominal>0),
     status TEXT NOT NULL DEFAULT 'aktif', created_at TEXT NOT NULL,

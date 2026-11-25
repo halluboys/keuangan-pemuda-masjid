@@ -776,7 +776,7 @@ class DetailArus extends StatelessWidget {
         '''
         SELECT x.*,p.nama,d.nama dana FROM pengembalian_pinjaman x
         JOIN pinjaman p ON p.id=x.pinjaman_id
-        JOIN persentase_periode d ON d.periode_id=x.periode_id AND d.dana_id=p.dana_id
+        JOIN persentase_periode d ON d.periode_id=COALESCE(x.periode_id,(SELECT MAX(id) FROM periode_buku)) AND d.dana_id=p.dana_id
         WHERE x.id=?
         ''',
       _ => throw ArgumentError.value(tabel),

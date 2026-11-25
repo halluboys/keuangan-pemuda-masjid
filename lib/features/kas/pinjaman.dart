@@ -171,16 +171,20 @@ class DetailPinjaman extends StatelessWidget {
     appBar: AppBar(title: const Text('Rincian pinjaman')),
     body: DataView(
       store: store,
-      muat: () async => (
-        (await store.daftarPinjaman(id: id)).single,
-        await store.bukuAktif(),
-        await store.baca(
-          'SELECT * FROM pengembalian_pinjaman WHERE pinjaman_id=? ORDER BY tanggal DESC,id DESC',
-          [id],
-        ),
-      ),
+      muat: () async {
+        final p = (await store.daftarPinjaman(id: id)).single;
+        return (
+          p,
+          await store.bukuAktif(),
+          await store.baca(
+            'SELECT * FROM pengembalian_pinjaman WHERE pinjaman_id=? ORDER BY tanggal DESC,id DESC',
+            [id],
+          ),
+          await store.awalCicilan(p.s('tanggal')),
+        );
+      },
       builder: (context, data) {
-        final (p, buku, cicilan) = data;
+        final (p, buku, cicilan, awalCicilan) = data;
         final batal = p.s('status') == 'batal';
         final sisa = p.n('nominal') - p.n('dibayar');
         final warna = Theme.of(context).colorScheme;
@@ -212,7 +216,7 @@ class DetailPinjaman extends StatelessWidget {
                 _NilaiDetail('Sisa pinjaman', formatRupiah(sisa)),
               ],
             ]),
-            if (!batal && sisa > 0 && buku != null)
+            if (!batal && sisa > 0)
               FilledButton.icon(
                 onPressed: () => bukaHalaman(
                   context,
@@ -220,10 +224,7 @@ class DetailPinjaman extends StatelessWidget {
                     store: store,
                     id: id,
                     sisa: sisa,
-                    awal: [
-                      p.s('tanggal'),
-                      buku.s('tanggal_buka'),
-                    ].reduce((a, b) => a.compareTo(b) > 0 ? a : b),
+                    awal: awalCicilan,
                   ),
                 ),
                 icon: const Icon(Icons.add_rounded),

@@ -295,9 +295,15 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final ringkas = id == null
       ? await store.saldoPada(f.sampai)
       : await store.ringkasan(id);
-  final mutasiPinjaman = id == null
-      ? await store.mutasiPinjaman(f.dari, f.sampai)
-      : (diberikan: ringkas.pinjaman, kembali: ringkas.pengembalian);
+  final mutasiPinjaman = await store.mutasiPinjaman(
+    buku?.s('tanggal_buka') ?? f.dari,
+    buku == null
+        ? f.sampai
+        : resmi
+        ? buku.s('tanggal_tutup')
+        : store.hariIni,
+    periode: id,
+  );
   final kasSebelum = buku == null
       ? (await store.saldoPada(
           tanggalIso(DateTime.parse(f.dari).subtract(const Duration(days: 1))),

@@ -96,14 +96,52 @@ void main() {
         );
       }
       await store.tutupBuku(id, '2026-10-03');
-      await store.bukaBuku('Buku kedua', '2026-10-04', danaBawaan, {
-        ...namaDanaBawaan,
-        danaKas: 'Kas baru',
-      });
-      await store.cicilPinjaman(pinjaman, '2026-10-04', 25000);
+      await expectLater(
+        store.cicilPinjaman(pinjaman, '2026-10-02', 25000),
+        throwsStateError,
+      );
+      final jeda = await store.cicilPinjaman(pinjaman, '2026-10-04', 25000);
+      Future<Object?> periodeCicilan() async => (await store.baca(
+        'SELECT periode_id FROM pengembalian_pinjaman WHERE id=?',
+        [jeda],
+      )).single['periode_id'];
+      expect(await periodeCicilan(), isNull);
+      expect(await store.kasSetelahTutup(id), 25000);
+      expect((await store.mutasiKas(id)).last.n('perubahan'), 25000);
+      expect((await store.piutang(periode: id)).single.n('sisa'), 100000);
+      expect(
+        (await store.piutang(periode: id, resmi: true)).single.n('sisa'),
+        125000,
+      );
+      Future<void> cekRentangJeda() async {
+        final laporan = await muatLaporan(store, (
+          buku: null,
+          dari: '2026-10-04',
+          sampai: '2026-10-04',
+          label: 'Jeda buku',
+          pekerjaan: null,
+          kategori: null,
+          dana: null,
+          kegiatan: null,
+        ));
+        expect(laporan.ringkas.kas, 400000);
+        expect(laporan.ringkas.dana[danaKas]!.saldo, 400000);
+        expect(laporan.pengembalianPinjaman, 25000);
+        expect(ringkasanKasPdf(laporan).selisih, 0);
+      }
+
+      await cekRentangJeda();
+      final baru = await store.bukaBuku(
+        'Buku kedua',
+        '2026-10-05',
+        danaBawaan,
+        {...namaDanaBawaan, danaKas: 'Kas baru'},
+      );
+      expect(await periodeCicilan(), baru);
+      await cekRentangJeda();
       final kedua = await muatLaporan(store, (
         buku: await store.bukuAktif(),
-        dari: '2026-10-04',
+        dari: '2026-10-05',
         sampai: '2026-10-10',
         label: 'Buku kedua',
         pekerjaan: null,
@@ -120,6 +158,9 @@ void main() {
       ));
       expect(bawaan.piutang['pinjaman'], 125000);
       expect(kedua.sisaMenurutJenis['pinjaman'], 100000);
+      expect(kedua.kasAwal, 400000);
+      expect(kedua.pengembalianPinjaman, 0);
+      expect(ringkasanKasPdf(kedua).selisih, 0);
       expect(ringkasanBukuPdf(kedua), (
         saldoAkhir: 500000,
         piutang: 100000,
