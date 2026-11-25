@@ -26,6 +26,11 @@ String statusBayar(int nominal, int dibayar, int dihapus) {
   return dibayar > 0 || dihapus > 0 ? 'Sebagian' : 'Belum dibayar';
 }
 
+String _hariDenda(Baris d) {
+  final tanggal = tanggalTeks(d.s('tanggal'));
+  return d.n('hari_ke') == 0 ? tanggal : 'Hari ke-${d.n('hari_ke')}, $tanggal';
+}
+
 class Kas extends StatefulWidget {
   const Kas({
     super.key,
@@ -147,7 +152,9 @@ class DaftarPiutang extends StatelessWidget {
                 ListTile(
                   title: Text(r.s('pihak')),
                   subtitle: Text(
-                    '${r.s('jenis') == 'upah' ? 'Upah' : 'Denda'} • ${r.s('nama')}',
+                    r.s('jenis') == 'upah'
+                        ? 'Upah • ${r.s('nama')}'
+                        : 'Denda • ${r.s('nama')}\n${_hariDenda(r)}',
                   ),
                   trailing: Text(formatRupiah(r.n('sisa'))),
                   onTap: () => bukaHalaman(
@@ -261,7 +268,7 @@ class DetailPiutang extends StatelessWidget {
         (await store.baca(
           upah
               ? 'SELECT * FROM pekerjaan WHERE id=?'
-              : """SELECT d.*,a.nama pihak,p.nama FROM denda d
+              : """SELECT d.*,a.nama pihak,p.nama,$urutanHariDenda hari_ke FROM denda d
           JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id WHERE d.id=?""",
           [id],
         )).single,
@@ -328,6 +335,7 @@ class DetailPiutang extends StatelessWidget {
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               if (pihak.isNotEmpty) Text(pihak),
+              if (!upah) Text(_hariDenda(p)),
               Text('Total: ${formatRupiah(p.n('nominal'))}'),
               Text('Diterima: ${formatRupiah(diterima)}'),
               if (dihapus > 0) Text('Dihapuskan: ${formatRupiah(dihapus)}'),

@@ -78,6 +78,18 @@ void main() {
       await tester.tap(kartu);
       await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
       expect(find.text(lain), findsNothing);
+      if (label == 'Piutang anggota') {
+        final hari = find.textContaining('Hari ke-1,');
+        expect(hari, findsOneWidget);
+        await tester.tap(hari);
+        await tunggu(
+          tester,
+          () => find.text('Pembayaran denda').evaluate().isNotEmpty,
+        );
+        await tunggu(tester, () => hari.evaluate().isNotEmpty);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
       await tester.pageBack();
       await tester.pumpAndSettle();
     }

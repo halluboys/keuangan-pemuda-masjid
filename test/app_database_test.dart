@@ -41,6 +41,41 @@ void main() {
       );
 
   test(
+    'piutang denda yang sama dibedakan menurut hari di buku aktif dan resmi',
+    () async {
+      const kemarin = '2026-10-09';
+      final periode = await db.bukaBuku(
+        'Buku',
+        kemarin,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final hadir = await anggota('Ali');
+      final alpa = await anggota('Budi');
+      final peserta = {hadir: Kehadiran.hadir, alpa: Kehadiran.tidakHadir};
+      await db.simpanPekerjaan(
+        {'nama': 'Macul', 'nominal': 2000000},
+        {kemarin: peserta, hari: peserta},
+        finalkan: true,
+      );
+      Future<void> cek({bool resmi = false}) async {
+        final denda = (await db.piutang(
+          periode: periode,
+          resmi: resmi,
+        )).where((r) => r.s('jenis') == 'denda');
+        expect(
+          denda.map((r) => (r.n('hari_ke'), r.s('tanggal'), r.n('sisa'))),
+          [(1, kemarin, 1000000), (2, hari, 1000000)],
+        );
+      }
+
+      await cek();
+      await db.tutupBuku(periode, hari);
+      await cek(resmi: true);
+    },
+  );
+
+  test(
     'lima dana dan dua kunci membatasi pengeluaran dan transfer pada saldo buku tertutup',
     () async {
       Future<int> bukaDana(

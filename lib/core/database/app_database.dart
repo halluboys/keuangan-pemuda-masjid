@@ -28,6 +28,9 @@ const labelPiutang = {
   'denda': 'Piutang anggota',
 };
 
+const urutanHariDenda = '''(SELECT COUNT(*) FROM hari_pekerjaan h
+  WHERE h.pekerjaan_id=d.pekerjaan_id AND h.tanggal<=d.tanggal)''';
+
 String tanggalIso(DateTime tanggal) =>
     tanggal.toIso8601String().split('T').first;
 
@@ -801,11 +804,13 @@ class AppDatabase extends ChangeNotifier {
   Future<List<Baris>> piutang({int? periode, bool resmi = false}) async {
     final db = await _db;
     if (resmi && periode != null) {
-      return db.query(
-        'piutang_tutup_buku',
-        where: 'periode_id=?',
-        whereArgs: [periode],
-        orderBy: 'pihak,nama',
+      return db.rawQuery(
+        '''
+        SELECT s.*,d.tanggal,$urutanHariDenda hari_ke FROM piutang_tutup_buku s
+        LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
+        WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
+        ''',
+        [periode],
       );
     }
     return _piutang(db, periode);
@@ -826,7 +831,8 @@ class AppDatabase extends ChangeNotifier {
             ? """SELECT p.id,p.periode_id,p.nominal,p.nama,p.tanggal,
                COALESCE(NULLIF(p.pemberi,''),'Pemberi kerja belum diisi') pihak
                FROM pekerjaan p WHERE p.status='final'"""
-            : """SELECT d.id,d.periode_id,d.nominal,p.nama,d.tanggal,a.nama pihak FROM denda d
+            : """SELECT d.id,d.periode_id,d.nominal,p.nama,d.tanggal,a.nama pihak,
+               $urutanHariDenda hari_ke FROM denda d
                JOIN anggota a ON a.id=d.anggota_id JOIN pekerjaan p ON p.id=d.pekerjaan_id
                WHERE d.status='aktif'""",
       )) {
@@ -855,6 +861,10 @@ class AppDatabase extends ChangeNotifier {
             'pihak': sumber.s('pihak'),
             'nama': sumber.s('nama'),
             'sisa': sisa,
+            if (jenis == 'denda') ...{
+              'tanggal': sumber.s('tanggal'),
+              'hari_ke': sumber.n('hari_ke'),
+            },
           });
         }
       }
@@ -1109,7 +1119,14 @@ class AppDatabase extends ChangeNotifier {
       'data': jsonEncode(data),
     });
     for (final r in hutang) {
-      await db.insert('piutang_tutup_buku', {'periode_id': id, ...r});
+      await db.insert('piutang_tutup_buku', {
+        'periode_id': id,
+        'jenis': r.s('jenis'),
+        'sumber_id': r.n('sumber_id'),
+        'pihak': r.s('pihak'),
+        'nama': r.s('nama'),
+        'sisa': r.n('sisa'),
+      });
     }
     await db.update(
       'periode_buku',
