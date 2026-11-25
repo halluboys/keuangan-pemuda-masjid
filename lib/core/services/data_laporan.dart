@@ -43,6 +43,7 @@ class DataLaporan {
     required this.denda,
     required this.pembayaran,
     required this.piutang,
+    required this.sisaDendaAnggota,
     required this.sudahDiterima,
     required this.penerimaanLama,
   });
@@ -52,6 +53,7 @@ class DataLaporan {
   final bool resmi;
   final Ringkasan ringkas;
   final int kasAwal, sudahDiterima, penerimaanLama;
+  final Map<int, int> sisaDendaAnggota;
   final List<Baris> dana,
       pekerjaan,
       pengeluaran,
@@ -155,6 +157,23 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
+  final sisaPerDenda = {
+    for (final p in piutang.where((p) => p.s('jenis') == 'denda'))
+      p.n('sumber_id'): p.n('sisa'),
+  };
+  final sisaDendaAnggota = <int, int>{};
+  if (sisaPerDenda.isNotEmpty) {
+    for (final d in await store.baca('SELECT id,anggota_id FROM denda')) {
+      final sisa = sisaPerDenda[d.n('id')];
+      if (sisa != null) {
+        sisaDendaAnggota.update(
+          d.n('anggota_id'),
+          (v) => v + sisa,
+          ifAbsent: () => sisa,
+        );
+      }
+    }
+  }
   final List<Baris> anggota;
   if (resmi) {
     final snapshot = (await store.baca(
@@ -187,6 +206,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     denda: denda,
     pembayaran: pembayaran,
     piutang: piutang,
+    sisaDendaAnggota: sisaDendaAnggota,
     sudahDiterima:
         uangLain +
         jumlah(

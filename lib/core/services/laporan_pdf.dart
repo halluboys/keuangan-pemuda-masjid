@@ -236,7 +236,7 @@ Future<BerkasPdf> buatPdfAnggota(
           style: const pw.TextStyle(fontSize: 10),
         ),
       pw.Text(
-        'Denda belum dibayar: ${_uang(dibebankan - dibayar - dihapus)}',
+        'Denda belum dibayar: ${_uang(data.sisaDendaAnggota[id] ?? 0)}',
         style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11),
       ),
       _judul('Riwayat pekerjaan dan kehadiran'),
@@ -533,7 +533,7 @@ List<String> _rekapAnggota(DataLaporan data, Baris a) {
   final nominal = jumlah(rows.map((d) => d.n('nominal')));
   final bayar = jumlah(rows.map((d) => d.n('dibayar')));
   final hapus = jumlah(rows.map((d) => d.n('dihapus')));
-  final sisa = nominal - bayar - hapus;
+  final sisa = data.sisaDendaAnggota[a.n('id')] ?? 0;
   return [
     a.s('kode'),
     a.s('nama'),

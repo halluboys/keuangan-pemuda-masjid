@@ -465,12 +465,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   title: const Text('Denda belum dibayar'),
                   trailing: Text(
                     formatRupiah(
-                      jumlah(
-                        denda.map(
-                          (r) =>
-                              r.n('nominal') - r.n('dibayar') - r.n('dihapus'),
-                        ),
-                      ),
+                      data.sisaDendaAnggota[widget.anggota!.n('id')] ?? 0,
                     ),
                   ),
                 ),

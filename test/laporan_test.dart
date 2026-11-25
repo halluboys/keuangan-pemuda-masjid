@@ -80,6 +80,7 @@ void main() {
       expect(data.ringkas.piutang, 2000000);
       expect(data.piutang.single.s('pihak'), 'Budi');
       expect(data.denda.single.n('dibayar'), 0);
+      expect(data.sisaDendaAnggota[b], 2000000);
       final global = await buatPdfGlobal(data, JenisLaporan.global);
       final anggota = await buatPdfAnggota(
         store,
@@ -91,6 +92,26 @@ void main() {
         expect(ascii.decode(file.bytes.take(4).toList()), '%PDF');
         expect(file.bytes.length, greaterThan(10000));
       }
+
+      final sebelumLunas = await muatLaporan(store, (
+        buku: null,
+        dari: '2026-10-05',
+        sampai: '2026-10-08',
+        label: 'Rentang tanggal',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      expect(sebelumLunas.denda, isEmpty);
+      expect(sebelumLunas.piutang.single.n('sisa'), 2000000);
+      final rekapBudi = await buatPdfAnggota(
+        store,
+        sebelumLunas,
+        data.anggota.singleWhere((r) => r.n('id') == b),
+      );
+      expect(rekapBudi.bytes, isNotEmpty);
+      expect(sebelumLunas.sisaDendaAnggota[b], 2000000);
     },
   );
 }

@@ -815,7 +815,7 @@ class AppDatabase extends ChangeNotifier {
       for (final r in await db.rawQuery(
         """SELECT p.nominal,s.periode_id asal
         FROM $penerimaan p JOIN $sumber s ON s.id=p.sumber_id
-        WHERE p.periode_id=? AND p.status='aktif'$batas""",
+        WHERE p.periode_id=? AND p.status='aktif'${hingga == null ? '' : ' AND p.tanggal<=?'}""",
         [id, ...batasArg],
       )) {
         if (r.n('asal') == id) {
