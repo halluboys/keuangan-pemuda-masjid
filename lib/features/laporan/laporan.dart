@@ -222,12 +222,13 @@ class _LaporanState extends State<Laporan> {
               (_jenis == JenisLaporan.pekerjaan && widget.pekerjaan == null))
             BagianForm('Rincian laporan', [
               if (_jenis == JenisLaporan.anggota && widget.anggota == null)
-                pilih('Anggota', _orang, {
-                  for (final a in anggota)
-                    a.n(
-                      'id',
-                    ): '${a.s('nama')} · bergabung ${tanggalTeks(a.s('tanggal'))}',
-                }, (v) => setState(() => _orang = v)),
+                pilih(
+                  'Anggota',
+                  _orang,
+                  {for (final a in anggota) a.n('id'): a.s('nama')},
+                  (v) => setState(() => _orang = v),
+                  rincian: rincianPemilihAnggota(anggota),
+                ),
               if (orang != null && _jenis == JenisLaporan.anggota)
                 KeteranganBaris([
                   orang.s('nama'),
@@ -497,7 +498,9 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                 KartuBaris(
                   title: Text(widget.anggota!.s('nama')),
                   subtitle: Text(
-                    'Bergabung ${tanggalTeks(widget.anggota!.s('tanggal'))}',
+                    rincianPemilihAnggota([widget.anggota!])[widget.anggota!.n(
+                      'id',
+                    )]!,
                   ),
                 ),
                 for (final e

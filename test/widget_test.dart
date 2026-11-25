@@ -93,6 +93,23 @@ Future<void> siapkanMutasiKas(AppDatabase store) async {
 }
 
 void main() {
+  test('rincian pemilih membedakan anggota senama tanpa kode', () {
+    expect(
+      rincianPemilihAnggota([
+        {'id': 1, 'nama': 'Ali', 'no_hp': '08123'},
+        {'id': 2, 'nama': 'Ali'},
+        {'id': 3, 'nama': 'Ali', 'no_hp': '08456'},
+        {'id': 4, 'nama': 'Ali', 'no_hp': '08456'},
+      ]),
+      {
+        1: '08123',
+        2: 'Anggota #2',
+        3: '08456 · Anggota #3',
+        4: '08456 · Anggota #4',
+      },
+    );
+  });
+
   sqfliteFfiInit();
   late AppDatabase store;
 

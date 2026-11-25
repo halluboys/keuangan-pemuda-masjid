@@ -547,22 +547,60 @@ Widget kolom(
   ),
 );
 
+Map<int, String> rincianPemilihAnggota(List<Baris> anggota) {
+  final ditemukan = <(String, String), int>{};
+  for (final a in anggota) {
+    final kunci = (a.s('nama').trim().toLowerCase(), a.s('no_hp').trim());
+    ditemukan.update(kunci, (jumlah) => jumlah + 1, ifAbsent: () => 1);
+  }
+  return {
+    for (final a in anggota)
+      a.n('id'): [
+        if (a.s('no_hp').trim().isNotEmpty) a.s('no_hp').trim(),
+        if (a.s('no_hp').trim().isEmpty ||
+            ditemukan[(
+                  a.s('nama').trim().toLowerCase(),
+                  a.s('no_hp').trim(),
+                )]! >
+                1)
+          'Anggota #${a.n('id')}',
+      ].join(' · '),
+  };
+}
+
 Widget pilih<T>(
   String label,
   T? nilai,
   Map<T, String> opsi,
-  ValueChanged<T?> berubah,
-) => ruang(
+  ValueChanged<T?> berubah, {
+  Map<T, String> rincian = const {},
+}) => ruang(
   DropdownButtonFormField<T>(
     key: ValueKey((label, nilai)),
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
+    itemHeight: rincian.isEmpty ? kMinInteractiveDimension : null,
     decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(
           (e) => DropdownMenuItem(
             value: e.key,
-            child: Text(e.value, overflow: TextOverflow.ellipsis),
+            child: rincian.containsKey(e.key)
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.value, overflow: TextOverflow.ellipsis),
+                        Text(
+                          rincian[e.key]!,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  )
+                : Text(e.value, overflow: TextOverflow.ellipsis),
           ),
         )
         .toList(),

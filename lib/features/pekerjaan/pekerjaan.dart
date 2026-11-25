@@ -283,6 +283,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
         ? hitungDendaHarian(nilai.n('nominal'), semuaHadir)[hariAktif]
         : 0;
     final hari = hariKerja[hariAktif];
+    final rincian = rincianPemilihAnggota(widget.anggota);
     final koreksi = widget.awal?.s('status') == 'final';
     final editDraf = widget.awal?.s('status') == 'draf';
     return HalamanForm(
@@ -421,7 +422,7 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
                   key: ValueKey(a.n('id')),
                   contentPadding: EdgeInsets.zero,
                   title: Text(a.s('nama')),
-                  subtitle: Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
+                  subtitle: Text(rincian[a.n('id')]!),
                   value: peserta.containsKey(a.n('id')),
                   onChanged: (pilih) => setState(() {
                     if (pilih == true) {
@@ -612,46 +613,52 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
       );
       return true;
     },
-    isi: (context) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        BagianForm('Tanggal dan kehadiran', [
-          pilihTanggal(
-            context,
-            'Tanggal kerja',
-            tanggal,
-            (baru) {
-              if (widget.terpakai.contains(baru)) {
-                kabar(context, 'Tanggal sudah digunakan oleh hari kerja lain.');
-              } else {
-                setState(() => tanggal = baru);
-              }
-            },
-            min: widget.buku.s('tanggal_buka'),
-            max: widget.store.hariIni,
-          ),
-          const Text(
-            'Ketuk nama untuk mengganti Hadir atau Alpa. Ketuk status untuk pilihan lain.',
-          ),
-          const _LegendaKehadiran(),
-        ]),
-        BagianForm('Daftar peserta', [
-          kolom(
-            'Cari anggota',
-            '',
-            (v) => setState(() => cari = v.toLowerCase()),
-            kapital: false,
-          ),
-        ]),
-        for (final a in widget.anggota.where(
-          (a) => '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(cari),
-        ))
-          _barisAnggota(a),
-      ],
-    ),
+    isi: (context) {
+      final rincian = rincianPemilihAnggota(widget.anggota);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          BagianForm('Tanggal dan kehadiran', [
+            pilihTanggal(
+              context,
+              'Tanggal kerja',
+              tanggal,
+              (baru) {
+                if (widget.terpakai.contains(baru)) {
+                  kabar(
+                    context,
+                    'Tanggal sudah digunakan oleh hari kerja lain.',
+                  );
+                } else {
+                  setState(() => tanggal = baru);
+                }
+              },
+              min: widget.buku.s('tanggal_buka'),
+              max: widget.store.hariIni,
+            ),
+            const Text(
+              'Ketuk nama untuk mengganti Hadir atau Alpa. Ketuk status untuk pilihan lain.',
+            ),
+            const _LegendaKehadiran(),
+          ]),
+          BagianForm('Daftar peserta', [
+            kolom(
+              'Cari anggota',
+              '',
+              (v) => setState(() => cari = v.toLowerCase()),
+              kapital: false,
+            ),
+          ]),
+          for (final a in widget.anggota.where(
+            (a) => '${a.s('nama')} ${a.s('kode')}'.toLowerCase().contains(cari),
+          ))
+            _barisAnggota(a, rincian[a.n('id')]!),
+        ],
+      );
+    },
   );
 
-  Widget _barisAnggota(Baris a) {
+  Widget _barisAnggota(Baris a, String rincian) {
     final id = a.n('id');
     final status = peserta[id];
     return KartuBaris(
@@ -661,7 +668,7 @@ class _ChecklistHariKerjaState extends State<_ChecklistHariKerja> {
             : Icons.person_rounded,
       ),
       title: Text(a.s('nama')),
-      subtitle: Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
+      subtitle: Text(rincian),
       onTap: () => _pilih(
         id,
         status == Kehadiran.hadir ? Kehadiran.tidakHadir : Kehadiran.hadir,
