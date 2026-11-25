@@ -25,6 +25,12 @@ const _bagian = {
   'kegiatan': 'Kegiatan',
 };
 
+const _jenisPemasukan = {
+  'penerimaan_upah': (filter: 'Upah', label: 'Upah macul'),
+  'pembayaran_denda': (filter: 'Denda', label: 'Pembayaran denda'),
+  'pemasukan_lain': (filter: 'Lainnya', label: 'Pemasukan lain'),
+};
+
 String statusBayar(int nominal, int dibayar, int dihapus) {
   if (nominal <= dibayar + dihapus) {
     return dihapus > 0 ? 'Diselesaikan' : 'Lunas';
@@ -63,6 +69,7 @@ class _KasState extends State<Kas> {
       orElse: () => widget.buku.first,
     );
     final bukuForm = bagian == 'pinjaman' ? widget.buku.first : buku;
+    final tema = Theme.of(context);
     final bisaTambah =
         bukuForm.s('tanggal_tutup').isEmpty &&
         [
@@ -119,15 +126,18 @@ class _KasState extends State<Kas> {
                                     context,
                                   ).textTheme.labelMedium,
                                   backgroundColor: bagian == e.key
-                                      ? Theme.of(
-                                          context,
-                                        ).colorScheme.primaryContainer
+                                      ? Color.alphaBlend(
+                                          warnaArus(e.key).warna.withValues(
+                                            alpha:
+                                                tema.brightness ==
+                                                    Brightness.dark
+                                                ? .32
+                                                : .12,
+                                          ),
+                                          tema.colorScheme.surface,
+                                        )
                                       : null,
-                                  foregroundColor: bagian == e.key
-                                      ? Theme.of(
-                                          context,
-                                        ).colorScheme.onPrimaryContainer
-                                      : Theme.of(context).colorScheme.onSurface,
+                                  foregroundColor: tema.colorScheme.onSurface,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
                                   ),
@@ -196,6 +206,7 @@ class DaftarPiutang extends StatelessWidget {
         : ListView(
             children: [
               KartuBaris(
+                aksen: WarnaKartu.kas,
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
@@ -583,6 +594,7 @@ class DaftarArus extends StatefulWidget {
 }
 
 class _DaftarArusState extends State<DaftarArus> {
+  String _jenis = '';
   int? _dana;
   int? _kategori;
   String? _mulai;
@@ -594,6 +606,7 @@ class _DaftarArusState extends State<DaftarArus> {
     final t = widget.tabel;
     final pengeluaran = t == 'pengeluaran';
     final pindah = t == 'pemindahan_dana';
+    final pemasukan = t == 'pemasukan_lain';
     return DataView(
       store: widget.store,
       muat: () async => (
@@ -609,8 +622,25 @@ class _DaftarArusState extends State<DaftarArus> {
               JOIN persentase_periode f ON f.dana_id=x.dari AND f.periode_id=x.periode_id
               JOIN persentase_periode k ON k.dana_id=x.ke AND k.periode_id=x.periode_id
               WHERE x.periode_id=? ORDER BY x.tanggal DESC,x.id DESC"""
-              : 'SELECT * FROM pemasukan_lain WHERE periode_id=? ORDER BY tanggal DESC,id DESC',
-          [id],
+              : '''
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,x.nama,x.jenis keterangan,
+            'pemasukan_lain' tabel
+          FROM pemasukan_lain x WHERE x.periode_id=?
+          UNION ALL
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,p.nama,p.pemberi,
+            'penerimaan_upah'
+          FROM penerimaan_upah x JOIN pekerjaan p ON p.id=x.sumber_id WHERE x.periode_id=?
+          UNION ALL
+          SELECT x.id,x.tanggal,x.created_at,x.status,x.nominal,a.nama,$namaPekerjaanDenda,
+            'pembayaran_denda'
+          FROM pembayaran_denda x JOIN denda d ON d.id=x.sumber_id
+          JOIN anggota a ON a.id=d.anggota_id WHERE x.periode_id=?
+          ORDER BY tanggal DESC,created_at DESC,id DESC,tabel
+          ''',
+          [
+            id,
+            if (pemasukan) ...[id, id],
+          ],
         ),
         await widget.store.baca(
           'SELECT * FROM persentase_periode WHERE periode_id=? ORDER BY dana_id',
@@ -625,27 +655,48 @@ class _DaftarArusState extends State<DaftarArus> {
         final hasil = rows
             .where(
               (r) =>
+                  (_jenis.isEmpty || _jenis == r.s('tabel')) &&
                   (_dana == null || _dana == r.n('dana_id')) &&
                   (_kategori == null || _kategori == r.n('kategori_id')) &&
                   (_mulai == null || r.s('tanggal').compareTo(_mulai!) >= 0) &&
                   (_akhir == null || r.s('tanggal').compareTo(_akhir!) <= 0),
             )
             .toList();
+        final pilihBuku = pilih(
+          'Periode buku',
+          id,
+          {for (final b in widget.buku) b.n('id'): b.s('nama')},
+          (v) {
+            _mulai = null;
+            _akhir = null;
+            widget.pilihPeriode(v);
+          },
+        );
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
           children: [
-            BagianForm('Buku transaksi', [
-              pilih(
-                'Periode buku',
-                id,
-                {for (final b in widget.buku) b.n('id'): b.s('nama')},
-                (v) {
-                  _mulai = null;
-                  _akhir = null;
-                  widget.pilihPeriode(v);
-                },
+            if (pemasukan)
+              Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku)
+            else
+              BagianForm('Buku transaksi', [pilihBuku]),
+            if (pemasukan)
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final (nilai, label) in [
+                    ('', 'Semua'),
+                    for (final e in _jenisPemasukan.entries)
+                      (e.key, e.value.filter),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      labelStyle: Theme.of(context).textTheme.labelMedium,
+                      showCheckmark: false,
+                      selected: _jenis == nilai,
+                      onSelected: (_) => setState(() => _jenis = nilai),
+                    ),
+                ],
               ),
-            ]),
             if (pengeluaran)
               Card(
                 child: ExpansionTile(
@@ -700,26 +751,67 @@ class _DaftarArusState extends State<DaftarArus> {
               ),
             for (final r in hasil)
               KartuBaris(
-                aksen: warnaArus(t),
+                aksen: warnaArus(pemasukan ? r.s('tabel') : t),
                 title: Text(
                   pindah
                       ? '${r.s('dari_nama')} → ${r.s('ke_nama')}'
                       : r.s('nama'),
                 ),
-                subtitle: KeteranganBaris([
-                  tanggalTeks(r.s('tanggal')),
-                  if (pengeluaran) r.s('kategori'),
-                  if (r.s('status') == 'batal') 'Dibatalkan',
-                ]),
+                subtitle: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (pemasukan) _ChipPemasukan(r.s('tabel')),
+                    KeteranganBaris([
+                      if (r.s('keterangan').isNotEmpty) r.s('keterangan'),
+                      tanggalTeks(r.s('tanggal')),
+                      if (pengeluaran) r.s('kategori'),
+                      if (r.s('status') == 'batal') 'Dibatalkan',
+                    ]),
+                  ],
+                ),
                 trailing: Text(formatRupiah(r.n('nominal'))),
                 onTap: () => bukaHalaman(
                   context,
-                  DetailArus(store: widget.store, tabel: t, id: r.n('id')),
+                  DetailArus(
+                    store: widget.store,
+                    tabel: pemasukan ? r.s('tabel') : t,
+                    id: r.n('id'),
+                  ),
                 ),
               ),
           ],
         );
       },
+    );
+  }
+}
+
+class _ChipPemasukan extends StatelessWidget {
+  const _ChipPemasukan(this.tabel);
+  final String tabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final warna = warnaArus(tabel).warna;
+    final gelap = tema.brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          warna.withValues(alpha: gelap ? .30 : .10),
+          tema.colorScheme.surface,
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        _jenisPemasukan[tabel]!.label,
+        style: tema.textTheme.labelSmall?.copyWith(
+          color: gelap ? Color.lerp(warna, Colors.white, .65) : warna,
+        ),
+      ),
     );
   }
 }
@@ -1277,6 +1369,8 @@ class DaftarKegiatan extends StatelessWidget {
             children: [
               for (final k in rows)
                 KartuBaris(
+                  aksen: WarnaKartu.pengeluaran,
+                  ikon: Icons.event_note_rounded,
                   title: Text(k.s('nama')),
                   subtitle: Text(k.s('buku')),
                   trailing: Text(formatRupiah(k.n('total'))),

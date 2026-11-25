@@ -1327,6 +1327,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('kartu foto profil hanya menawarkan ganti dan hapus', (
+    tester,
+  ) async {
+    final foto = (await rootBundle.load(
+      'assets/kaskita.png',
+    )).buffer.asUint8List();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FormOrganisasi(store: store, awal: {'nilai': '{}', 'foto': foto}),
+      ),
+    );
+    expect(find.text('Ganti foto'), findsOneWidget);
+    expect(find.text('Hapus foto'), findsOneWidget);
+    expect(find.text('Sesuaikan foto'), findsNothing);
+
+    await tester.tap(find.text('Hapus foto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pilih foto'), findsOneWidget);
+    expect(find.text('Hapus foto'), findsNothing);
+  });
+
   testWidgets('riwayat kas membuka rincian tepat untuk setiap jenis transaksi', (
     tester,
   ) async {
@@ -1695,6 +1716,61 @@ void main() {
       expect(find.byIcon(WarnaKartu.denda.ikon), findsOneWidget);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('Kas menggabungkan dan menyaring tiga jenis pemasukan', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 1200);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final buku = await tester.runAsync(() async {
+      await siapkanMutasiKas(store);
+      final lain = (await store.baca('SELECT id FROM pemasukan_lain')).single;
+      await store.batalkan('pemasukan_lain', lain.n('id'), 'Duplikat catatan');
+      return (await store.bukuAktif())!;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Kas(store: store, buku: [buku!], bagianAwal: 'pemasukan_lain'),
+      ),
+    );
+    final upah = find.text('Upah macul');
+    final denda = find.text('Pembayaran denda');
+    final lain = find.text('Pemasukan lain');
+    await tunggu(tester, () => lain.evaluate().isNotEmpty);
+    expect(upah, findsNWidgets(2));
+    expect(denda, findsOneWidget);
+    expect(find.text('Pak Hasan'), findsNWidgets(2));
+    expect(find.text('Budi'), findsOneWidget);
+    expect(find.text('Dibatalkan'), findsOneWidget);
+    expect(tester.getTopLeft(lain).dy, lessThan(tester.getTopLeft(denda).dy));
+    expect(
+      tester.getTopLeft(denda).dy,
+      lessThan(tester.getTopLeft(upah.first).dy),
+    );
+    for (final (filter, tampil, tersembunyi, jumlah, detail) in [
+      ('Upah', upah, denda, 2, 'Penerimaan upah'),
+      ('Denda', denda, lain, 1, 'Pembayaran denda'),
+      ('Lainnya', lain, upah, 1, 'Pemasukan lain'),
+    ]) {
+      await tester.tap(find.widgetWithText(ChoiceChip, filter));
+      await tunggu(
+        tester,
+        () =>
+            tampil.evaluate().length == jumlah &&
+            tersembunyi.evaluate().isEmpty,
+      );
+      expect(tampil, findsNWidgets(jumlah));
+      expect(tersembunyi, findsNothing);
+      await tester.tap(tampil.first);
+      await tunggu(tester, () => find.byType(DetailArus).evaluate().isNotEmpty);
+      expect(find.widgetWithText(AppBar, detail), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+    expect(find.byTooltip('Tambah pemasukan lain'), findsOneWidget);
   });
 
   testWidgets('seluruh menu Kas langsung terlihat pada lebar 360 dp', (
