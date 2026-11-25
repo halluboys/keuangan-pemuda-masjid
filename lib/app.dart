@@ -18,7 +18,7 @@ class PemudaMasjidApp extends StatefulWidget {
 
 class _PemudaMasjidAppState extends State<PemudaMasjidApp> {
   final kembali = PenghalangKembali();
-  ThemeMode tema = ThemeMode.system;
+  ThemeMode tema = temaBawaan;
 
   @override
   void initState() {

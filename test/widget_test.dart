@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:pemudamasjid/app.dart';
@@ -139,16 +140,38 @@ void main() {
       'Pindah dana',
       'Kegiatan',
     ]) {
-      final pilih = find.widgetWithText(ChoiceChip, label);
+      final pilih = find.widgetWithText(OutlinedButton, label);
       expect(pilih.hitTestable(), findsOneWidget);
       expect(tester.getRect(pilih).right, lessThanOrEqualTo(360));
+      final teks = find.descendant(of: pilih, matching: find.text(label));
+      final paragraf = tester.renderObject<RenderParagraph>(teks);
+      final batas = tester.getRect(pilih);
+      for (var i = 0; i < label.length; i++) {
+        if (label[i] == ' ') continue;
+        final kotak = paragraf
+            .getBoxesForSelection(
+              TextSelection(baseOffset: i, extentOffset: i + 1),
+            )
+            .single
+            .toRect();
+        expect(batas.contains(paragraf.localToGlobal(kotak.topLeft)), isTrue);
+        expect(
+          batas.contains(paragraf.localToGlobal(kotak.bottomRight)),
+          isTrue,
+        );
+      }
     }
     expect(find.byTooltip('Tambah pengeluaran'), findsOneWidget);
   });
 
   testWidgets(
-    'pilihan tema dimulai dari sistem dan Gelap bertahan saat app dibuka kembali',
+    'Terang tetap putih saat sistem gelap dan pilihan Gelap bertahan saat dibuka kembali',
     (tester) async {
+      tester.binding.platformDispatcher.platformBrightnessTestValue =
+          Brightness.dark;
+      addTearDown(
+        tester.binding.platformDispatcher.clearPlatformBrightnessTestValue,
+      );
       await tester.runAsync(() async {
         await store.simpanOrganisasi('Pemuda Masjid', '', null);
         await store.bukaBuku(
@@ -165,10 +188,15 @@ void main() {
       );
       expect(
         tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-        ThemeMode.system,
+        ThemeMode.light,
       );
+      final beranda = tester.element(find.byTooltip('Pengaturan'));
+      expect(Theme.of(beranda).brightness, Brightness.light);
+      expect(Theme.of(beranda).scaffoldBackgroundColor, Colors.white);
+      expect(Theme.of(beranda).appBarTheme.backgroundColor, Colors.white);
       await tester.tap(find.byTooltip('Pengaturan'));
       await tunggu(tester, () => find.text('Tema').evaluate().isNotEmpty);
+      expect(find.text('Terang'), findsOneWidget);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tema'));
       await tester.pumpAndSettle();
@@ -191,6 +219,9 @@ void main() {
         tester,
         () => find.text('Pemasukan tercatat').evaluate().isNotEmpty,
       );
+      await tester.pumpAndSettle();
+      final gelap = Theme.of(tester.element(find.byTooltip('Pengaturan')));
+      expect(gelap.scaffoldBackgroundColor, const Color(0xFF1C1C1C));
     },
   );
 

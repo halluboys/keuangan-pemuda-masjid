@@ -6,8 +6,10 @@ const pilihanTema = {
   ThemeMode.dark: 'Gelap',
 };
 
+const temaBawaan = ThemeMode.light;
+
 ThemeMode bacaTema(String nilai) =>
-    ThemeMode.values.asNameMap()[nilai] ?? ThemeMode.system;
+    ThemeMode.values.asNameMap()[nilai] ?? temaBawaan;
 
 ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
   const biru = Color(0xFF365E91);
@@ -15,22 +17,32 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
   final gelap = brightness == Brightness.dark;
   final colors = gelap
       ? dasar.copyWith(
-          surface: const Color(0xFF151F2E),
-          surfaceDim: const Color(0xFF151F2E),
-          surfaceContainerLow: const Color(0xFF1B293D),
-          surfaceContainer: const Color(0xFF223148),
-          surfaceContainerHigh: const Color(0xFF2A3A53),
-          outlineVariant: const Color(0xFF3C4D67),
+          surface: const Color(0xFF1C1C1C),
+          surfaceDim: const Color(0xFF1C1C1C),
+          surfaceBright: const Color(0xFF383838),
+          surfaceContainerLowest: const Color(0xFF181818),
+          surfaceContainerLow: const Color(0xFF262626),
+          surfaceContainer: const Color(0xFF282828),
+          surfaceContainerHigh: const Color(0xFF2A2A2A),
+          surfaceContainerHighest: const Color(0xFF303030),
+          onSurface: const Color(0xFFE6E6E6),
+          onSurfaceVariant: const Color(0xFFAAAAAA),
+          outline: const Color(0xFF858585),
+          outlineVariant: const Color(0xFF383838),
+          primary: const Color(0xFF75B5FA),
+          onPrimary: const Color(0xFF102C4A),
         )
       : dasar.copyWith(
-          primary: biru,
-          primaryContainer: const Color(0xFFD8E7FB),
-          secondaryContainer: const Color(0xFFE8EFF9),
+          primary: const Color(0xFF2966A5),
+          primaryContainer: const Color(0xFFE8F2FD),
+          onPrimaryContainer: const Color(0xFF173B63),
+          secondaryContainer: const Color(0xFFE8F2FD),
+          onSecondaryContainer: const Color(0xFF173B63),
           surface: Colors.white,
           surfaceContainerLow: Colors.white,
           outlineVariant: const Color(0xFFD6E0EF),
         );
-  final latar = gelap ? colors.surface : const Color(0xFFF4F8FD);
+  final latar = colors.surface;
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: latar,
@@ -46,6 +58,18 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
         color: colors.onSurface,
       ),
     ),
+    cardTheme: gelap
+        ? null
+        : CardThemeData(
+            color: colors.surface,
+            elevation: 1,
+            shadowColor: const Color(0x1C173B63),
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: colors.outlineVariant),
+            ),
+          ),
     navigationBarTheme: NavigationBarThemeData(
       elevation: 0,
       backgroundColor: gelap ? colors.surfaceContainer : colors.surface,
@@ -60,6 +84,8 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: gelap ? null : const Color(0xFF8DC3F7),
+        foregroundColor: gelap ? null : const Color(0xFF102C4A),
         minimumSize: const Size(0, 50),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),

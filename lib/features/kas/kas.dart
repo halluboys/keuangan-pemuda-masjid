@@ -81,19 +81,34 @@ class _KasState extends State<Kas> {
                   for (final e in _bagian.entries)
                     SizedBox(
                       width: (ukuran.maxWidth - 13) / 3,
-                      child: ChoiceChip(
-                        label: Center(
+                      child: Semantics(
+                        selected: bagian == e.key,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 6,
+                            ),
+                            minimumSize: const Size(0, 44),
+                            textStyle: Theme.of(context).textTheme.labelMedium,
+                            backgroundColor: bagian == e.key
+                                ? Theme.of(context).colorScheme.primaryContainer
+                                : null,
+                            foregroundColor: bagian == e.key
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.onPrimaryContainer
+                                : Theme.of(context).colorScheme.onSurface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => setState(() => bagian = e.key),
                           child: Text(
                             e.key == 'pemasukan_lain' ? 'Pemasukan' : e.value,
                             textAlign: TextAlign.center,
                           ),
                         ),
-                        labelPadding: EdgeInsets.zero,
-                        showCheckmark: false,
-                        selected: bagian == e.key,
-                        onSelected: (_) => setState(() {
-                          bagian = e.key;
-                        }),
                       ),
                     ),
                 ],
