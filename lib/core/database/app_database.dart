@@ -136,13 +136,16 @@ class AppDatabase extends ChangeNotifier {
     Object? baru,
     String? alasan,
   }) async {
-    String? encode(Object? data) => data == null
-        ? null
-        : jsonEncode(
-            data,
-            toEncodable: (value) =>
-                value is Uint8List ? '[foto]' : value.toString(),
-          );
+    Object? tanpaFoto(Object? data) => switch (data) {
+      Uint8List() => '[foto]',
+      Map<String, Object?>() => data.map(
+        (key, value) => MapEntry(key, tanpaFoto(value)),
+      ),
+      List<Object?>() => data.map(tanpaFoto).toList(),
+      _ => data,
+    };
+    String? encode(Object? data) =>
+        data == null ? null : jsonEncode(tanpaFoto(data));
     await db.insert('log_audit', {
       'waktu': _waktu,
       'tabel': tabel,

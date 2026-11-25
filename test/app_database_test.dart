@@ -177,9 +177,19 @@ void main() {
     await db.tutupBuku(pertama, hari);
     await buka();
     final id = await db.catatKas('pengeluaran', data);
+    final audit = (await db.baca(
+      "SELECT data_baru FROM log_audit WHERE tabel='pengeluaran' AND data_id=?",
+      [id],
+    )).single;
+    expect(audit.s('data_baru'), contains('"foto":"[foto]"'));
     final path = '${dir.path}/backup.db';
     await db.cadangkan(path);
     await db.batalkan('pengeluaran', id, 'Data uji');
+    final batal = (await db.baca(
+      "SELECT data_lama,data_baru FROM log_audit WHERE tabel='pengeluaran' AND aksi='batal'",
+    )).single;
+    expect(batal.s('data_lama'), contains('"foto":"[foto]"'));
+    expect(batal.s('data_baru'), contains('"foto":"[foto]"'));
     await db.pulihkan(path);
     final restored = (await db.baca(
       'SELECT foto,status FROM pengeluaran',
