@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -90,10 +91,70 @@ pw.Widget _teksKategori(String teks, int kategori) => pw.Text(
   style: pw.TextStyle(fontSize: 8, color: PdfColor.fromInt(kategori)),
 );
 
-List<Object> _barisKategori(String label, int nilai, int kategori) => [
-  _teksKategori(label, kategori),
-  _teksKategori(_uang(nilai), kategori),
-];
+pw.Widget _kotakRingkasan(
+  String judul,
+  List<(String, String, int)> baris,
+  (String, String, int) total,
+) => pw.Container(
+  margin: const pw.EdgeInsets.only(bottom: 8),
+  decoration: pw.BoxDecoration(
+    border: pw.Border.all(color: PdfColors.grey300, width: .5),
+    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+  ),
+  child: pw.Column(
+    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+    children: [
+      pw.Padding(
+        padding: const pw.EdgeInsets.fromLTRB(9, 7, 9, 4),
+        child: pw.Text(
+          judul,
+          style: pw.TextStyle(
+            fontSize: 10,
+            fontWeight: pw.FontWeight.bold,
+            color: PdfColors.blue900,
+          ),
+        ),
+      ),
+      pw.Table(
+        columnWidths: const {
+          0: pw.FlexColumnWidth(3),
+          1: pw.FlexColumnWidth(1),
+        },
+        children: [
+          for (final (label, nilai, aksen) in baris)
+            _barisRingkasan(label, nilai, aksen),
+          _barisRingkasan(total.$1, total.$2, total.$3, tebal: true),
+        ],
+      ),
+    ],
+  ),
+);
+
+pw.TableRow _barisRingkasan(
+  String label,
+  String nilai,
+  int aksen, {
+  bool tebal = false,
+}) {
+  final gaya = pw.TextStyle(
+    fontSize: 9,
+    color: PdfColor.fromInt(aksen),
+    fontWeight: tebal ? pw.FontWeight.bold : pw.FontWeight.normal,
+  );
+  return pw.TableRow(
+    decoration: tebal ? const pw.BoxDecoration(color: PdfColors.blue50) : null,
+    children: [
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        child: pw.Text(label, style: gaya),
+      ),
+      pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+        child: pw.Text(nilai, style: gaya, textAlign: pw.TextAlign.right),
+      ),
+    ],
+  );
+}
 
 pw.Widget _warnaHadir(String label, Kehadiran status) => pw.Text(
   label,
@@ -466,6 +527,20 @@ pw.Widget _grafikDana(DataLaporan data) => pw.SizedBox(
   ),
 );
 
+@visibleForTesting
+({int diterima, int selisih}) ringkasanKasPdf(DataLaporan data) {
+  final diterima = data.filter.buku != null
+      ? data.sudahDiterima
+      : data.sudahDiterima - data.penerimaanLama;
+  final subtotal =
+      data.kasAwal +
+      data.saldoAwal +
+      diterima +
+      data.penerimaanLama -
+      data.biaya;
+  return (diterima: diterima, selisih: data.ringkas.kas - subtotal);
+}
+
 Future<BerkasPdf> buatPdfGlobal(
   DataLaporan data,
   JenisLaporan jenis, {
@@ -475,57 +550,68 @@ Future<BerkasPdf> buatPdfGlobal(
   final berkala = data.filter.buku != null;
   final isi = <pw.Widget>[];
   if (jenis == JenisLaporan.global) {
+    final piutang = data.sisaMenurutJenis;
+    final (diterima: uangDiterima, selisih: selisihKas) = ringkasanKasPdf(data);
     isi.addAll([
       _judul('Ringkasan keuangan'),
-      _tabel(
-        ['Uraian', 'Nominal'],
+      _kotakRingkasan(
+        berkala ? 'Pemasukan buku ini' : 'Pemasukan dalam rentang ini',
         [
-          _barisKategori('Saldo kas awal', data.kasAwal, WarnaKeuangan.kas),
+          ('Upah borongan', _uang(data.upah), WarnaKeuangan.upah),
+          ('Denda', _uang(data.totalDenda), WarnaKeuangan.denda),
+          ('Pemasukan lain', _uang(data.lainnya), WarnaKeuangan.pemasukan),
+        ],
+        ('Total pemasukan', _uang(data.tercatat), WarnaKeuangan.pemasukan),
+      ),
+      _kotakRingkasan(
+        'Perjalanan uang kas',
+        [
+          ('Saldo kas awal', _uang(data.kasAwal), WarnaKeuangan.kas),
           if (data.saldoAwal > 0)
-            _barisKategori(
-              'Saldo lama dari luar aplikasi',
-              data.saldoAwal,
+            ('Saldo lama', '+ ${_uang(data.saldoAwal)}', WarnaKeuangan.kas),
+          (
+            berkala
+                ? 'Uang diterima dari pemasukan buku ini'
+                : 'Uang diterima selain pelunasan lintas buku',
+            '+ ${_uang(uangDiterima)}',
+            WarnaKeuangan.pemasukan,
+          ),
+          (
+            berkala
+                ? 'Pelunasan piutang buku sebelumnya'
+                : 'Pelunasan piutang lintas buku',
+            '+ ${_uang(data.penerimaanLama)}',
+            WarnaKeuangan.pemasukan,
+          ),
+          ('Pengeluaran', '− ${_uang(data.biaya)}', WarnaKeuangan.pengeluaran),
+          if (selisihKas != 0)
+            (
+              'Selisih dengan catatan kas',
+              '${selisihKas > 0 ? '+' : '−'} ${_uang(selisihKas.abs())}',
               WarnaKeuangan.kas,
             ),
-          _barisKategori(
-            'Pemasukan tercatat (dasar alokasi)',
-            data.tercatat,
-            WarnaKeuangan.pemasukan,
-          ),
-          _barisKategori('Upah borongan', data.upah, WarnaKeuangan.upah),
-          _barisKategori(
-            'Denda dibebankan',
-            data.totalDenda,
-            WarnaKeuangan.denda,
-          ),
-          _barisKategori(
-            'Pemasukan lain',
-            data.lainnya,
-            WarnaKeuangan.pemasukan,
-          ),
-          _barisKategori(
-            berkala
-                ? 'Diterima dari pemasukan buku ini'
-                : 'Diterima selama rentang',
-            data.sudahDiterima,
-            WarnaKeuangan.pemasukan,
-          ),
-          _barisKategori(
-            berkala
-                ? 'Penerimaan piutang buku sebelumnya'
-                : 'Di antaranya penerimaan dari buku lain',
-            data.penerimaanLama,
-            WarnaKeuangan.pemasukan,
-          ),
-          for (final e in data.sisaMenurutJenis.entries)
-            _barisKategori(labelPiutang[e.key]!, e.value, _warnaPiutang(e.key)),
-          _barisKategori(
-            'Pengeluaran aktual',
-            data.biaya,
-            WarnaKeuangan.pengeluaran,
-          ),
-          _barisKategori('Uang kas nyata akhir', r.kas, WarnaKeuangan.kas),
         ],
+        ('Uang kas akhir', '= ${_uang(r.kas)}', WarnaKeuangan.kas),
+      ),
+      _kotakRingkasan(
+        'Belum diterima (piutang)',
+        [
+          for (final e in piutang.entries)
+            (
+              switch (e.key) {
+                'upah' => 'Upah belum dibayar',
+                'denda' => 'Denda belum dibayar',
+                _ => 'Piutang lain',
+              },
+              _uang(e.value),
+              _warnaPiutang(e.key),
+            ),
+        ],
+        (
+          'Total belum diterima',
+          _uang(jumlah(piutang.values)),
+          WarnaKeuangan.kas,
+        ),
       ),
       _judul('Rekap saldo dana'),
       pw.Text(
