@@ -1123,7 +1123,7 @@ class _AuditState extends State<Audit> {
       if (tabel == 'periode_buku' && data.isNotEmpty)
         'Status: ${data['tanggal_tutup'] != null || data.containsKey('kas') ? 'Ditutup' : 'Terbuka'}',
       if (data['jenis'] == 'upah') 'Jenis: Piutang pemberi kerja',
-      if (data['jenis'] == 'denda') 'Jenis: Piutang anggota',
+      if (data['jenis'] == 'denda') 'Jenis: ${labelPiutang['denda']}',
       if (tabel == 'pemasukan_lain' && data.s('jenis').isNotEmpty)
         'Kategori: ${data.s('jenis')}',
       for (final e in uang.entries)

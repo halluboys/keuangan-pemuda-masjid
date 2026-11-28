@@ -1288,6 +1288,7 @@ void main() {
       tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
     );
     const nama = 'Persatuan Pemuda Masjid untuk Kegiatan Sosial dan Lingkungan';
+    const nominal = 12345678900;
     await tester.runAsync(() async {
       await store.simpanOrganisasi(nama, '', null);
       await store.bukaBuku(
@@ -1296,6 +1297,12 @@ void main() {
         danaBawaan,
         namaDanaBawaan,
       );
+      await store.catatKas('pemasukan_lain', {
+        'nama': 'Donasi latihan',
+        'jenis': 'Donasi',
+        'nominal': nominal,
+        'tanggal': store.hariIni,
+      });
     });
     await tester.pumpWidget(PemudaMasjidApp(store: store));
     await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
@@ -1305,6 +1312,32 @@ void main() {
     );
     expect(tester.widget<Text>(find.text(nama)).maxLines, 2);
     expect(find.text('Buku kas pemuda'), findsOneWidget);
+    Rect kartuRingkasan(String label) => tester.getRect(
+      find.ancestor(of: find.text(label), matching: find.byType(Card)).first,
+    );
+    final pemasukan = kartuRingkasan('Pemasukan tercatat');
+    final kas = kartuRingkasan('Uang kas nyata');
+    final upah = kartuRingkasan('Piutang pemberi kerja');
+    final denda = kartuRingkasan('Denda anggota');
+    expect(pemasukan.top, kas.top);
+    expect(pemasukan.size, kas.size);
+    expect(pemasukan.right, lessThan(kas.left));
+    expect(upah.top, denda.top);
+    expect(upah.size, denda.size);
+    expect(upah.left, pemasukan.left);
+    expect(upah.top, greaterThan(pemasukan.bottom));
+    final angka = find.descendant(
+      of: find
+          .ancestor(
+            of: find.text('Pemasukan tercatat'),
+            matching: find.byType(Card),
+          )
+          .first,
+      matching: find.text(formatRupiah(nominal)),
+    );
+    final batasAngka = tester.getRect(angka);
+    expect(batasAngka.left, greaterThan(pemasukan.left));
+    expect(batasAngka.right, lessThan(pemasukan.right));
     final avatar = find.descendant(
       of: find.byType(FotoOrganisasi),
       matching: find.byType(Image),
@@ -1497,14 +1530,14 @@ void main() {
     await tester.pumpAndSettle();
     for (final (label, nama, lain) in [
       ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
-      ('Piutang anggota', 'Budi', 'Pak Hasan'),
+      ('Denda anggota', 'Budi', 'Pak Hasan'),
     ]) {
       final kartu = find.text(label);
       await tester.ensureVisible(kartu);
       await tester.tap(kartu);
       await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
       expect(find.text(lain), findsNothing);
-      if (label == 'Piutang anggota') {
+      if (label == 'Denda anggota') {
         final hari = find.textContaining('Hari ke-1,');
         expect(hari, findsOneWidget);
         expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
@@ -1693,7 +1726,7 @@ void main() {
                 ),
                 KartuBaris(
                   aksen: WarnaKartu.denda,
-                  title: Text('Piutang anggota'),
+                  title: Text('Denda anggota'),
                 ),
               ],
             ),

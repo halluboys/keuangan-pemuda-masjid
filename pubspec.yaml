@@ -1,7 +1,7 @@
 name: pemudamasjid
 description: "Pembukuan dan laporan keuangan Pemuda Masjid"
 publish_to: 'none'
-version: 1.4.3+9
+version: 1.4.4+10
 
 environment:
   sdk: ^3.11.0

@@ -316,8 +316,9 @@ enum WarnaKartu {
   pengeluaran(Icons.north_east_rounded, Color(WarnaKeuangan.pengeluaran)),
   upah(Icons.request_quote_rounded, Color(WarnaKeuangan.upah)),
   denda(Icons.pending_actions_rounded, Color(WarnaKeuangan.denda)),
+  piutang(Icons.receipt_long_rounded, Color(WarnaKeuangan.piutang)),
   pinjaman(Icons.handshake_outlined, Color(WarnaKeuangan.pinjaman)),
-  anggota(Icons.groups_rounded, Color(0xFF356B75));
+  anggota(Icons.groups_rounded, Color(0xFF515B69));
 
   const WarnaKartu(this.ikon, this.warna);
   final IconData ikon;
@@ -374,7 +375,6 @@ class KartuBaris extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final warna = aksen?.warna;
-    final gelap = tema.brightness == Brightness.dark;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       clipBehavior: Clip.antiAlias,
@@ -412,10 +412,7 @@ class KartuBaris extends StatelessWidget {
                     ? null
                     : DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Color.alphaBlend(
-                            warna.withValues(alpha: gelap ? 0.34 : 0.12),
-                            tema.colorScheme.surfaceContainerLow,
-                          ),
+                          color: warna,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Padding(
@@ -423,9 +420,7 @@ class KartuBaris extends StatelessWidget {
                           child: Icon(
                             ikon ?? aksen!.ikon,
                             size: 20,
-                            color: gelap
-                                ? Color.lerp(warna, Colors.white, 0.62)
-                                : warna,
+                            color: Colors.white,
                           ),
                         ),
                       )),

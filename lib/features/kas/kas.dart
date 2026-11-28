@@ -206,7 +206,7 @@ class DaftarPiutang extends StatelessWidget {
         : ListView(
             children: [
               KartuBaris(
-                aksen: WarnaKartu.kas,
+                aksen: WarnaKartu.piutang,
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
@@ -806,22 +806,16 @@ class _ChipPemasukan extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final warna = warnaArus(tabel).warna;
-    final gelap = tema.brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          warna.withValues(alpha: gelap ? .30 : .10),
-          tema.colorScheme.surface,
-        ),
+        color: warna,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         _jenisPemasukan[tabel]!.label,
-        style: tema.textTheme.labelSmall?.copyWith(
-          color: gelap ? Color.lerp(warna, Colors.white, .65) : warna,
-        ),
+        style: tema.textTheme.labelSmall?.copyWith(color: Colors.white),
       ),
     );
   }

@@ -165,8 +165,13 @@ class Dasbor extends StatelessWidget {
       final r = data.ringkas;
       final resmi = buku.s('tanggal_tutup').isNotEmpty;
       final warna = Theme.of(context).colorScheme;
-      Color warnaDana(Baris d) =>
-          Color(WarnaKeuangan.untukDana(d.n('dana_id')));
+      Color warnaDana(Baris d) {
+        final aksen = Color(WarnaKeuangan.untukDana(d.n('dana_id')));
+        return warna.brightness == Brightness.dark
+            ? Color.lerp(aksen, Colors.white, .24)!
+            : aksen;
+      }
+
       void buka(String judul, Widget isi) => bukaHalaman(
         context,
         Scaffold(
@@ -182,6 +187,47 @@ class Dasbor extends StatelessWidget {
       );
       final organisasi = (jsonDecode(profil.s('nilai')) as Map)
           .cast<String, Object?>();
+      final ringkasan = [
+        (
+          'Pemasukan tercatat',
+          formatRupiah(r.tercatat),
+          WarnaKartu.pemasukan,
+          () => buka(
+            'Pemasukan tercatat',
+            DaftarPemasukanTercatat(store: store, buku: buku),
+          ),
+        ),
+        (
+          'Uang kas nyata',
+          formatRupiah(r.kas + data.setelahTutup),
+          WarnaKartu.kas,
+          () => buka('Uang kas nyata', RiwayatKas(store: store, buku: buku)),
+        ),
+        (
+          labelPiutang['upah']!,
+          formatRupiah(data.piutang['upah']!),
+          WarnaKartu.upah,
+          () => bukaPiutang('upah'),
+        ),
+        (
+          labelPiutang['denda']!,
+          formatRupiah(data.piutang['denda']!),
+          WarnaKartu.denda,
+          () => bukaPiutang('denda'),
+        ),
+        (
+          labelPiutang['pinjaman']!,
+          formatRupiah(data.piutang['pinjaman'] ?? 0),
+          WarnaKartu.pinjaman,
+          () => bukaPiutang('pinjaman'),
+        ),
+        (
+          'Total pengeluaran',
+          formatRupiah(r.pengeluaran),
+          WarnaKartu.pengeluaran,
+          () => bukaKas('Pengeluaran'),
+        ),
+      ];
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -234,68 +280,21 @@ class Dasbor extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 6),
-          for (final (label, nilai, aksen, aksi) in [
-            (
-              'Pemasukan tercatat',
-              formatRupiah(r.tercatat),
-              WarnaKartu.pemasukan,
-              () => buka(
-                'Pemasukan tercatat',
-                DaftarPemasukanTercatat(store: store, buku: buku),
-              ),
-            ),
-            (
-              'Uang kas nyata',
-              formatRupiah(r.kas + data.setelahTutup),
-              WarnaKartu.kas,
-              () =>
-                  buka('Uang kas nyata', RiwayatKas(store: store, buku: buku)),
-            ),
-            (
-              labelPiutang['upah']!,
-              formatRupiah(data.piutang['upah']!),
-              WarnaKartu.upah,
-              () => bukaPiutang('upah'),
-            ),
-            (
-              labelPiutang['denda']!,
-              formatRupiah(data.piutang['denda']!),
-              WarnaKartu.denda,
-              () => bukaPiutang('denda'),
-            ),
-            (
-              labelPiutang['pinjaman']!,
-              formatRupiah(data.piutang['pinjaman'] ?? 0),
-              WarnaKartu.pinjaman,
-              () => bukaPiutang('pinjaman'),
-            ),
-            (
-              'Total pengeluaran',
-              formatRupiah(r.pengeluaran),
-              WarnaKartu.pengeluaran,
-              () => bukaKas('Pengeluaran'),
-            ),
-            (
-              'Anggota aktif',
-              '${data.anggota}',
-              WarnaKartu.anggota,
-              () => buka(
-                'Anggota aktif',
-                DaftarAnggota(store: store, hanyaAktif: true),
-              ),
-            ),
-          ])
-            KartuBaris(
-              aksen: aksen,
-              title: Text(label),
-              trailing: nilaiDenganPanah(nilai),
-              onTap: aksi,
-            ),
+          _GridRingkasan(ringkasan),
           if (!r.seimbang)
             const KartuBaris(
               leading: Icon(Icons.warning_rounded),
               title: Text('Saldo dana, kas, dan piutang tidak seimbang.'),
             ),
+          KartuBaris(
+            aksen: WarnaKartu.anggota,
+            title: const Text('Anggota aktif'),
+            trailing: nilaiDenganPanah('${data.anggota}'),
+            onTap: () => buka(
+              'Anggota aktif',
+              DaftarAnggota(store: store, hanyaAktif: true),
+            ),
+          ),
           const SizedBox(height: 12),
           Text('Saldo dana', style: Theme.of(context).textTheme.titleLarge),
           for (final d in data.dana)
@@ -372,6 +371,102 @@ class Dasbor extends StatelessWidget {
               ),
             ),
         ],
+      );
+    },
+  );
+}
+
+class _GridRingkasan extends StatelessWidget {
+  const _GridRingkasan(this.data);
+
+  final List<(String, String, WarnaKartu, VoidCallback)> data;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, batas) {
+      final tema = Theme.of(context);
+      final label = tema.textTheme.labelLarge!.copyWith(height: 1.2);
+      final angka = tema.textTheme.titleMedium!.copyWith(
+        fontWeight: FontWeight.bold,
+      );
+      const jarak = 8.0;
+      const isi = 10.0;
+      final lebar = (batas.maxWidth - jarak) / 2;
+      final ukuranTeks = MediaQuery.textScalerOf(context);
+      final arah = Directionality.of(context);
+      double tinggi(String teks, TextStyle gaya, double lebar) {
+        final pengukur = TextPainter(
+          text: TextSpan(text: teks, style: gaya),
+          textDirection: arah,
+          textScaler: ukuranTeks,
+        )..layout(maxWidth: lebar);
+        final hasil = pengukur.height;
+        pengukur.dispose();
+        return hasil;
+      }
+
+      final tinggiLabel = data
+          .map((r) => tinggi(r.$1, label, lebar - isi * 2))
+          .reduce((a, b) => a > b ? a : b);
+      final tinggiAngka = tinggi('0', angka, double.infinity);
+      Widget kartu((String, String, WarnaKartu, VoidCallback) ringkasan) {
+        final (judul, nilai, aksen, aksi) = ringkasan;
+        return Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: aksi,
+            child: Padding(
+              padding: const EdgeInsets.all(isi),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Ink(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: aksen.warna,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(aksen.ikon, size: 16, color: Colors.white),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 16),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    height: tinggiLabel,
+                    child: Text(judul, style: label),
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: tinggiAngka,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(nilai, maxLines: 1, style: angka),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: jarak),
+        child: Wrap(
+          spacing: jarak,
+          runSpacing: jarak,
+          children: [
+            for (final ringkasan in data)
+              SizedBox(width: lebar, child: kartu(ringkasan)),
+          ],
+        ),
       );
     },
   );
