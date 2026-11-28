@@ -167,13 +167,6 @@ class _FormAnggotaState extends State<FormAnggota> {
             const {1: 'Aktif', 0: 'Nonaktif'},
             (v) => setState(() => nilai['aktif'] = v ?? 1),
           ),
-          pilihTanggal(
-            context,
-            'Tanggal bergabung',
-            nilai.s('tanggal'),
-            (v) => setState(() => nilai['tanggal'] = v),
-            max: widget.store.hariIni,
-          ),
           kolom(
             'Catatan',
             nilai.s('catatan'),
@@ -304,7 +297,6 @@ class ProfilAnggota extends StatelessWidget {
                             a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
                           ),
                         ),
-                        Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
                         if (a.s('no_hp').isNotEmpty)
                           Text('Nomor HP: ${a.s('no_hp')}'),
                         if (a.s('alamat').isNotEmpty)
