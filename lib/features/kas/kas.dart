@@ -49,10 +49,12 @@ class Kas extends StatefulWidget {
     required this.store,
     required this.buku,
     this.bagianAwal = 'pengeluaran',
+    this.keyboardTerbuka = false,
   });
   final AppDatabase store;
   final List<Baris> buku;
   final String bagianAwal;
+  final bool keyboardTerbuka;
   @override
   State<Kas> createState() => _KasState();
 }
@@ -72,6 +74,8 @@ class _KasState extends State<Kas> {
     final tema = Theme.of(context);
     final bisaTambah =
         bukuForm.s('tanggal_tutup').isEmpty &&
+        !widget.keyboardTerbuka &&
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
         [
           'pengeluaran',
           'pemasukan_lain',
@@ -178,6 +182,7 @@ class _KasState extends State<Kas> {
               ),
             },
           ),
+          if (bisaTambah) ruangTombolTambah,
         ],
       ),
     );
@@ -206,7 +211,7 @@ class DaftarPiutang extends StatelessWidget {
         : ListView(
             children: [
               KartuBaris(
-                aksen: WarnaKartu.kas,
+                aksen: WarnaKartu.piutang,
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
@@ -227,8 +232,14 @@ class DaftarPiutang extends StatelessWidget {
                       sebabDenda(r),
                       caraHitungDenda(r),
                     ],
+                    ..._rincianSisa(
+                      r,
+                      r.s('jenis'),
+                      dibayar: r.s('jenis') == 'pinjaman'
+                          ? r.n('nominal') - r.n('sisa')
+                          : r.n('dibayar'),
+                    ),
                   ]),
-                  trailing: Text(formatRupiah(r.n('sisa'))),
                   onTap: () => bukaHalaman(
                     context,
                     r.s('jenis') == 'pinjaman'
@@ -243,6 +254,23 @@ class DaftarPiutang extends StatelessWidget {
             ],
           ),
   );
+}
+
+List<String> _rincianSisa(Baris r, String jenis, {required int dibayar}) {
+  final label = switch (jenis) {
+    'upah' => 'Total upah',
+    'denda' => 'Total denda',
+    _ => 'Total pinjaman',
+  };
+  final nominal = r.n('nominal');
+  final dihapus = r.n('dihapus');
+  final sisa = nominal - dibayar - dihapus;
+  return [
+    '$label: ${formatRupiah(nominal)}',
+    'Sudah dibayar: ${formatRupiah(dibayar)}',
+    if (dihapus > 0) 'Dihapus dari tagihan: ${formatRupiah(dihapus)}',
+    'Sisa: ${formatRupiah(sisa)}',
+  ];
 }
 
 class DaftarDenda extends StatefulWidget {
@@ -304,14 +332,12 @@ class _DaftarDendaState extends State<DaftarDenda> {
                     sebabDenda(r),
                     caraHitungDenda(r),
                     status(r),
+                    if (r.s('status') != 'batal')
+                      ..._rincianSisa(r, 'denda', dibayar: r.n('dibayar')),
                   ]),
-                  trailing: Text(
-                    formatRupiah(
-                      r.s('status') == 'batal'
-                          ? r.n('nominal')
-                          : r.n('nominal') - r.n('dibayar') - r.n('dihapus'),
-                    ),
-                  ),
+                  trailing: r.s('status') == 'batal'
+                      ? Text(formatRupiah(r.n('nominal')))
+                      : null,
                   onTap: () => bukaHalaman(
                     context,
                     DetailPiutang(
@@ -675,7 +701,7 @@ class _DaftarArusState extends State<DaftarArus> {
           },
         );
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           children: [
             if (pemasukan)
               Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku)
@@ -683,7 +709,7 @@ class _DaftarArusState extends State<DaftarArus> {
               BagianForm('Buku transaksi', [pilihBuku]),
             if (pemasukan)
               Wrap(
-                spacing: 8,
+                spacing: 4,
                 children: [
                   for (final (nilai, label) in [
                     ('', 'Semua'),
@@ -692,6 +718,7 @@ class _DaftarArusState extends State<DaftarArus> {
                   ])
                     ChoiceChip(
                       label: Text(label),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       labelStyle: Theme.of(context).textTheme.labelMedium,
                       showCheckmark: false,
                       selected: _jenis == nilai,
@@ -806,22 +833,16 @@ class _ChipPemasukan extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final warna = warnaArus(tabel).warna;
-    final gelap = tema.brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          warna.withValues(alpha: gelap ? .30 : .10),
-          tema.colorScheme.surface,
-        ),
+        color: warna,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         _jenisPemasukan[tabel]!.label,
-        style: tema.textTheme.labelSmall?.copyWith(
-          color: gelap ? Color.lerp(warna, Colors.white, .65) : warna,
-        ),
+        style: tema.textTheme.labelSmall?.copyWith(color: Colors.white),
       ),
     );
   }

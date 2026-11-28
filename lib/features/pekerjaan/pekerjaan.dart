@@ -10,9 +10,15 @@ import '../komponen.dart';
 import '../laporan/laporan.dart';
 
 class DaftarPekerjaan extends StatefulWidget {
-  const DaftarPekerjaan({super.key, required this.store, required this.buku});
+  const DaftarPekerjaan({
+    super.key,
+    required this.store,
+    required this.buku,
+    this.keyboardTerbuka = false,
+  });
   final AppDatabase store;
   final List<Baris> buku;
+  final bool keyboardTerbuka;
   @override
   State<DaftarPekerjaan> createState() => _DaftarPekerjaanState();
 }
@@ -26,8 +32,12 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
       (b) => b.n('id') == id,
       orElse: () => widget.buku.first,
     );
+    final bisaTambah =
+        b.s('tanggal_tutup').isEmpty &&
+        !widget.keyboardTerbuka &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     return Scaffold(
-      floatingActionButton: b.s('tanggal_tutup').isEmpty
+      floatingActionButton: bisaTambah
           ? FloatingActionButton(
               tooltip: 'Tambah pekerjaan',
               child: const Icon(Icons.add_rounded),
@@ -62,7 +72,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                   return daftarKosong('Belum ada pekerjaan dalam periode ini.');
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 80),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                   itemCount: hasil.length,
                   itemBuilder: (context, i) {
                     final p = hasil[i];
@@ -97,6 +107,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
               },
             ),
           ),
+          if (bisaTambah) ruangTombolTambah,
         ],
       ),
     );

@@ -683,8 +683,8 @@ pw.Widget _tabelPerDanaPdf(DataLaporan data, {required bool mutasiBuku}) {
 String _judulSaldoBawaan(String? buku) =>
     buku == null ? 'Saldo lama' : 'Sisa buku $buku';
 
-const _jenisPiutang = {
-  'denda': 'Denda anggota',
+final _jenisPiutang = {
+  'denda': labelPiutang['denda']!,
   'upah': 'Upah belum dibayar',
   'pinjaman': 'Pinjaman belum kembali',
 };
@@ -855,9 +855,9 @@ Future<BerkasPdf> buatPdfGlobal(
       (
         'Total belum diterima',
         _uang(jumlah(piutang.values)),
-        WarnaKeuangan.kas,
+        WarnaKeuangan.piutang,
       ),
-      aksen: WarnaKeuangan.upah,
+      aksen: WarnaKeuangan.piutang,
     );
     isi.addAll([
       _judul('Ringkasan keuangan'),
@@ -868,7 +868,7 @@ Future<BerkasPdf> buatPdfGlobal(
           (
             'Belum diterima (piutang)',
             '${saldo.selisih == 0 ? '+ ' : ''}${_uang(saldo.piutang)}',
-            WarnaKeuangan.upah,
+            WarnaKeuangan.piutang,
           ),
         ],
         (
@@ -946,7 +946,7 @@ Future<BerkasPdf> buatPdfGlobal(
                 [p.s('pihak'), p.s('nama'), _uang(p.n('sisa'))],
               ['Total', '', _uang(piutang[e.key] ?? 0)],
             ],
-            kategori: WarnaKeuangan.upah,
+            kategori: _warnaPiutang(e.key),
             tebalAkhir: true,
           ),
         ],
@@ -955,7 +955,7 @@ Future<BerkasPdf> buatPdfGlobal(
           style: pw.TextStyle(
             fontWeight: pw.FontWeight.bold,
             fontSize: 9,
-            color: PdfColor.fromInt(WarnaKeuangan.upah),
+            color: PdfColor.fromInt(WarnaKeuangan.piutang),
           ),
         ),
         _judul('Rincian transaksi'),
@@ -968,7 +968,7 @@ Future<BerkasPdf> buatPdfGlobal(
               [
                 _teksKategori(switch (p.s('jenis')) {
                   'upah' => 'Upah',
-                  'denda' => 'Denda',
+                  'denda' => labelPiutang['denda']!,
                   _ => 'Pinjaman',
                 }, _warnaPiutang(p.s('jenis'))),
                 p.s('pihak'),

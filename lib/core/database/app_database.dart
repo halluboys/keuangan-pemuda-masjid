@@ -25,7 +25,7 @@ Map<String, int> rekapPiutang(Iterable<Baris> piutang) {
 
 const labelPiutang = {
   'upah': 'Piutang pemberi kerja',
-  'denda': 'Piutang anggota',
+  'denda': 'Denda anggota',
   'pinjaman': 'Pinjaman belum kembali',
 };
 
@@ -861,17 +861,31 @@ class AppDatabase extends ChangeNotifier {
     List<Object?> arg = const [],
   ]) async => (await db.rawQuery(sql, arg)).single.values.single as int;
 
-  Future<int> _diselesaikan(DatabaseExecutor db, String jenis, int id) async =>
-      await _sum(
+  Future<({int dibayar, int dihapus})> _rincianPelunasan(
+    DatabaseExecutor db,
+    String jenis,
+    int id, {
+    String? hingga,
+  }) async {
+    final batas = hingga == null ? '' : ' AND tanggal<=?';
+    return (
+      dibayar: await _sum(
         db,
-        "SELECT COALESCE(SUM(nominal),0) FROM ${_penerimaan(jenis)} WHERE sumber_id=? AND status='aktif'",
-        [id],
-      ) +
-      await _sum(
+        "SELECT COALESCE(SUM(nominal),0) FROM ${_penerimaan(jenis)} WHERE sumber_id=? AND status='aktif'$batas",
+        [id, if (hingga != null) hingga],
+      ),
+      dihapus: await _sum(
         db,
-        "SELECT COALESCE(SUM(nominal),0) FROM penghapusan_piutang WHERE jenis=? AND sumber_id=? AND status='aktif'",
-        [jenis, id],
-      );
+        "SELECT COALESCE(SUM(nominal),0) FROM penghapusan_piutang WHERE jenis=? AND sumber_id=? AND status='aktif'$batas",
+        [jenis, id, if (hingga != null) hingga],
+      ),
+    );
+  }
+
+  Future<int> _diselesaikan(DatabaseExecutor db, String jenis, int id) async {
+    final (:dibayar, :dihapus) = await _rincianPelunasan(db, jenis, id);
+    return dibayar + dihapus;
+  }
 
   Future<int> sisaPiutang(String jenis, int id) async {
     final db = await _db;
@@ -1279,30 +1293,26 @@ class AppDatabase extends ChangeNotifier {
           continue;
         }
         final id = sumber.n('id');
-        final teratasi = hingga == null
-            ? await _diselesaikan(db, jenis, id)
-            : await _sum(
-                    db,
-                    "SELECT COALESCE(SUM(nominal),0) FROM ${_penerimaan(jenis)} WHERE sumber_id=? AND status='aktif' AND tanggal<=?",
-                    [id, hingga],
-                  ) +
-                  await _sum(
-                    db,
-                    "SELECT COALESCE(SUM(nominal),0) FROM penghapusan_piutang WHERE jenis=? AND sumber_id=? AND status='aktif' AND tanggal<=?",
-                    [jenis, id, hingga],
-                  );
-        final sisa = sumber.n('nominal') - teratasi;
+        final (:dibayar, :dihapus) = await _rincianPelunasan(
+          db,
+          jenis,
+          id,
+          hingga: hingga,
+        );
+        final sisa = sumber.n('nominal') - dibayar - dihapus;
         if (sisa > 0) {
           hasil.add({
             'jenis': jenis,
             'sumber_id': id,
             'pihak': sumber.s('pihak'),
             'nama': sumber.s('nama'),
+            'nominal': sumber.n('nominal'),
+            'dibayar': dibayar,
+            'dihapus': dihapus,
             'sisa': sisa,
             if (jenis == 'denda')
               for (final k in [
                 'tanggal',
-                'nominal',
                 'pemberi',
                 'upah',
                 'hari_ke',
