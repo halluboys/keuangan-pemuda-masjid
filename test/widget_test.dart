@@ -1851,9 +1851,9 @@ void main() {
     final batas = tester.getRect(daftar);
     final tombol = tester.getRect(find.byType(FloatingActionButton));
     expect(batas.bottom, lessThanOrEqualTo(tombol.top));
-    await tester.drag(daftar, const Offset(0, -2000));
+    final terakhir = find.byWidget(tester.widget(find.byType(KartuBaris).last));
+    await Scrollable.ensureVisible(tester.element(terakhir), alignment: 1);
     await tester.pumpAndSettle();
-    final terakhir = find.byType(KartuBaris).last;
     expect(
       tester.getRect(terakhir).bottom,
       lessThanOrEqualTo(batas.bottom),

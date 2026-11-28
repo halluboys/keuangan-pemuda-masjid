@@ -705,7 +705,7 @@ class _DaftarArusState extends State<DaftarArus> {
               BagianForm('Buku transaksi', [pilihBuku]),
             if (pemasukan)
               Wrap(
-                spacing: 8,
+                spacing: 4,
                 children: [
                   for (final (nilai, label) in [
                     ('', 'Semua'),
@@ -714,6 +714,7 @@ class _DaftarArusState extends State<DaftarArus> {
                   ])
                     ChoiceChip(
                       label: Text(label),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
                       labelStyle: Theme.of(context).textTheme.labelMedium,
                       showCheckmark: false,
                       selected: _jenis == nilai,
