@@ -1843,7 +1843,10 @@ void main() {
     final tabAnggota = find.widgetWithText(NavigationDestination, 'Anggota');
     await tunggu(tester, () => tabAnggota.evaluate().isNotEmpty);
     await tester.tap(tabAnggota);
-    final hasil = find.text('Budi');
+    final hasil = find.descendant(
+      of: find.byType(KartuBaris),
+      matching: find.text('Budi'),
+    );
     await tunggu(tester, () => hasil.evaluate().isNotEmpty);
     final tombol = find.byTooltip('Tambah anggota');
     expect(tombol, findsOneWidget);
@@ -1854,10 +1857,16 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 310);
     await tester.pumpAndSettle();
     expect(hasil.hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomRight(hasil).dy,
+      lessThanOrEqualTo(tester.getBottomRight(find.byType(ListView)).dy),
+    );
     expect(find.text('Ahmad'), findsNothing);
+    expect(find.text('Status anggota'), findsNothing);
     expect(tombol, findsNothing);
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
+    expect(find.text('Status anggota'), findsOneWidget);
     expect(tombol, findsOneWidget);
   });
 

@@ -27,12 +27,12 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
   var _cari = '';
   var _filter = 'semua';
 
-  bool _tampilkanTambah(BuildContext context) =>
-      !widget.keyboardTerbuka && MediaQuery.viewInsetsOf(context).bottom == 0;
+  bool _keyboardTerbuka(BuildContext context) =>
+      widget.keyboardTerbuka || MediaQuery.viewInsetsOf(context).bottom > 0;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    floatingActionButton: _tampilkanTambah(context)
+    floatingActionButton: !_keyboardTerbuka(context)
         ? FloatingActionButton(
             tooltip: 'Tambah anggota',
             onPressed: () =>
@@ -51,7 +51,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
               (v) => setState(() => _cari = v),
               hint: 'Nama atau ID anggota',
             ),
-            if (!widget.hanyaAktif)
+            if (!widget.hanyaAktif && !_keyboardTerbuka(context))
               pilih('Status anggota', _filter, const {
                 'semua': 'Semua',
                 'aktif': 'Aktif',
@@ -110,7 +110,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
             },
           ),
         ),
-        if (_tampilkanTambah(context)) ruangTombolTambah,
+        if (!_keyboardTerbuka(context)) ruangTombolTambah,
       ],
     ),
   );
