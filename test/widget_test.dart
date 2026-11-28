@@ -1751,6 +1751,39 @@ void main() {
     }
   });
 
+  testWidgets('Daftar pemasukan tidak berada di belakang tombol tambah', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    final buku = await tester.runAsync(() async {
+      await siapkanMutasiKas(store);
+      return (await store.bukuAktif())!;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Kas(store: store, buku: [buku!], bagianAwal: 'pemasukan_lain'),
+      ),
+    );
+    final daftar = find.byType(ListView);
+    await tunggu(tester, () => daftar.evaluate().isNotEmpty);
+    final batas = tester.getRect(daftar);
+    final tombol = tester.getRect(find.byType(FloatingActionButton));
+    expect(batas.bottom, lessThanOrEqualTo(tombol.top));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.text('Rp 300.000')).bottom,
+      lessThanOrEqualTo(batas.bottom),
+    );
+  });
+
   testWidgets('Kas menggabungkan dan menyaring tiga jenis pemasukan', (
     tester,
   ) async {

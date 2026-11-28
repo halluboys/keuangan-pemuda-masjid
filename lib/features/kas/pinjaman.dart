@@ -32,7 +32,7 @@ class DaftarPinjaman extends StatelessWidget {
     builder: (context, hasil) => hasil.isEmpty
         ? daftarKosong('Belum ada pinjaman yang dicatat.')
         : ListView(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
             children: [
               for (final p in hasil)
                 KartuBaris(

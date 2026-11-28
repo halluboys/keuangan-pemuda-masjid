@@ -178,6 +178,7 @@ class _KasState extends State<Kas> {
               ),
             },
           ),
+          if (bisaTambah) ruangTombolTambah,
         ],
       ),
     );
@@ -675,7 +676,7 @@ class _DaftarArusState extends State<DaftarArus> {
           },
         );
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           children: [
             if (pemasukan)
               Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku)

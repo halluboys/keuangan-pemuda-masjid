@@ -350,6 +350,8 @@ Widget nilaiDenganPanah(String nilai) => Row(
   ],
 );
 
+const ruangTombolTambah = SizedBox(height: 80);
+
 class KartuBaris extends StatelessWidget {
   const KartuBaris({
     super.key,

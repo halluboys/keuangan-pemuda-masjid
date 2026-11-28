@@ -26,8 +26,9 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
       (b) => b.n('id') == id,
       orElse: () => widget.buku.first,
     );
+    final bisaTambah = b.s('tanggal_tutup').isEmpty;
     return Scaffold(
-      floatingActionButton: b.s('tanggal_tutup').isEmpty
+      floatingActionButton: bisaTambah
           ? FloatingActionButton(
               tooltip: 'Tambah pekerjaan',
               child: const Icon(Icons.add_rounded),
@@ -62,7 +63,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                   return daftarKosong('Belum ada pekerjaan dalam periode ini.');
                 }
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 80),
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                   itemCount: hasil.length,
                   itemBuilder: (context, i) {
                     final p = hasil[i];
@@ -97,6 +98,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
               },
             ),
           ),
+          if (bisaTambah) ruangTombolTambah,
         ],
       ),
     );

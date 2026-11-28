@@ -75,7 +75,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
               return hasil.isEmpty
                   ? daftarKosong('Tidak ada anggota yang sesuai.')
                   : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 80),
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                       itemCount: hasil.length,
                       itemBuilder: (context, i) {
                         final a = hasil[i];
@@ -102,6 +102,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
             },
           ),
         ),
+        ruangTombolTambah,
       ],
     ),
   );
