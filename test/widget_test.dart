@@ -1775,11 +1775,11 @@ void main() {
     final batas = tester.getRect(daftar);
     final tombol = tester.getRect(find.byType(FloatingActionButton));
     expect(batas.bottom, lessThanOrEqualTo(tombol.top));
-    final scroll = tester.state<ScrollableState>(find.byType(Scrollable).first);
-    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.drag(daftar, const Offset(0, -2000));
     await tester.pumpAndSettle();
+    final terakhir = find.byType(KartuBaris).last;
     expect(
-      tester.getRect(find.text('Rp 300.000')).bottom,
+      tester.getRect(terakhir).bottom,
       lessThanOrEqualTo(batas.bottom),
     );
   });
