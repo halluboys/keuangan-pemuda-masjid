@@ -13,6 +13,7 @@ import 'anggota/anggota.dart';
 import 'kas/kas.dart';
 import 'komponen.dart';
 import 'laporan/laporan.dart';
+import 'panduan.dart';
 import 'pekerjaan/pekerjaan.dart';
 import 'pengaturan/pengaturan.dart';
 import 'riwayat_dasbor.dart';
@@ -49,22 +50,31 @@ class _BerandaState extends State<Beranda> {
           if (!didPop && _tab != 0) setState(() => _tab = 0);
         },
         child: Scaffold(
-          appBar: AppBar(
-            title: Text(
-              ['KasKita', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
-            ),
-            actions: [
-              if (_tab == 0)
-                IconButton(
-                  tooltip: 'Pengaturan',
-                  icon: const Icon(Icons.settings_rounded),
-                  onPressed: () => bukaHalaman(
-                    context,
-                    Pengaturan(store: db, pin: widget.pin),
+          appBar: _tab == 3
+              ? null
+              : AppBar(
+                  title: Text(
+                    ['KasKita', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
                   ),
+                  actions: [
+                    if (_tab == 0)
+                      IconButton(
+                        tooltip: 'Panduan singkat',
+                        icon: const Icon(Icons.help_outline_rounded),
+                        onPressed: () =>
+                            bukaHalaman(context, const PanduanSingkat()),
+                      ),
+                    if (_tab == 0)
+                      IconButton(
+                        tooltip: 'Pengaturan',
+                        icon: const Icon(Icons.settings_rounded),
+                        onPressed: () => bukaHalaman(
+                          context,
+                          Pengaturan(store: db, pin: widget.pin),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          ),
           body: switch (_tab) {
             1 => DaftarAnggota(store: db, keyboardTerbuka: keyboardTerbuka),
             2 => DaftarPekerjaan(
@@ -184,8 +194,6 @@ class Dasbor extends StatelessWidget {
           body: isi,
         ),
       );
-      void bukaKas(String judul) =>
-          buka(judul, Kas(store: store, buku: [buku]));
       void bukaPiutang(String jenis) => buka(
         labelPiutang[jenis]!,
         DaftarPiutang(store: store, periode: buku.n('id'), jenis: jenis),
@@ -230,7 +238,10 @@ class Dasbor extends StatelessWidget {
           'Total pengeluaran',
           formatRupiah(r.pengeluaran),
           WarnaKartu.pengeluaran,
-          () => bukaKas('Pengeluaran'),
+          () => bukaHalaman(
+            context,
+            Kas(store: store, buku: [buku], judul: 'Pengeluaran'),
+          ),
         ),
       ];
       return ListView(
@@ -390,9 +401,13 @@ class _GridRingkasan extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, batas) {
       final tema = Theme.of(context);
-      final label = tema.textTheme.labelLarge!.copyWith(height: 1.2);
+      final label = tema.textTheme.labelLarge!.copyWith(
+        height: 1.2,
+        color: Colors.white,
+      );
       final angka = tema.textTheme.titleMedium!.copyWith(
         fontWeight: FontWeight.bold,
+        color: Colors.white,
       );
       const jarak = 8.0;
       const isi = 10.0;
@@ -417,6 +432,8 @@ class _GridRingkasan extends StatelessWidget {
       Widget kartu((String, String, WarnaKartu, VoidCallback) ringkasan) {
         final (judul, nilai, aksen, aksi) = ringkasan;
         return Card(
+          color: aksen.warna,
+          surfaceTintColor: Colors.transparent,
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -430,15 +447,12 @@ class _GridRingkasan extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Ink(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: aksen.warna,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(aksen.ikon, size: 16, color: Colors.white),
+                      Icon(aksen.ikon, size: 20, color: Colors.white),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: Colors.white,
                       ),
-                      const Icon(Icons.chevron_right_rounded, size: 16),
                     ],
                   ),
                   const SizedBox(height: 6),

@@ -375,8 +375,26 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
         .toList();
   } else {
     anggota = await store.baca(
-      'SELECT * FROM anggota WHERE tanggal<=? ORDER BY nama COLLATE NOCASE',
-      [f.sampai],
+      '''
+      SELECT a.* FROM anggota a
+      WHERE a.tanggal<=?
+        OR EXISTS (
+          SELECT 1 FROM peserta_pekerjaan s
+          JOIN pekerjaan p ON p.id=s.pekerjaan_id
+          WHERE s.anggota_id=a.id AND s.tanggal<=? AND p.status='final'
+        )
+        OR EXISTS (
+          SELECT 1 FROM denda d
+          WHERE d.anggota_id=a.id AND d.tanggal<=? AND d.status='aktif'
+        )
+        OR EXISTS (
+          SELECT 1 FROM pembayaran_denda x
+          JOIN denda d ON d.id=x.sumber_id
+          WHERE d.anggota_id=a.id AND x.tanggal<=? AND x.status='aktif'
+        )
+      ORDER BY a.nama COLLATE NOCASE
+      ''',
+      [f.sampai, f.sampai, f.sampai, f.sampai],
     );
   }
   var sudahDiterima = jumlah(lainnya.map((r) => r.n('nominal')));
