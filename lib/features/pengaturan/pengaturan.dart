@@ -1104,7 +1104,8 @@ class _AuditState extends State<Audit> {
       for (final e in teks.entries)
         if (data.s(e.key).isNotEmpty) '${e.value}: ${data.s(e.key)}',
       for (final e in tanggal.entries)
-        if (data.s(e.key).isNotEmpty)
+        if (!(tabel == 'anggota' && e.key == 'tanggal') &&
+            data.s(e.key).isNotEmpty)
           '${e.value}: ${tanggalTeks(data.s(e.key))}',
       if (data.s('dibatalkan_at').isNotEmpty)
         'Waktu dibatalkan: ${waktuTeks(data.s('dibatalkan_at'))}',

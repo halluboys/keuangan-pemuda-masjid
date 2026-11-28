@@ -1561,9 +1561,20 @@ void main() {
         await tester.tap(lihat);
         final tagih = find.text('Tagih denda');
         await tunggu(tester, () => tagih.evaluate().isNotEmpty);
+        expect(find.textContaining('Bergabung'), findsNothing);
         expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
         expect(find.widgetWithText(Tab, 'Denda'), findsOneWidget);
         final tagihButton = find.widgetWithText(FilledButton, 'Tagih denda');
+        final konteksTagih = tester.element(tagihButton);
+        final gayaTagih = tester.widget<FilledButton>(tagihButton).style;
+        expect(
+          gayaTagih?.backgroundColor?.resolve({}) ??
+              FilledButtonTheme.of(konteksTagih)
+                  .style
+                  ?.backgroundColor
+                  ?.resolve({}),
+          Theme.of(konteksTagih).colorScheme.primary,
+        );
         final lebarTagih = tester.getRect(tagihButton);
         for (final label in ['Unduh PDF', 'Bagikan ke WhatsApp']) {
           final aksi = tester.getRect(find.widgetWithText(OutlinedButton, label));
