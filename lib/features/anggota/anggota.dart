@@ -14,9 +14,11 @@ class DaftarAnggota extends StatefulWidget {
     super.key,
     required this.store,
     this.hanyaAktif = false,
+    this.keyboardTerbuka = false,
   });
   final AppDatabase store;
   final bool hanyaAktif;
+  final bool keyboardTerbuka;
   @override
   State<DaftarAnggota> createState() => _DaftarAnggotaState();
 }
@@ -25,13 +27,19 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
   var _cari = '';
   var _filter = 'semua';
 
+  bool _tampilkanTambah(BuildContext context) =>
+      !widget.keyboardTerbuka && MediaQuery.viewInsetsOf(context).bottom == 0;
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    floatingActionButton: FloatingActionButton(
-      tooltip: 'Tambah anggota',
-      onPressed: () => bukaHalaman(context, FormAnggota(store: widget.store)),
-      child: const Icon(Icons.person_add_rounded),
-    ),
+    floatingActionButton: _tampilkanTambah(context)
+        ? FloatingActionButton(
+            tooltip: 'Tambah anggota',
+            onPressed: () =>
+                bukaHalaman(context, FormAnggota(store: widget.store)),
+            child: const Icon(Icons.person_add_rounded),
+          )
+        : null,
     body: Column(
       children: [
         Padding(
@@ -102,7 +110,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
             },
           ),
         ),
-        ruangTombolTambah,
+        if (_tampilkanTambah(context)) ruangTombolTambah,
       ],
     ),
   );

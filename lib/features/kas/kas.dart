@@ -49,10 +49,12 @@ class Kas extends StatefulWidget {
     required this.store,
     required this.buku,
     this.bagianAwal = 'pengeluaran',
+    this.keyboardTerbuka = false,
   });
   final AppDatabase store;
   final List<Baris> buku;
   final String bagianAwal;
+  final bool keyboardTerbuka;
   @override
   State<Kas> createState() => _KasState();
 }
@@ -72,6 +74,8 @@ class _KasState extends State<Kas> {
     final tema = Theme.of(context);
     final bisaTambah =
         bukuForm.s('tanggal_tutup').isEmpty &&
+        !widget.keyboardTerbuka &&
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
         [
           'pengeluaran',
           'pemasukan_lain',

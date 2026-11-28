@@ -10,9 +10,15 @@ import '../komponen.dart';
 import '../laporan/laporan.dart';
 
 class DaftarPekerjaan extends StatefulWidget {
-  const DaftarPekerjaan({super.key, required this.store, required this.buku});
+  const DaftarPekerjaan({
+    super.key,
+    required this.store,
+    required this.buku,
+    this.keyboardTerbuka = false,
+  });
   final AppDatabase store;
   final List<Baris> buku;
+  final bool keyboardTerbuka;
   @override
   State<DaftarPekerjaan> createState() => _DaftarPekerjaanState();
 }
@@ -26,7 +32,10 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
       (b) => b.n('id') == id,
       orElse: () => widget.buku.first,
     );
-    final bisaTambah = b.s('tanggal_tutup').isEmpty;
+    final bisaTambah =
+        b.s('tanggal_tutup').isEmpty &&
+        !widget.keyboardTerbuka &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     return Scaffold(
       floatingActionButton: bisaTambah
           ? FloatingActionButton(

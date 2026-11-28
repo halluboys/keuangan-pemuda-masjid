@@ -1827,6 +1827,40 @@ void main() {
     }
   });
 
+  testWidgets('Pencarian anggota tetap terlihat saat keyboard terbuka', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(() => siapkanMutasiKas(store));
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    final tabAnggota = find.widgetWithText(NavigationDestination, 'Anggota');
+    await tunggu(tester, () => tabAnggota.evaluate().isNotEmpty);
+    await tester.tap(tabAnggota);
+    final hasil = find.text('Budi');
+    await tunggu(tester, () => hasil.evaluate().isNotEmpty);
+    final tombol = find.byTooltip('Tambah anggota');
+    expect(tombol, findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Cari anggota'),
+      'Budi',
+    );
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    expect(hasil.hitTestable(), findsOneWidget);
+    expect(find.text('Ahmad'), findsNothing);
+    expect(tombol, findsNothing);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tombol, findsOneWidget);
+  });
+
   testWidgets('Daftar pemasukan tidak berada di belakang tombol tambah', (
     tester,
   ) async {

@@ -42,6 +42,7 @@ class _BerandaState extends State<Beranda> {
       if (profil.isEmpty || buku.isEmpty) {
         return Penyiapan(store: db, organisasiAda: profil.isNotEmpty);
       }
+      final keyboardTerbuka = MediaQuery.viewInsetsOf(context).bottom > 0;
       return PopScope(
         canPop: _tab == 0,
         onPopInvokedWithResult: (didPop, _) {
@@ -65,9 +66,13 @@ class _BerandaState extends State<Beranda> {
             ],
           ),
           body: switch (_tab) {
-            1 => DaftarAnggota(store: db),
-            2 => DaftarPekerjaan(store: db, buku: buku),
-            3 => Kas(store: db, buku: buku),
+            1 => DaftarAnggota(store: db, keyboardTerbuka: keyboardTerbuka),
+            2 => DaftarPekerjaan(
+              store: db,
+              buku: buku,
+              keyboardTerbuka: keyboardTerbuka,
+            ),
+            3 => Kas(store: db, buku: buku, keyboardTerbuka: keyboardTerbuka),
             4 => Laporan(store: db, buku: buku),
             _ => Dasbor(store: db, buku: buku.first, profil: profil.single),
           },
