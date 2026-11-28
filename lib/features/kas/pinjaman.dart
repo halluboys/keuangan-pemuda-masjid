@@ -36,7 +36,6 @@ class DaftarPinjaman extends StatelessWidget {
             children: [
               for (final p in hasil)
                 KartuBaris(
-                  warnaPenuh: true,
                   aksen: WarnaKartu.pinjaman,
                   title: Text(p.s('nama')),
                   subtitle: KeteranganBaris([
@@ -212,7 +211,6 @@ class DetailPinjaman extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             KartuBaris(
-              warnaPenuh: true,
               aksen: WarnaKartu.pinjaman,
               title: Text(p.s('nama')),
               subtitle: Text(
@@ -257,7 +255,6 @@ class DetailPinjaman extends StatelessWidget {
               BagianForm('Riwayat pengembalian', [
                 for (final c in cicilan)
                   KartuBaris(
-                    warnaPenuh: true,
                     aksen: WarnaKartu.pemasukan,
                     title: Text(tanggalTeks(c.s('tanggal'))),
                     subtitle: c.s('status') == 'batal'
