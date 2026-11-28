@@ -302,13 +302,32 @@ void main() {
         'aktif': 1,
         'tanggal': store.hariIni,
       });
+      final belumTercatat = await store.simpanAnggota({
+        'nama': 'Citra',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      final lamaTanpaAktivitas = await store.simpanAnggota({
+        'nama': 'Dewi',
+        'aktif': 0,
+        'tanggal': akhir,
+      });
       await store.simpanPekerjaan(
         {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 100000},
         {akhir: {hadir: Kehadiran.hadir, baru: Kehadiran.tidakHadir}},
         finalkan: true,
       );
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih masjid', 'pemberi': 'Pak Hasan', 'nominal': 100000},
+        {store.hariIni: {belumTercatat: Kehadiran.hadir}},
+        finalkan: true,
+      );
       final data = await muatLaporan(store, filter);
-      expect(data.anggota.map((a) => a.n('id')), contains(baru));
+      expect(data.anggota.map((a) => a.n('id')), [
+        hadir,
+        baru,
+        lamaTanpaAktivitas,
+      ]);
       expect(data.rekapDendaAnggota(baru).sisa, 100000);
       expect(await riwayatAnggota(store, baru, filter), hasLength(1));
     });
@@ -325,8 +344,16 @@ void main() {
     await tunggu(tester, () => unduh.evaluate().isNotEmpty);
     await tester.ensureVisible(unduh);
     await tester.tap(unduh);
-    await tunggu(tester, () => unduhan.length == 2);
-    expect(unduhan, ['Laporan Ali Bulan lalu.pdf', 'Laporan Budi Bulan lalu.pdf']);
+    await tunggu(
+      tester,
+      () =>
+          find.textContaining('PDF tersimpan di Download').evaluate().isNotEmpty,
+    );
+    expect(unduhan, [
+      'Laporan Ali Bulan lalu.pdf',
+      'Laporan Budi Bulan lalu.pdf',
+      'Laporan Dewi Bulan lalu.pdf',
+    ]);
   });
 
   testWidgets('bagi saldo lama mengisi kolom dana yang masih dapat diedit', (
