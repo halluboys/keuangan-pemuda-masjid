@@ -84,7 +84,9 @@ void main() {
     }
 
     await tester.pumpWidget(app(Kas(store: store, buku: [buku])));
-    await tester.tap(find.text('Pinjaman'));
+    await tester.tap(find.text('Uang keluar'));
+    await tester.pump();
+    await tester.tap(find.text('Pinjaman diberikan'));
     await tester.pump();
     await tester.tap(find.byTooltip('Tambah pinjaman'));
     await tunggu(tester, () => find.text('Sumber dana').evaluate().isNotEmpty);
@@ -113,7 +115,10 @@ void main() {
       tester,
       () => find.text('Belum dibayar').evaluate().isNotEmpty,
     );
-    await tester.tap(find.text('Piutang'));
+    await tester.tap(find.text('Uang belum masuk'));
+    final pinjaman = find.widgetWithText(ListTile, 'Pinjaman belum kembali');
+    await tunggu(tester, () => pinjaman.evaluate().isNotEmpty);
+    await tester.tap(pinjaman);
     await tunggu(
       tester,
       () => find.text('Total belum masuk kas').evaluate().isNotEmpty,

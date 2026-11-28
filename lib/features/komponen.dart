@@ -364,6 +364,7 @@ class KartuBaris extends StatelessWidget {
     this.isThreeLine = false,
     this.aksen,
     this.ikon,
+    this.warnaPenuh = false,
   });
 
   final Widget title;
@@ -372,12 +373,16 @@ class KartuBaris extends StatelessWidget {
   final bool enabled, isThreeLine;
   final WarnaKartu? aksen;
   final IconData? ikon;
+  final bool warnaPenuh;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final warna = aksen?.warna;
+    final latar = warnaPenuh ? warna : null;
     return Card(
+      color: latar,
+      surfaceTintColor: latar == null ? null : Colors.transparent,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -392,6 +397,8 @@ class KartuBaris extends StatelessWidget {
               vertical: 4,
             ),
             horizontalTitleGap: 10,
+            textColor: latar == null ? null : Colors.white,
+            iconColor: latar == null ? null : Colors.white,
             title: title,
             titleTextStyle: tema.textTheme.titleMedium,
             subtitle: susun
@@ -414,7 +421,7 @@ class KartuBaris extends StatelessWidget {
                     ? null
                     : DecoratedBox(
                         decoration: BoxDecoration(
-                          color: warna,
+                          color: latar == null ? warna : Colors.transparent,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Padding(

@@ -1179,7 +1179,7 @@ void main() {
         home: Kas(store: store, buku: [buku]),
       ),
     );
-    await tester.tap(find.text('Pinjaman'));
+    await tester.tap(find.text('Pinjaman diberikan'));
     await tester.pump();
     await tester.tap(find.byTooltip('Tambah pinjaman'));
     await tunggu(tester, () => find.text('Sumber dana').evaluate().isNotEmpty);
@@ -1226,7 +1226,10 @@ void main() {
       tester,
       () => find.text('Belum dibayar').evaluate().isNotEmpty,
     );
-    await tester.tap(find.text('Piutang'));
+    await tester.tap(find.text('Uang belum masuk'));
+    final kategori = find.text('Pinjaman belum kembali');
+    await tunggu(tester, () => kategori.evaluate().isNotEmpty);
+    await tester.tap(kategori);
     await tunggu(
       tester,
       () => find.text('Total belum masuk kas').evaluate().isNotEmpty,
@@ -1318,7 +1321,7 @@ void main() {
     final pemasukan = kartuRingkasan('Pemasukan tercatat');
     final kas = kartuRingkasan('Uang kas nyata');
     final upah = kartuRingkasan('Piutang pemberi kerja');
-    final denda = kartuRingkasan('Denda anggota');
+    final denda = kartuRingkasan('Denda belum dibayar');
     expect(pemasukan.top, kas.top);
     expect(pemasukan.size, kas.size);
     expect(pemasukan.right, lessThan(kas.left));
@@ -1530,14 +1533,14 @@ void main() {
     await tester.pumpAndSettle();
     for (final (label, nama, lain) in [
       ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
-      ('Denda anggota', 'Budi', 'Pak Hasan'),
+      ('Denda belum dibayar', 'Budi', 'Pak Hasan'),
     ]) {
       final kartu = find.text(label);
       await tester.ensureVisible(kartu);
       await tester.tap(kartu);
       await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
       expect(find.text(lain), findsNothing);
-      if (label == 'Denda anggota') {
+      if (label == 'Denda belum dibayar') {
         final hari = find.textContaining('Hari ke-1,');
         expect(hari, findsOneWidget);
         expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
@@ -1559,6 +1562,7 @@ void main() {
         final tagih = find.text('Tagih denda');
         await tunggu(tester, () => tagih.evaluate().isNotEmpty);
         expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
+        expect(find.widgetWithText(Tab, 'Denda'), findsOneWidget);
         await tester.ensureVisible(tagih);
         await tester.pumpAndSettle();
         await tester.tap(tagih);
@@ -1720,6 +1724,7 @@ void main() {
               children: const [
                 KartuBaris(
                   aksen: WarnaKartu.upah,
+                  warnaPenuh: true,
                   title: Text(judul),
                   subtitle: Text(rincian),
                   trailing: Text(jumlah),
@@ -1747,8 +1752,50 @@ void main() {
       expect(batasKartu(kartu.last).top - rect.bottom, 8);
       expect(find.byIcon(WarnaKartu.upah.ikon), findsOneWidget);
       expect(find.byIcon(WarnaKartu.denda.ikon), findsOneWidget);
+      expect(tester.widget<Card>(kartu.first).color, WarnaKartu.upah.warna);
+      for (final isi in [judul, rincian, jumlah]) {
+        expect(
+          DefaultTextStyle.of(tester.element(find.text(isi))).style.color,
+          Colors.white,
+        );
+      }
+      for (final kategori in WarnaKartu.values) {
+        expect(
+          1.05 / (kategori.warna.computeLuminance() + 0.05),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('Panduan singkat dibuka dari Beranda dan Pengaturan', (
+    tester,
+  ) async {
+    await tester.runAsync(() => siapkanMutasiKas(store));
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    final bantuan = find.byTooltip('Panduan singkat');
+    await tunggu(tester, () => bantuan.evaluate().isNotEmpty);
+    await tester.tap(bantuan);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Panduan singkat'), findsOneWidget);
+    expect(find.text('1. Buka buku'), findsOneWidget);
+    final cadangan = find.text('6. Simpan cadangan');
+    await tester.scrollUntilVisible(cadangan, 240);
+    await Scrollable.ensureVisible(tester.element(cadangan), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(cadangan.hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tunggu(
+      tester,
+      () => find.byTooltip('Pengaturan').hitTestable().evaluate().isNotEmpty,
+    );
+    await tester.tap(find.byTooltip('Pengaturan'));
+    final panduan = find.widgetWithText(ListTile, 'Panduan singkat');
+    await tunggu(tester, () => panduan.evaluate().isNotEmpty);
+    await tester.tap(panduan);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Panduan singkat'), findsOneWidget);
   });
 
   testWidgets('Kartu piutang membedakan nilai awal, pembayaran dan sisa', (
@@ -2057,14 +2104,7 @@ void main() {
       tester,
       () => find.text('Belum ada transaksi yang sesuai.').evaluate().isNotEmpty,
     );
-    for (final label in [
-      'Pengeluaran',
-      'Denda',
-      'Piutang',
-      'Pemasukan',
-      'Pindah dana',
-      'Kegiatan',
-    ]) {
+    for (final label in ['Uang masuk', 'Uang keluar', 'Uang belum masuk']) {
       final pilih = find.widgetWithText(OutlinedButton, label);
       expect(pilih.hitTestable(), findsOneWidget);
       expect(tester.getRect(pilih).right, lessThanOrEqualTo(360));
@@ -2093,6 +2133,11 @@ void main() {
       }
     }
     expect(find.byTooltip('Tambah pengeluaran'), findsOneWidget);
+    await tester.tap(find.byTooltip('Menu Kas lainnya'));
+    await tester.pumpAndSettle();
+    for (final label in ['Pindah dana', 'Kegiatan', 'Riwayat denda']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
   });
 
   testWidgets(

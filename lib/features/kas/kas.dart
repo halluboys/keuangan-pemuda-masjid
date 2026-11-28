@@ -17,12 +17,21 @@ part 'pinjaman.dart';
 
 const _bagian = {
   'pengeluaran': 'Pengeluaran',
-  'denda': 'Denda',
-  'piutang': 'Piutang',
-  'pinjaman': 'Pinjaman',
+  'pinjaman': 'Pinjaman diberikan',
   'pemasukan_lain': 'Pemasukan lain',
+  ..._menuLain,
+};
+
+const _menuLain = {
   'pemindahan_dana': 'Pindah dana',
   'kegiatan': 'Kegiatan',
+  'denda': 'Riwayat denda',
+};
+
+final _kategoriBelumMasuk = {
+  'denda': labelPiutang['denda']!,
+  'upah': 'Upah belum dibayar pemberi kerja',
+  'pinjaman': 'Pinjaman belum kembali',
 };
 
 const _jenisPemasukan = {
@@ -71,7 +80,30 @@ class _KasState extends State<Kas> {
       orElse: () => widget.buku.first,
     );
     final bukuForm = bagian == 'pinjaman' ? widget.buku.first : buku;
-    final tema = Theme.of(context);
+    final grup = switch (bagian) {
+      'pemasukan_lain' => 'masuk',
+      'pengeluaran' || 'pinjaman' => 'keluar',
+      'piutang' => 'belum',
+      _ => 'lain',
+    };
+    Widget tombolGrup(String id, String label, String awal) => Expanded(
+      child: Semantics(
+        selected: grup == id,
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            backgroundColor: grup == id
+                ? Theme.of(context).colorScheme.secondaryContainer
+                : null,
+          ),
+          onPressed: () => setState(() => bagian = awal),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(label, textAlign: TextAlign.center),
+          ),
+        ),
+      ),
+    );
     final bisaTambah =
         bukuForm.s('tanggal_tutup').isEmpty &&
         !widget.keyboardTerbuka &&
@@ -85,7 +117,9 @@ class _KasState extends State<Kas> {
     return Scaffold(
       floatingActionButton: bisaTambah
           ? FloatingActionButton(
-              tooltip: 'Tambah ${_bagian[bagian]!.toLowerCase()}',
+              tooltip: bagian == 'pinjaman'
+                  ? 'Tambah pinjaman'
+                  : 'Tambah ${_bagian[bagian]!.toLowerCase()}',
               child: const Icon(Icons.add_rounded),
               onPressed: () => bukaHalaman(
                 context,
@@ -98,78 +132,50 @@ class _KasState extends State<Kas> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: LayoutBuilder(
-                  builder: (context, ukuran) {
-                    final kolom =
-                        ukuran.maxWidth <
-                            MediaQuery.textScalerOf(context).scale(252)
-                        ? 2
-                        : 3;
-                    return Wrap(
-                      spacing: 6,
-                      runSpacing: 2,
-                      children: [
-                        for (final e in _bagian.entries)
-                          SizedBox(
-                            width:
-                                (ukuran.maxWidth - 6 * (kolom - 1) - 1) / kolom,
-                            child: Semantics(
-                              selected: bagian == e.key,
-                              child: OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 6,
-                                  ),
-                                  minimumSize: const Size(0, 44),
-                                  textStyle: Theme.of(
-                                    context,
-                                  ).textTheme.labelMedium,
-                                  backgroundColor: bagian == e.key
-                                      ? Color.alphaBlend(
-                                          warnaArus(e.key).warna.withValues(
-                                            alpha:
-                                                tema.brightness ==
-                                                    Brightness.dark
-                                                ? .32
-                                                : .12,
-                                          ),
-                                          tema.colorScheme.surface,
-                                        )
-                                      : null,
-                                  foregroundColor: tema.colorScheme.onSurface,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                                onPressed: () => setState(() => bagian = e.key),
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    e.key == 'pemasukan_lain'
-                                        ? 'Pemasukan'
-                                        : e.value,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    tombolGrup('masuk', 'Uang masuk', 'pemasukan_lain'),
+                    const SizedBox(width: 8),
+                    tombolGrup('keluar', 'Uang keluar', 'pengeluaran'),
+                  ],
                 ),
-              ),
+                Row(
+                  children: [
+                    tombolGrup('belum', 'Uang belum masuk', 'piutang'),
+                    PopupMenuButton<String>(
+                      tooltip: 'Menu Kas lainnya',
+                      onSelected: (v) => setState(() => bagian = v),
+                      itemBuilder: (context) => [
+                        for (final e in _menuLain.entries)
+                          PopupMenuItem(value: e.key, child: Text(e.value)),
+                      ],
+                    ),
+                  ],
+                ),
+                if (grup == 'keluar')
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final id in ['pengeluaran', 'pinjaman'])
+                        ChoiceChip(
+                          label: Text(_bagian[id]!),
+                          showCheckmark: false,
+                          selected: bagian == id,
+                          onSelected: (_) => setState(() => bagian = id),
+                        ),
+                    ],
+                  ),
+                if (grup == 'lain') Text(_menuLain[bagian]!),
+              ],
             ),
           ),
           Expanded(
             child: switch (bagian) {
               'denda' => DaftarDenda(store: db),
-              'piutang' => DaftarPiutang(store: db),
+              'piutang' => _DaftarKategoriPiutang(store: db),
               'pinjaman' => DaftarPinjaman(store: db),
               'kegiatan' => DaftarKegiatan(store: db, buku: widget.buku),
               _ => DaftarArus(
@@ -187,6 +193,45 @@ class _KasState extends State<Kas> {
       ),
     );
   }
+}
+
+class _DaftarKategoriPiutang extends StatelessWidget {
+  const _DaftarKategoriPiutang({required this.store});
+
+  final AppDatabase store;
+
+  @override
+  Widget build(BuildContext context) => DataView(
+    store: store,
+    muat: store.piutang,
+    builder: (context, data) => ListView(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      children: [
+        for (final e in _kategoriBelumMasuk.entries)
+          KartuBaris(
+            warnaPenuh: true,
+            aksen: warnaPiutang(e.key),
+            title: Text(e.value),
+            trailing: nilaiDenganPanah(
+              formatRupiah(
+                jumlah(
+                  data
+                      .where((r) => r.s('jenis') == e.key)
+                      .map((r) => r.n('sisa')),
+                ),
+              ),
+            ),
+            onTap: () => bukaHalaman(
+              context,
+              Scaffold(
+                appBar: AppBar(title: Text(e.value)),
+                body: DaftarPiutang(store: store, jenis: e.key),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class DaftarPiutang extends StatelessWidget {
@@ -211,6 +256,7 @@ class DaftarPiutang extends StatelessWidget {
         : ListView(
             children: [
               KartuBaris(
+                warnaPenuh: true,
                 aksen: WarnaKartu.piutang,
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
@@ -219,6 +265,7 @@ class DaftarPiutang extends StatelessWidget {
               ),
               for (final r in data)
                 KartuBaris(
+                  warnaPenuh: true,
                   aksen: warnaPiutang(r.s('jenis')),
                   title: Text(r.s('pihak')),
                   subtitle: KeteranganBaris([
@@ -323,6 +370,7 @@ class _DaftarDendaState extends State<DaftarDenda> {
               itemBuilder: (context, i) {
                 final r = rows[i];
                 return KartuBaris(
+                  warnaPenuh: true,
                   aksen: WarnaKartu.denda,
                   title: Text(r.s('anggota')),
                   subtitle: KeteranganBaris([
@@ -414,6 +462,7 @@ class DetailPiutang extends StatelessWidget {
               !batal &&
               (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
           return KartuBaris(
+            warnaPenuh: true,
             aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
             title: Text(formatRupiah(r.n('nominal'))),
             subtitle: KeteranganBaris([
@@ -443,6 +492,7 @@ class DetailPiutang extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               KartuBaris(
+                warnaPenuh: true,
                 aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
                 title: const Text('Sisa piutang'),
                 subtitle: Text(
@@ -780,6 +830,7 @@ class _DaftarArusState extends State<DaftarArus> {
               ),
             for (final r in hasil)
               KartuBaris(
+                warnaPenuh: true,
                 aksen: warnaArus(pemasukan ? r.s('tabel') : t),
                 title: Text(
                   pindah
@@ -838,6 +889,7 @@ class _ChipPemasukan extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: warna,
+        border: Border.all(color: Colors.white),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -962,6 +1014,7 @@ class DetailArus extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             KartuBaris(
+              warnaPenuh: true,
               aksen: warnaArus(tabel),
               title: Text(nama),
               subtitle: Padding(
@@ -1401,6 +1454,7 @@ class DaftarKegiatan extends StatelessWidget {
             children: [
               for (final k in rows)
                 KartuBaris(
+                  warnaPenuh: true,
                   aksen: WarnaKartu.pengeluaran,
                   ikon: Icons.event_note_rounded,
                   title: Text(k.s('nama')),

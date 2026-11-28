@@ -15,6 +15,7 @@ import '../../core/utils/whole_amount_input_formatter.dart';
 import '../komponen.dart';
 import '../kunci_aplikasi.dart';
 import '../laporan/laporan.dart';
+import '../panduan.dart';
 import '../pekerjaan/pekerjaan.dart' show DetailPekerjaan, statusPekerjaan;
 import 'cadangan.dart';
 import 'pangkas_foto.dart';
@@ -596,6 +597,11 @@ class Pengaturan extends StatelessWidget {
             ),
           ),
           KartuBaris(
+            leading: const Icon(Icons.help_outline_rounded),
+            title: const Text('Panduan singkat'),
+            onTap: () => bukaHalaman(context, const PanduanSingkat()),
+          ),
+          KartuBaris(
             leading: const Icon(Icons.brightness_6_rounded),
             title: const Text('Tema'),
             subtitle: Text(pilihanTema[data.$2]!),
@@ -1123,7 +1129,7 @@ class _AuditState extends State<Audit> {
       if (tabel == 'periode_buku' && data.isNotEmpty)
         'Status: ${data['tanggal_tutup'] != null || data.containsKey('kas') ? 'Ditutup' : 'Terbuka'}',
       if (data['jenis'] == 'upah') 'Jenis: Piutang pemberi kerja',
-      if (data['jenis'] == 'denda') 'Jenis: ${labelPiutang['denda']}',
+      if (data['jenis'] == 'denda') 'Jenis: Denda anggota',
       if (tabel == 'pemasukan_lain' && data.s('jenis').isNotEmpty)
         'Kategori: ${data.s('jenis')}',
       for (final e in uang.entries)
