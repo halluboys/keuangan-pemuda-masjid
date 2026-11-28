@@ -25,7 +25,7 @@ Map<String, int> rekapPiutang(Iterable<Baris> piutang) {
 
 const labelPiutang = {
   'upah': 'Piutang pemberi kerja',
-  'denda': 'Denda belum dibayar',
+  'denda': 'Denda anggota',
   'pinjaman': 'Pinjaman belum kembali',
 };
 

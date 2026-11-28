@@ -167,6 +167,13 @@ class _FormAnggotaState extends State<FormAnggota> {
             const {1: 'Aktif', 0: 'Nonaktif'},
             (v) => setState(() => nilai['aktif'] = v ?? 1),
           ),
+          pilihTanggal(
+            context,
+            'Tanggal bergabung',
+            nilai.s('tanggal'),
+            (v) => setState(() => nilai['tanggal'] = v),
+            max: widget.store.hariIni,
+          ),
           kolom(
             'Catatan',
             nilai.s('catatan'),
@@ -297,6 +304,7 @@ class ProfilAnggota extends StatelessWidget {
                             a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
                           ),
                         ),
+                        Text('Bergabung ${tanggalTeks(a.s('tanggal'))}'),
                         if (a.s('no_hp').isNotEmpty)
                           Text('Nomor HP: ${a.s('no_hp')}'),
                         if (a.s('alamat').isNotEmpty)
@@ -312,33 +320,31 @@ class ProfilAnggota extends StatelessWidget {
                           'Sisa denda: ${formatRupiah(sisa)}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 8),
                         if (sisa > 0)
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primary,
-                              foregroundColor: Theme.of(
-                                context,
-                              ).colorScheme.onPrimary,
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _tinjauTagihan(context, a, denda),
+                              icon: const Icon(Icons.chat_rounded),
+                              label: const Text('Tagih denda'),
                             ),
-                            onPressed: () => _tinjauTagihan(context, a, denda),
-                            icon: const Icon(Icons.chat_rounded),
-                            label: const Text('Tagih denda'),
                           ),
-                        OutlinedButton.icon(
-                          onPressed: () => pdf(AksiPdf.unduh),
-                          icon: const Icon(Icons.download_rounded),
-                          label: const Text('Unduh PDF'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: () => pdf(AksiPdf.bagikan),
-                          icon: const Icon(Icons.share_rounded),
-                          label: const Text(
-                            'Bagikan ke WhatsApp',
-                            textAlign: TextAlign.center,
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: () => pdf(AksiPdf.unduh),
+                              icon: const Icon(Icons.download_rounded),
+                              label: const Text('Unduh PDF'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => pdf(AksiPdf.bagikan),
+                              icon: const Icon(Icons.share_rounded),
+                              label: const Text('Bagikan ke WhatsApp'),
+                            ),
+                          ],
                         ),
                       ]),
                     ],

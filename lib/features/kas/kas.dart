@@ -218,7 +218,6 @@ class _DaftarKategoriPiutang extends StatelessWidget {
       children: [
         for (final e in _kategoriBelumMasuk.entries)
           KartuBaris(
-            warnaPenuh: true,
             aksen: warnaPiutang(e.key),
             title: Text(e.value),
             trailing: nilaiDenganPanah(
@@ -265,8 +264,7 @@ class DaftarPiutang extends StatelessWidget {
         : ListView(
             children: [
               KartuBaris(
-                warnaPenuh: true,
-                aksen: jenis == null ? WarnaKartu.kas : warnaPiutang(jenis!),
+                aksen: WarnaKartu.piutang,
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
@@ -274,7 +272,6 @@ class DaftarPiutang extends StatelessWidget {
               ),
               for (final r in data)
                 KartuBaris(
-                  warnaPenuh: true,
                   aksen: warnaPiutang(r.s('jenis')),
                   title: Text(r.s('pihak')),
                   subtitle: KeteranganBaris([
@@ -379,7 +376,6 @@ class _DaftarDendaState extends State<DaftarDenda> {
               itemBuilder: (context, i) {
                 final r = rows[i];
                 return KartuBaris(
-                  warnaPenuh: true,
                   aksen: WarnaKartu.denda,
                   title: Text(r.s('anggota')),
                   subtitle: KeteranganBaris([
@@ -471,7 +467,6 @@ class DetailPiutang extends StatelessWidget {
               !batal &&
               (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
           return KartuBaris(
-            warnaPenuh: true,
             aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
             title: Text(formatRupiah(r.n('nominal'))),
             subtitle: KeteranganBaris([
@@ -501,7 +496,6 @@ class DetailPiutang extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             children: [
               KartuBaris(
-                warnaPenuh: true,
                 aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
                 title: const Text('Sisa piutang'),
                 subtitle: Text(
@@ -762,7 +756,10 @@ class _DaftarArusState extends State<DaftarArus> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           children: [
-            Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku),
+            if (pemasukan || t == 'pengeluaran')
+              Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku)
+            else
+              BagianForm('Buku transaksi', [pilihBuku]),
             if (pemasukan)
               Wrap(
                 spacing: 4,
@@ -836,7 +833,6 @@ class _DaftarArusState extends State<DaftarArus> {
               ),
             for (final r in hasil)
               KartuBaris(
-                warnaPenuh: true,
                 aksen: warnaArus(pemasukan ? r.s('tabel') : t),
                 title: Text(
                   pindah
@@ -895,7 +891,6 @@ class _ChipPemasukan extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         color: warna,
-        border: Border.all(color: Colors.white),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -1020,7 +1015,6 @@ class DetailArus extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             KartuBaris(
-              warnaPenuh: true,
               aksen: warnaArus(tabel),
               title: Text(nama),
               subtitle: Padding(
@@ -1460,7 +1454,6 @@ class DaftarKegiatan extends StatelessWidget {
             children: [
               for (final k in rows)
                 KartuBaris(
-                  warnaPenuh: true,
                   aksen: WarnaKartu.pengeluaran,
                   ikon: Icons.event_note_rounded,
                   title: Text(k.s('nama')),

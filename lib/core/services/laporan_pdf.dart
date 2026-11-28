@@ -319,7 +319,9 @@ Future<BerkasPdf> buatPdfAnggota(
       _judul('Identitas anggota'),
       pw.Text(identitas),
       if (a.s('no_hp').isNotEmpty) pw.Text(a.s('no_hp')),
-      pw.Text(a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'),
+      pw.Text(
+        '${a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif'} • Bergabung ${_tanggal(a.s('tanggal'))}',
+      ),
       if (rekap.sisa > 0)
         pw.Container(
           margin: const pw.EdgeInsets.only(top: 10),

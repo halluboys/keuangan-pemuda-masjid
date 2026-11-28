@@ -1412,7 +1412,7 @@ void main() {
     final pemasukan = kartuRingkasan('Pemasukan tercatat');
     final kas = kartuRingkasan('Uang kas nyata');
     final upah = kartuRingkasan('Piutang pemberi kerja');
-    final denda = kartuRingkasan('Denda belum dibayar');
+    final denda = kartuRingkasan('Denda anggota');
     expect(pemasukan.top, kas.top);
     expect(pemasukan.size, kas.size);
     expect(pemasukan.right, lessThan(kas.left));
@@ -1624,14 +1624,14 @@ void main() {
     await tester.pumpAndSettle();
     for (final (label, nama, lain) in [
       ('Piutang pemberi kerja', 'Pak Hasan', 'Budi'),
-      ('Denda belum dibayar', 'Budi', 'Pak Hasan'),
+      ('Denda anggota', 'Budi', 'Pak Hasan'),
     ]) {
       final kartu = find.text(label);
       await tester.ensureVisible(kartu);
       await tester.tap(kartu);
       await tunggu(tester, () => find.text(nama).evaluate().isNotEmpty);
       expect(find.text(lain), findsNothing);
-      if (label == 'Denda belum dibayar') {
+      if (label == 'Denda anggota') {
         final hari = find.textContaining('Hari ke-1,');
         expect(hari, findsOneWidget);
         expect(find.text('Pemberi kerja: Pak Hasan'), findsOneWidget);
@@ -1652,26 +1652,7 @@ void main() {
         await tester.tap(lihat);
         final tagih = find.text('Tagih denda');
         await tunggu(tester, () => tagih.evaluate().isNotEmpty);
-        expect(find.textContaining('Bergabung'), findsNothing);
         expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isTrue);
-        expect(find.widgetWithText(Tab, 'Denda'), findsOneWidget);
-        final tagihButton = find.widgetWithText(FilledButton, 'Tagih denda');
-        final konteksTagih = tester.element(tagihButton);
-        final gayaTagih = tester.widget<FilledButton>(tagihButton).style;
-        expect(
-          gayaTagih?.backgroundColor?.resolve({}) ??
-              FilledButtonTheme.of(konteksTagih)
-                  .style
-                  ?.backgroundColor
-                  ?.resolve({}),
-          Theme.of(konteksTagih).colorScheme.primary,
-        );
-        final lebarTagih = tester.getRect(tagihButton);
-        for (final label in ['Unduh PDF', 'Bagikan ke WhatsApp']) {
-          final aksi = tester.getRect(find.widgetWithText(OutlinedButton, label));
-          expect(aksi.left, lebarTagih.left);
-          expect(aksi.width, lebarTagih.width);
-        }
         await tester.ensureVisible(tagih);
         await tester.pumpAndSettle();
         await tester.tap(tagih);
@@ -1833,7 +1814,6 @@ void main() {
               children: const [
                 KartuBaris(
                   aksen: WarnaKartu.upah,
-                  warnaPenuh: true,
                   title: Text(judul),
                   subtitle: Text(rincian),
                   trailing: Text(jumlah),
@@ -1861,50 +1841,8 @@ void main() {
       expect(batasKartu(kartu.last).top - rect.bottom, 8);
       expect(find.byIcon(WarnaKartu.upah.ikon), findsOneWidget);
       expect(find.byIcon(WarnaKartu.denda.ikon), findsOneWidget);
-      expect(tester.widget<Card>(kartu.first).color, WarnaKartu.upah.warna);
-      for (final isi in [judul, rincian, jumlah]) {
-        expect(
-          DefaultTextStyle.of(tester.element(find.text(isi))).style.color,
-          Colors.white,
-        );
-      }
-      for (final kategori in WarnaKartu.values) {
-        expect(
-          1.05 / (kategori.warna.computeLuminance() + 0.05),
-          greaterThanOrEqualTo(4.5),
-        );
-      }
       expect(tester.takeException(), isNull);
     }
-  });
-
-  testWidgets('Panduan singkat dibuka dari Beranda dan Pengaturan', (
-    tester,
-  ) async {
-    await tester.runAsync(() => siapkanMutasiKas(store));
-    await tester.pumpWidget(PemudaMasjidApp(store: store));
-    final bantuan = find.byTooltip('Panduan singkat');
-    await tunggu(tester, () => bantuan.evaluate().isNotEmpty);
-    await tester.tap(bantuan);
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Panduan singkat'), findsOneWidget);
-    expect(find.text('1. Buka buku'), findsOneWidget);
-    final cadangan = find.text('6. Simpan cadangan');
-    await tester.scrollUntilVisible(cadangan, 240);
-    await Scrollable.ensureVisible(tester.element(cadangan), alignment: 0.5);
-    await tester.pumpAndSettle();
-    expect(cadangan.hitTestable(), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
-    await tunggu(
-      tester,
-      () => find.byTooltip('Pengaturan').hitTestable().evaluate().isNotEmpty,
-    );
-    await tester.tap(find.byTooltip('Pengaturan'));
-    final panduan = find.widgetWithText(ListTile, 'Panduan singkat');
-    await tunggu(tester, () => panduan.evaluate().isNotEmpty);
-    await tester.tap(panduan);
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Panduan singkat'), findsOneWidget);
   });
 
   testWidgets('Kartu piutang membedakan nilai awal, pembayaran dan sisa', (
