@@ -16,11 +16,11 @@ class PanduanSingkat extends StatelessWidget {
     ),
     (
       'Catat upah atau denda yang dibayar',
-      'Buka Kas → Uang belum masuk. Pilih tagihan dan catat jumlah yang benar-benar diterima. Pembayarannya muncul di Uang masuk.',
+      'Buka Kas → Belum masuk. Pilih tagihan dan catat jumlah yang benar-benar diterima. Pembayarannya muncul di Uang masuk.',
     ),
     (
       'Catat pengeluaran atau pinjaman',
-      'Buka Kas → Uang keluar. Pilih Pengeluaran atau Pinjaman diberikan, lalu ketuk +. Pinjaman bukan pengeluaran biasa; cicilannya dicatat dari Uang belum masuk.',
+      'Buka Kas → Uang keluar. Pilih Pengeluaran atau Pinjaman diberikan, lalu ketuk +. Pinjaman bukan pengeluaran biasa; cicilannya dicatat dari Belum masuk.',
     ),
     (
       'Tutup buku',

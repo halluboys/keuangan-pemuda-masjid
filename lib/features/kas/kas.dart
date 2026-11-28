@@ -59,11 +59,13 @@ class Kas extends StatefulWidget {
     required this.buku,
     this.bagianAwal = 'pengeluaran',
     this.keyboardTerbuka = false,
+    this.judul = 'Kas',
   });
   final AppDatabase store;
   final List<Baris> buku;
   final String bagianAwal;
   final bool keyboardTerbuka;
+  final String judul;
   @override
   State<Kas> createState() => _KasState();
 }
@@ -81,28 +83,35 @@ class _KasState extends State<Kas> {
     );
     final bukuForm = bagian == 'pinjaman' ? widget.buku.first : buku;
     final grup = switch (bagian) {
-      'pemasukan_lain' => 'masuk',
-      'pengeluaran' || 'pinjaman' => 'keluar',
-      'piutang' => 'belum',
-      _ => 'lain',
+      'pemasukan_lain' || 'piutang' => bagian,
+      'pengeluaran' || 'pinjaman' => 'pengeluaran',
+      _ => null,
     };
-    Widget tombolGrup(String id, String label, String awal) => Expanded(
-      child: Semantics(
-        selected: grup == id,
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            backgroundColor: grup == id
-                ? Theme.of(context).colorScheme.secondaryContainer
-                : null,
-          ),
-          onPressed: () => setState(() => bagian = awal),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(label, textAlign: TextAlign.center),
-          ),
+    Widget pilihanBagian(
+      Map<String, String> label,
+      String? terpilih,
+      ValueChanged<String> pilih,
+    ) => SegmentedButton<String>(
+      expandedInsets: EdgeInsets.zero,
+      showSelectedIcon: false,
+      emptySelectionAllowed: true,
+      style: const ButtonStyle(
+        padding: WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         ),
+        minimumSize: WidgetStatePropertyAll(Size(0, 48)),
       ),
+      segments: [
+        for (final e in label.entries)
+          ButtonSegment(
+            value: e.key,
+            label: Text(e.value, textAlign: TextAlign.center),
+          ),
+      ],
+      selected: {if (terpilih != null) terpilih},
+      onSelectionChanged: (nilai) {
+        if (nilai.isNotEmpty) pilih(nilai.single);
+      },
     );
     final bisaTambah =
         bukuForm.s('tanggal_tutup').isEmpty &&
@@ -115,6 +124,19 @@ class _KasState extends State<Kas> {
           'pinjaman',
         ].contains(bagian);
     return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.judul),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Menu Kas lainnya',
+            onSelected: (v) => setState(() => bagian = v),
+            itemBuilder: (context) => [
+              for (final e in _menuLain.entries)
+                PopupMenuItem(value: e.key, child: Text(e.value)),
+            ],
+          ),
+        ],
+      ),
       floatingActionButton: bisaTambah
           ? FloatingActionButton(
               tooltip: bagian == 'pinjaman'
@@ -135,40 +157,27 @@ class _KasState extends State<Kas> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    tombolGrup('masuk', 'Uang masuk', 'pemasukan_lain'),
-                    const SizedBox(width: 8),
-                    tombolGrup('keluar', 'Uang keluar', 'pengeluaran'),
-                  ],
+                pilihanBagian(
+                  const {
+                    'pemasukan_lain': 'Uang masuk',
+                    'pengeluaran': 'Uang keluar',
+                    'piutang': 'Belum masuk',
+                  },
+                  grup,
+                  (v) => setState(() => bagian = v),
                 ),
-                Row(
-                  children: [
-                    tombolGrup('belum', 'Uang belum masuk', 'piutang'),
-                    PopupMenuButton<String>(
-                      tooltip: 'Menu Kas lainnya',
-                      onSelected: (v) => setState(() => bagian = v),
-                      itemBuilder: (context) => [
-                        for (final e in _menuLain.entries)
-                          PopupMenuItem(value: e.key, child: Text(e.value)),
-                      ],
-                    ),
-                  ],
-                ),
-                if (grup == 'keluar')
-                  Wrap(
-                    spacing: 8,
-                    children: [
+                if (grup == 'pengeluaran') ...[
+                  const SizedBox(height: 8),
+                  pilihanBagian(
+                    {
                       for (final id in ['pengeluaran', 'pinjaman'])
-                        ChoiceChip(
-                          label: Text(_bagian[id]!),
-                          showCheckmark: false,
-                          selected: bagian == id,
-                          onSelected: (_) => setState(() => bagian = id),
-                        ),
-                    ],
+                        id: _bagian[id]!,
+                    },
+                    bagian,
+                    (v) => setState(() => bagian = v),
                   ),
-                if (grup == 'lain') Text(_menuLain[bagian]!),
+                ],
+                if (grup == null) Text(_menuLain[bagian]!),
               ],
             ),
           ),
@@ -257,7 +266,7 @@ class DaftarPiutang extends StatelessWidget {
             children: [
               KartuBaris(
                 warnaPenuh: true,
-                aksen: WarnaKartu.piutang,
+                aksen: jenis == null ? WarnaKartu.kas : warnaPiutang(jenis!),
                 title: const Text('Total belum masuk kas'),
                 trailing: Text(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
@@ -753,10 +762,7 @@ class _DaftarArusState extends State<DaftarArus> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           children: [
-            if (pemasukan)
-              Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku)
-            else
-              BagianForm('Buku transaksi', [pilihBuku]),
+            Padding(padding: const EdgeInsets.only(top: 8), child: pilihBuku),
             if (pemasukan)
               Wrap(
                 spacing: 4,

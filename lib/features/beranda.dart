@@ -50,28 +50,31 @@ class _BerandaState extends State<Beranda> {
           if (!didPop && _tab != 0) setState(() => _tab = 0);
         },
         child: Scaffold(
-          appBar: AppBar(
-            title: Text(
-              ['KasKita', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
-            ),
-            actions: [
-              if (_tab == 0)
-                IconButton(
-                  tooltip: 'Panduan singkat',
-                  icon: const Icon(Icons.help_outline_rounded),
-                  onPressed: () => bukaHalaman(context, const PanduanSingkat()),
-                ),
-              if (_tab == 0)
-                IconButton(
-                  tooltip: 'Pengaturan',
-                  icon: const Icon(Icons.settings_rounded),
-                  onPressed: () => bukaHalaman(
-                    context,
-                    Pengaturan(store: db, pin: widget.pin),
+          appBar: _tab == 3
+              ? null
+              : AppBar(
+                  title: Text(
+                    ['KasKita', 'Anggota', 'Pekerjaan', 'Kas', 'Laporan'][_tab],
                   ),
+                  actions: [
+                    if (_tab == 0)
+                      IconButton(
+                        tooltip: 'Panduan singkat',
+                        icon: const Icon(Icons.help_outline_rounded),
+                        onPressed: () =>
+                            bukaHalaman(context, const PanduanSingkat()),
+                      ),
+                    if (_tab == 0)
+                      IconButton(
+                        tooltip: 'Pengaturan',
+                        icon: const Icon(Icons.settings_rounded),
+                        onPressed: () => bukaHalaman(
+                          context,
+                          Pengaturan(store: db, pin: widget.pin),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          ),
           body: switch (_tab) {
             1 => DaftarAnggota(store: db, keyboardTerbuka: keyboardTerbuka),
             2 => DaftarPekerjaan(
@@ -191,8 +194,6 @@ class Dasbor extends StatelessWidget {
           body: isi,
         ),
       );
-      void bukaKas(String judul) =>
-          buka(judul, Kas(store: store, buku: [buku]));
       void bukaPiutang(String jenis) => buka(
         labelPiutang[jenis]!,
         DaftarPiutang(store: store, periode: buku.n('id'), jenis: jenis),
@@ -237,7 +238,10 @@ class Dasbor extends StatelessWidget {
           'Total pengeluaran',
           formatRupiah(r.pengeluaran),
           WarnaKartu.pengeluaran,
-          () => bukaKas('Pengeluaran'),
+          () => bukaHalaman(
+            context,
+            Kas(store: store, buku: [buku], judul: 'Pengeluaran'),
+          ),
         ),
       ];
       return ListView(

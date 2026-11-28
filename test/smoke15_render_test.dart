@@ -115,7 +115,7 @@ void main() {
       tester,
       () => find.text('Belum dibayar').evaluate().isNotEmpty,
     );
-    await tester.tap(find.text('Uang belum masuk'));
+    await tester.tap(find.text('Belum masuk'));
     final pinjaman = find.widgetWithText(ListTile, 'Pinjaman belum kembali');
     await tunggu(tester, () => pinjaman.evaluate().isNotEmpty);
     await tester.tap(pinjaman);

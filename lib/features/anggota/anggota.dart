@@ -320,31 +320,25 @@ class ProfilAnggota extends StatelessWidget {
                           'Sisa denda: ${formatRupiah(sisa)}',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
+                        const SizedBox(height: 8),
                         if (sisa > 0)
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  _tinjauTagihan(context, a, denda),
-                              icon: const Icon(Icons.chat_rounded),
-                              label: const Text('Tagih denda'),
-                            ),
+                          FilledButton.tonalIcon(
+                            onPressed: () => _tinjauTagihan(context, a, denda),
+                            icon: const Icon(Icons.chat_rounded),
+                            label: const Text('Tagih denda'),
                           ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            FilledButton.tonalIcon(
-                              onPressed: () => pdf(AksiPdf.unduh),
-                              icon: const Icon(Icons.download_rounded),
-                              label: const Text('Unduh PDF'),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => pdf(AksiPdf.bagikan),
-                              icon: const Icon(Icons.share_rounded),
-                              label: const Text('Bagikan ke WhatsApp'),
-                            ),
-                          ],
+                        OutlinedButton.icon(
+                          onPressed: () => pdf(AksiPdf.unduh),
+                          icon: const Icon(Icons.download_rounded),
+                          label: const Text('Unduh PDF'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => pdf(AksiPdf.bagikan),
+                          icon: const Icon(Icons.share_rounded),
+                          label: const Text(
+                            'Bagikan ke WhatsApp',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ]),
                     ],
