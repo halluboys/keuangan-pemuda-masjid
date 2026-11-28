@@ -41,14 +41,12 @@ class DaftarPinjaman extends StatelessWidget {
                   subtitle: KeteranganBaris([
                     tanggalTeks(p.s('tanggal')),
                     _statusPinjaman(p),
+                    if (p.s('status') != 'batal')
+                      ..._rincianSisa(p, 'pinjaman', dibayar: p.n('dibayar')),
                   ]),
-                  trailing: nilaiDenganPanah(
-                    formatRupiah(
-                      p.s('status') == 'batal'
-                          ? p.n('nominal')
-                          : p.n('nominal') - p.n('dibayar'),
-                    ),
-                  ),
+                  trailing: p.s('status') == 'batal'
+                      ? nilaiDenganPanah(formatRupiah(p.n('nominal')))
+                      : const Icon(Icons.chevron_right_rounded, size: 19),
                   onTap: () => bukaHalaman(
                     context,
                     DetailPinjaman(store: store, id: p.n('id')),

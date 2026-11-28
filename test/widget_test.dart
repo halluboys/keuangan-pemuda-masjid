@@ -1751,6 +1751,82 @@ void main() {
     }
   });
 
+  testWidgets('Kartu piutang membedakan nilai awal, pembayaran dan sisa', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await siapkanMutasiKas(store);
+      final denda = (await store.piutang()).singleWhere(
+        (r) => r.s('jenis') == 'denda',
+      );
+      await store.terima(
+        'denda',
+        denda.n('sumber_id'),
+        store.hariIni,
+        100000,
+        hapus: 'Keringanan',
+      );
+      final pinjaman = await store.catatPinjaman(
+        periode: (await store.bukuAktif())!.n('id'),
+        nama: 'Pak Yusuf',
+        dana: danaKas,
+        tanggal: store.hariIni,
+        nominal: 200000,
+        catatan: '',
+      );
+      await store.cicilPinjaman(pinjaman, store.hariIni, 75000);
+    });
+    for (final (jenis, pihak, total, dibayar, dihapus, sisa) in [
+      (
+        'denda',
+        'Budi',
+        'Total denda: Rp 1.000.000',
+        'Rp 50.000',
+        true,
+        'Rp 850.000',
+      ),
+      (
+        'upah',
+        'Pak Hasan',
+        'Total upah: Rp 1.000.000',
+        'Rp 500.000',
+        false,
+        'Rp 500.000',
+      ),
+      (
+        'pinjaman',
+        'Pak Yusuf',
+        'Total pinjaman: Rp 200.000',
+        'Rp 75.000',
+        false,
+        'Rp 125.000',
+      ),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DaftarPiutang(
+              key: ValueKey(jenis),
+              store: store,
+              jenis: jenis,
+            ),
+          ),
+        ),
+      );
+      await tunggu(tester, () => find.text(pihak).evaluate().isNotEmpty);
+      final kartu = find.widgetWithText(ListTile, pihak);
+      Finder rincian(String isi) =>
+          find.descendant(of: kartu, matching: find.text(isi));
+      expect(rincian(total), findsOneWidget);
+      expect(rincian('Sudah dibayar: $dibayar'), findsOneWidget);
+      expect(
+        rincian('Dihapus dari tagihan: Rp 100.000'),
+        dihapus ? findsOneWidget : findsNothing,
+      );
+      expect(rincian('Sisa: $sisa'), findsOneWidget);
+    }
+  });
+
   testWidgets('Daftar pemasukan tidak berada di belakang tombol tambah', (
     tester,
   ) async {

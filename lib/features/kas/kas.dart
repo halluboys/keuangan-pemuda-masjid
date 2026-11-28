@@ -228,8 +228,14 @@ class DaftarPiutang extends StatelessWidget {
                       sebabDenda(r),
                       caraHitungDenda(r),
                     ],
+                    ..._rincianSisa(
+                      r,
+                      r.s('jenis'),
+                      dibayar: r.s('jenis') == 'pinjaman'
+                          ? r.n('nominal') - r.n('sisa')
+                          : r.n('dibayar'),
+                    ),
                   ]),
-                  trailing: Text(formatRupiah(r.n('sisa'))),
                   onTap: () => bukaHalaman(
                     context,
                     r.s('jenis') == 'pinjaman'
@@ -244,6 +250,23 @@ class DaftarPiutang extends StatelessWidget {
             ],
           ),
   );
+}
+
+List<String> _rincianSisa(Baris r, String jenis, {required int dibayar}) {
+  final label = switch (jenis) {
+    'upah' => 'Total upah',
+    'denda' => 'Total denda',
+    _ => 'Total pinjaman',
+  };
+  final nominal = r.n('nominal');
+  final dihapus = r.n('dihapus');
+  final sisa = nominal - dibayar - dihapus;
+  return [
+    '$label: ${formatRupiah(nominal)}',
+    'Sudah dibayar: ${formatRupiah(dibayar)}',
+    if (dihapus > 0) 'Dihapus dari tagihan: ${formatRupiah(dihapus)}',
+    'Sisa: ${formatRupiah(sisa)}',
+  ];
 }
 
 class DaftarDenda extends StatefulWidget {
@@ -305,14 +328,12 @@ class _DaftarDendaState extends State<DaftarDenda> {
                     sebabDenda(r),
                     caraHitungDenda(r),
                     status(r),
+                    if (r.s('status') != 'batal')
+                      ..._rincianSisa(r, 'denda', dibayar: r.n('dibayar')),
                   ]),
-                  trailing: Text(
-                    formatRupiah(
-                      r.s('status') == 'batal'
-                          ? r.n('nominal')
-                          : r.n('nominal') - r.n('dibayar') - r.n('dihapus'),
-                    ),
-                  ),
+                  trailing: r.s('status') == 'batal'
+                      ? Text(formatRupiah(r.n('nominal')))
+                      : null,
                   onTap: () => bukaHalaman(
                     context,
                     DetailPiutang(
