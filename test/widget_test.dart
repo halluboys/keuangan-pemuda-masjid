@@ -265,6 +265,70 @@ void main() {
     expect(find.text('08123'), findsOneWidget);
   });
 
+  testWidgets('ekspor PDF rentang mencakup anggota yang dicatat belakangan', (
+    tester,
+  ) async {
+    const channel = MethodChannel('org.haluboy.pemudamasjid/laporan');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final unduhan = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'simpan');
+      expect(call.arguments['bytes'], isNotEmpty);
+      unduhan.add(call.arguments['nama'] as String);
+      return {'uri': 'content://uji/laporan'};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final hariIni = DateTime.parse(store.hariIni);
+    final akhir = tanggalIso(DateTime(hariIni.year, hariIni.month, 0));
+    final filter = (
+      buku: null,
+      dari: akhir,
+      sampai: akhir,
+      label: 'Bulan lalu',
+      pekerjaan: null,
+      kategori: null,
+      dana: null,
+      kegiatan: null,
+    );
+    await tester.runAsync(() async {
+      await store.bukaBuku('Buku Uji', akhir, danaBawaan, namaDanaBawaan);
+      final hadir = await store.simpanAnggota({
+        'nama': 'Ali',
+        'aktif': 1,
+        'tanggal': akhir,
+      });
+      final baru = await store.simpanAnggota({
+        'nama': 'Budi',
+        'aktif': 1,
+        'tanggal': store.hariIni,
+      });
+      await store.simpanPekerjaan(
+        {'nama': 'Bersih halaman', 'pemberi': 'Pak Hasan', 'nominal': 100000},
+        {akhir: {hadir: Kehadiran.hadir, baru: Kehadiran.tidakHadir}},
+        finalkan: true,
+      );
+      final data = await muatLaporan(store, filter);
+      expect(data.anggota.map((a) => a.n('id')), contains(baru));
+      expect(data.rekapDendaAnggota(baru).sisa, 100000);
+      expect(await riwayatAnggota(store, baru, filter), hasLength(1));
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PratinjauLaporan(
+          store: store,
+          jenis: JenisLaporan.semuaAnggota,
+          filter: filter,
+        ),
+      ),
+    );
+    final unduh = find.widgetWithText(FilledButton, 'Unduh PDF');
+    await tunggu(tester, () => unduh.evaluate().isNotEmpty);
+    await tester.ensureVisible(unduh);
+    await tester.tap(unduh);
+    await tunggu(tester, () => unduhan.length == 2);
+    expect(unduhan, ['Laporan Ali Bulan lalu.pdf', 'Laporan Budi Bulan lalu.pdf']);
+  });
+
   testWidgets('bagi saldo lama mengisi kolom dana yang masih dapat diedit', (
     tester,
   ) async {
