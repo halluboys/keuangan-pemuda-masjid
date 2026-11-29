@@ -883,9 +883,6 @@ Future<BerkasPdf> buatPdfGlobal(
         pelunasanSebelumnya +
         data.pengembalianPinjaman -
         keluar;
-    final anggotaDenda = data.anggota
-        .where((a) => data.rekapDendaAnggota(a.n('id')).adaDenda)
-        .toList();
     isi.addAll([
       _judul('Ringkasan'),
       _tigaAngka(
@@ -972,22 +969,16 @@ Future<BerkasPdf> buatPdfGlobal(
       pw.Text(
         '${data.anggota.where((a) => a.n('aktif') == 1).length} aktif • ${data.anggota.where((a) => a.n('aktif') == 0).length} nonaktif',
       ),
-      _tabel(
-        [
-          'ID',
-          'Nama',
-          'Sisa sebelumnya',
-          'Denda baru',
-          'Dibayar',
-          'Dihapus',
-          'Sisa akhir',
-          'Status',
-        ],
-        [for (final a in anggotaDenda) _rekapAnggota(data, a)],
-      ),
-      _catatan(
-        '${data.anggota.length - anggotaDenda.length} anggota lain tanpa denda.',
-      ),
+      _tabel([
+        'ID',
+        'Nama',
+        'Sisa sebelumnya',
+        'Denda baru',
+        'Dibayar',
+        'Dihapus',
+        'Sisa akhir',
+        'Status',
+      ], rekapAnggotaPdf(data)),
     ]);
   } else if (jenis == JenisLaporan.pekerjaan) {
     final penerimaan = data.penerimaanPekerjaan;
@@ -1040,6 +1031,11 @@ Future<BerkasPdf> buatPdfGlobal(
   );
 }
 
+@visibleForTesting
+List<List<String>> rekapAnggotaPdf(DataLaporan data) => [
+  for (final a in data.anggota) _rekapAnggota(data, a),
+];
+
 List<String> _rekapAnggota(DataLaporan data, Baris a) {
   final rekap = data.rekapDendaAnggota(a.n('id'));
   return [
@@ -1050,7 +1046,9 @@ List<String> _rekapAnggota(DataLaporan data, Baris a) {
     _uang(rekap.dibayar),
     _uang(rekap.dihapus),
     _uang(rekap.sisa),
-    if (rekap.sisa > 0)
+    if (!rekap.adaDenda)
+      'Tidak ada denda'
+    else if (rekap.sisa > 0)
       'Belum'
     else if (rekap.dihapus > 0)
       'Diselesaikan'
