@@ -38,14 +38,24 @@ class RekapDenda {
 
   int get sisa => awal + dibebankan - dibayar - dihapus;
 
+  bool get adaDenda =>
+      awal != 0 || dibebankan != 0 || dibayar != 0 || dihapus != 0;
+
   Map<String, int> get rincian => {
-    'Sisa dari periode sebelumnya': awal,
-    'Denda dibebankan pada periode ini': dibebankan,
-    'Dibayar pada periode ini': dibayar,
-    'Dihapuskan pada periode ini': dihapus,
-    'Denda belum dibayar pada akhir periode': sisa,
+    'Sisa sebelumnya': awal,
+    'Denda baru': dibebankan,
+    'Sudah dibayar': dibayar,
+    'Dihapus': dihapus,
+    'Belum masuk': sisa,
   };
 }
+
+typedef RekapPenerimaan = ({
+  String jenis,
+  int seharusnya,
+  int diterima,
+  int belum,
+});
 
 typedef SaldoBawaanLaporan = ({
   String? bukuSebelumnya,
@@ -113,6 +123,30 @@ class DataLaporan {
       piutang;
 
   int get upahPekerjaan => jumlah(pekerjaan.map((r) => r.n('nominal')));
+
+  List<RekapPenerimaan> get penerimaanPekerjaan => [
+    rekapPenerimaan('upah', 'Upah borongan', pekerjaan, 'diterima'),
+    rekapPenerimaan('denda', 'Denda anggota', denda, 'dibayar'),
+  ];
+
+  RekapPenerimaan rekapPenerimaan(
+    String jenis,
+    String label,
+    Iterable<Baris> sumber,
+    String kolomBayar,
+  ) {
+    final sisa = {
+      for (final p in piutang.where((p) => p.s('jenis') == jenis))
+        p.n('sumber_id'): p.n('sisa'),
+    };
+    return (
+      jenis: label,
+      seharusnya: jumlah(sumber.map((r) => r.n('nominal'))),
+      diterima: jumlah(sumber.map((r) => r.n(kolomBayar))),
+      belum: jumlah(sumber.map((r) => sisa[r.n('id')] ?? 0)),
+    );
+  }
+
   SaldoDana get totalDana {
     final dana = ringkas.dana.values;
     return (

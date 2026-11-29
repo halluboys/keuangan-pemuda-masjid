@@ -288,6 +288,30 @@ void main() {
       expect(data.pengeluaran.length, 4);
       expect(data.pinjamanDiberikan, 1150000);
       expect(data.pengembalianPinjaman, 650000);
+      expect(data.penerimaanPekerjaan, [
+        (
+          jenis: 'Upah borongan',
+          seharusnya: 66000000,
+          diterima: 29000000,
+          belum: 37000000,
+        ),
+        (
+          jenis: 'Denda anggota',
+          seharusnya: 4014706,
+          diterima: 875000,
+          belum: 3139706,
+        ),
+      ]);
+      final rekapAgung = data.rekapDendaAnggota(anggota['Agung']!);
+      expect(rekapAgung.adaDenda, isTrue);
+      expect(rekapAgung.rincian, {
+        'Sisa sebelumnya': 0,
+        'Denda baru': 1764706,
+        'Sudah dibayar': 500000,
+        'Dihapus': 0,
+        'Belum masuk': 1264706,
+      });
+      expect(data.rekapDendaAnggota(anggota['Ahmad']!).adaDenda, isFalse);
       final pemasukan = uangMasukPdf(data);
       expect(pemasukan.last, (
         jenis: 'Total',
@@ -373,6 +397,53 @@ void main() {
         ).writeAsBytes(pdf.bytes);
       }
     }
+
+    final data = await laporan(buku);
+    final dataKegiatan = await muatLaporan(store, (
+      buku: buku,
+      dari: data.filter.dari,
+      sampai: data.filter.sampai,
+      label: data.filter.label,
+      pekerjaan: null,
+      kategori: null,
+      dana: danaSosial,
+      kegiatan: data.pengeluaran
+          .singleWhere((r) => r.s('kegiatan') == 'Jumat berbagi')
+          .n('kegiatan_id'),
+    ));
+    expect(dataKegiatan.biaya, 600000);
+    expect(dataKegiatan.pengeluaran.single.s('nama'), 'Paket sembako warga');
+    final keluaran = Platform.environment['KASKITA_CONTOH_LAIN_DIR'];
+    Future<void> periksaPdf(String nama, Future<BerkasPdf> hasil) async {
+      final pdf = await hasil;
+      expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
+      if (keluaran != null) {
+        await File('$keluaran/$nama.pdf').writeAsBytes(pdf.bytes);
+      }
+    }
+
+    for (final nama in ['Agung', 'Ahmad']) {
+      await periksaPdf(
+        'anggota-${nama.toLowerCase()}',
+        buatPdfAnggota(
+          store,
+          data,
+          data.anggota.singleWhere((r) => r.n('id') == anggota[nama]),
+        ),
+      );
+    }
+    await periksaPdf(
+      'pekerjaan',
+      buatPdfGlobal(data, JenisLaporan.pekerjaan, hariIni: hariIni),
+    );
+    await periksaPdf(
+      'pengeluaran',
+      buatPdfGlobal(data, JenisLaporan.pengeluaran, hariIni: hariIni),
+    );
+    await periksaPdf(
+      'kegiatan',
+      buatPdfGlobal(dataKegiatan, JenisLaporan.pengeluaran, hariIni: hariIni),
+    );
   });
 
   test('tanggal pada PDF mengikuti buku atau rentang yang dipilih', () {
@@ -766,6 +837,12 @@ void main() {
       expect(data.dana, hasLength(5));
       expect(data.upah, 0);
       expect(data.upahPekerjaan, 2000000);
+      expect(data.penerimaanPekerjaan.first, (
+        jenis: 'Upah borongan',
+        seharusnya: 2000000,
+        diterima: 1000000,
+        belum: 1000000,
+      ));
       expect(data.pekerjaan.single.s('pemberi'), 'Pak Amir');
       expect(data.pekerjaan.single.n('id'), pekerjaan);
       expect(data.denda.single.n('nominal'), 52632);

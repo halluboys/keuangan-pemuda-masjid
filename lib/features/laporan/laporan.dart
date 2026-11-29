@@ -449,6 +449,9 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
               : null;
           final semua = jenis == JenisLaporan.semuaAnggota;
           final kerja = jenis == JenisLaporan.pekerjaan;
+          final rekapDenda = orang == null
+              ? null
+              : data.rekapDendaAnggota(orang.n('id'));
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -515,18 +518,29 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     trailing: Text(formatRupiah(r.n('sisa'))),
                   ),
               ],
-              if (global || kerja)
+              if (global)
                 KartuBaris(
                   title: Text('${data.pekerjaan.length} pekerjaan'),
-                  trailing: Text(
-                    formatRupiah(kerja ? data.upahPekerjaan : data.upah),
-                  ),
+                  trailing: Text(formatRupiah(data.upah)),
                 ),
-              if (global || jenis == JenisLaporan.pengeluaran)
+              if (global)
                 KartuBaris(
                   title: Text('${data.pengeluaran.length} pengeluaran'),
                   trailing: Text(formatRupiah(data.biaya)),
                 ),
+              if (kerja)
+                BagianForm('Uang masuk', [
+                  for (final r in data.penerimaanPekerjaan)
+                    KartuBaris(
+                      aksen: WarnaKartu.pemasukan,
+                      title: Text(r.jenis),
+                      subtitle: KeteranganBaris([
+                        'Seharusnya: ${formatRupiah(r.seharusnya)}',
+                        'Sudah diterima: ${formatRupiah(r.diterima)}',
+                        'Belum: ${formatRupiah(r.belum)}',
+                      ]),
+                    ),
+                ]),
               if (kerja)
                 for (final p in data.hariKerja)
                   KartuBaris(
@@ -538,29 +552,37 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     ]),
                     trailing: Text(formatRupiah(p.n('denda'))),
                   ),
-              if (jenis == JenisLaporan.pengeluaran)
+              if (jenis == JenisLaporan.pengeluaran) ...[
+                KartuBaris(
+                  aksen: WarnaKartu.pengeluaran,
+                  title: const Text('Uang keluar'),
+                  subtitle: Text('${data.pengeluaran.length} pengeluaran'),
+                  trailing: Text(formatRupiah(data.biaya)),
+                ),
                 for (final e in data.pengeluaran)
                   KartuBaris(
                     title: Text(e.s('nama')),
                     subtitle: Text(e.s('kegiatan')),
                     trailing: Text(formatRupiah(e.n('nominal'))),
                   ),
-              if (orang != null) ...[
+              ],
+              if (orang != null && rekapDenda != null) ...[
                 KartuBaris(
                   title: Text(namaAnggotaLaporan(orang, identitas)),
                   subtitle: orang.s('no_hp').isEmpty
                       ? null
                       : Text(orang.s('no_hp')),
                 ),
-                for (final e
-                    in data
-                        .rekapDendaAnggota(widget.anggota!.n('id'))
-                        .rincian
-                        .entries)
-                  KartuBaris(
-                    title: Text(e.key),
-                    trailing: Text(formatRupiah(e.value)),
-                  ),
+                BagianForm('Denda anggota', [
+                  if (rekapDenda.adaDenda)
+                    for (final e in rekapDenda.rincian.entries)
+                      KartuBaris(
+                        title: Text(e.key),
+                        trailing: Text(formatRupiah(e.value)),
+                      )
+                  else
+                    const Text('Tidak ada denda sampai akhir periode.'),
+                ]),
                 for (final d in data.denda.where(
                   (d) => d.n('anggota_id') == widget.anggota!.n('id'),
                 ))
