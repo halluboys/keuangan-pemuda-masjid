@@ -715,6 +715,10 @@ pw.Widget _tabelUangMasuk(List<RekapPenerimaan> baris, {bool total = false}) =>
       kolomAngka: 1,
     );
 
+@visibleForTesting
+int pelunasanSebelumnyaPdf(DataLaporan data, int diterimaDalamTabel) =>
+    data.sudahDiterima + data.penerimaanLama - diterimaDalamTabel;
+
 pw.Widget _tigaAngka({
   required DataLaporan data,
   required int belum,
@@ -868,8 +872,10 @@ Future<BerkasPdf> buatPdfGlobal(
     final dana = data.totalDana.saldo;
     final pinjaman = data.ringkas.piutangPinjaman;
     final kasAwal = data.kasAwal + data.saldoAwal;
-    final pelunasanSebelumnya =
-        data.sudahDiterima + data.penerimaanLama - totalMasuk.diterima;
+    final pelunasanSebelumnya = pelunasanSebelumnyaPdf(
+      data,
+      totalMasuk.diterima,
+    );
     final keluar = data.biaya + data.pinjamanDiberikan;
     final kasTerhitung =
         kasAwal +
@@ -925,12 +931,17 @@ Future<BerkasPdf> buatPdfGlobal(
       ..._belumMasukPdf(data, saldo.piutang),
       pw.NewPage(freeSpace: 120),
       _judul('Rincian transaksi'),
-      if (data.penerimaanLama != 0) ...[
+      if (pelunasanSebelumnya > 0) ...[
         _judul('Uang lain yang sudah masuk kas'),
         _tabel(
           ['Jenis', 'Jumlah'],
           [
-            ['Pelunasan piutang buku lama', _uang(data.penerimaanLama)],
+            [
+              berkala
+                  ? 'Pelunasan piutang buku lama'
+                  : 'Pelunasan piutang sebelum rentang',
+              _uang(pelunasanSebelumnya),
+            ],
           ],
           kategori: WarnaKeuangan.pemasukan,
           kolomAngka: 1,

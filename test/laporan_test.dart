@@ -1131,6 +1131,10 @@ void main() {
         expect((data.sudahDiterima, data.penerimaanLama), (300000, 200000));
         expect(data.ringkas.kas, 500000);
         expect(ringkasanKasPdf(data), (diterima: 300000, selisih: 0));
+        expect(
+          pelunasanSebelumnyaPdf(data, uangMasukPdf(data).last.diterima),
+          500000,
+        );
       }
 
       await cekPenerimaanJeda(null);
@@ -1226,6 +1230,7 @@ void main() {
       );
       expect(ringkasanKasPdf(resmi), (diterima: 0, selisih: 0));
       expect(uangMasukPdf(resmi).last.diterima, 0);
+      expect(pelunasanSebelumnyaPdf(resmi, 0), 400000);
       final perDana = rekapPerDanaPdf(resmi);
       expect(perDana.singleWhere((r) => r.dana == danaKas).dipakai, 50000);
       expect(perDana.last.dapat, resmi.tercatat);
@@ -1242,6 +1247,10 @@ void main() {
       );
       expect(ringkasanKasPdf(rentang), (diterima: 300000, selisih: 0));
       expect(uangMasukPdf(rentang).last.diterima, 900000);
+      expect(
+        pelunasanSebelumnyaPdf(rentang, uangMasukPdf(rentang).last.diterima),
+        0,
+      );
       final tanpaBelanja = await laporan(
         '2026-10-05',
         '2026-10-08',
