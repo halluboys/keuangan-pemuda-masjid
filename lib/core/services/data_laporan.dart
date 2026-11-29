@@ -54,6 +54,14 @@ typedef SaldoBawaanLaporan = ({
   Map<String, int> piutang,
 });
 
+typedef PinjamanOrangLaporan = ({
+  String nama,
+  int awal,
+  int dipinjam,
+  int kembali,
+  int sisa,
+});
+
 class DataLaporan {
   const DataLaporan({
     required this.nama,
@@ -63,6 +71,7 @@ class DataLaporan {
     required this.resmi,
     required this.ringkas,
     required this.kasAwal,
+    required this.uangOrganisasiAwal,
     required this.saldoAwal,
     required this.saldoBawaan,
     required this.dana,
@@ -77,8 +86,8 @@ class DataLaporan {
     required Map<int, RekapDenda> rekapDenda,
     required this.sudahDiterima,
     required this.penerimaanLama,
-    required this.pinjamanDiberikan,
-    required this.pengembalianPinjaman,
+    required this.piutangDihapus,
+    required this.pinjamanPerOrang,
   }) : _rekapDenda = rekapDenda;
   final String nama, alamat;
   final Uint8List? logo;
@@ -86,8 +95,12 @@ class DataLaporan {
   final bool resmi;
   final Ringkasan ringkas;
   final int kasAwal, saldoAwal, sudahDiterima, penerimaanLama;
+  final int uangOrganisasiAwal, piutangDihapus;
   final SaldoBawaanLaporan? saldoBawaan;
-  final int pinjamanDiberikan, pengembalianPinjaman;
+  final List<PinjamanOrangLaporan> pinjamanPerOrang;
+  int get pinjamanDiberikan => jumlah(pinjamanPerOrang.map((p) => p.dipinjam));
+  int get pengembalianPinjaman =>
+      jumlah(pinjamanPerOrang.map((p) => p.kembali));
   final Map<int, RekapDenda> _rekapDenda;
   final List<Baris> dana,
       pekerjaan,
@@ -304,11 +317,12 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
         : store.hariIni,
     periode: id,
   );
-  final kasSebelum = buku == null
-      ? (await store.saldoPada(
+  final sebelum = buku == null
+      ? await store.saldoPada(
           tanggalIso(DateTime.parse(f.dari).subtract(const Duration(days: 1))),
-        )).kas
-      : await store.kasAwalBuku(buku, ringkas);
+        )
+      : null;
+  final kasSebelum = sebelum?.kas ?? await store.kasAwalBuku(buku!, ringkas);
   final dana = await store.baca(
     """SELECT * FROM persentase_periode WHERE periode_id=
     (SELECT id FROM periode_buku WHERE ${id == null ? 'tanggal_buka<=?' : 'id=?'} ORDER BY id DESC LIMIT 1)
@@ -317,6 +331,10 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   );
   final saldoAwal = (await store.baca(
     "SELECT COALESCE(SUM(x.nominal),0) total FROM saldo_awal x WHERE x.status='aktif' AND $batas",
+    arg,
+  )).single.n('total');
+  final piutangDihapus = (await store.baca(
+    "SELECT COALESCE(SUM(x.nominal),0) total FROM penghapusan_piutang x WHERE x.status='aktif' AND $batas",
     arg,
   )).single.n('total');
   SaldoBawaanLaporan? saldoBawaan;
@@ -364,6 +382,27 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
+  final sisaPinjaman = {
+    for (final p in piutang.where((p) => p.s('jenis') == 'pinjaman'))
+      p.n('sumber_id'): p.n('sisa'),
+  };
+  final pinjamanPerOrang = <Object, PinjamanOrangLaporan>{};
+  for (final p in mutasiPinjaman) {
+    final dipinjam = p.n('diberikan');
+    final kembali = p.n('kembali');
+    final sisa = sisaPinjaman[p.n('id')] ?? 0;
+    if (dipinjam == 0 && kembali == 0 && sisa == 0) continue;
+    final nama = p.s('nama');
+    final orang = p['anggota_id'] ?? nama.toLowerCase();
+    final lama = pinjamanPerOrang[orang];
+    pinjamanPerOrang[orang] = (
+      nama: lama?.nama ?? nama,
+      awal: (lama?.awal ?? 0) + sisa - dipinjam + kembali,
+      dipinjam: (lama?.dipinjam ?? 0) + dipinjam,
+      kembali: (lama?.kembali ?? 0) + kembali,
+      sisa: (lama?.sisa ?? 0) + sisa,
+    );
+  }
   final List<Baris> anggota;
   if (resmi) {
     final snapshot = (await store.baca(
@@ -414,6 +453,13 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     resmi: resmi,
     ringkas: ringkas,
     kasAwal: kasSebelum,
+    uangOrganisasiAwal: sebelum != null
+        ? sebelum.kas + sebelum.piutang + saldoAwal
+        : saldoBawaan == null
+        ? saldoAwal
+        : saldoBawaan.kas +
+              jumlah(saldoBawaan.piutang.values) +
+              (saldoBawaan.bukuSebelumnya == null ? 0 : saldoAwal),
     saldoAwal: saldoAwal,
     saldoBawaan: saldoBawaan,
     dana: dana,
@@ -428,8 +474,8 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     rekapDenda: await _muatRekapDenda(store, f),
     sudahDiterima: sudahDiterima,
     penerimaanLama: penerimaanLama,
-    pinjamanDiberikan: mutasiPinjaman.diberikan,
-    pengembalianPinjaman: mutasiPinjaman.kembali,
+    piutangDihapus: piutangDihapus,
+    pinjamanPerOrang: List.unmodifiable(pinjamanPerOrang.values),
   );
 }
 

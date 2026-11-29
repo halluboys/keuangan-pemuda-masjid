@@ -122,7 +122,6 @@ void main() {
         ),
         (jenis: 'Denda', seharusnya: 1764706, diterima: 500000, belum: 1264706),
         (jenis: 'Pemasukan lain', seharusnya: 0, diterima: 0, belum: 0),
-        (jenis: 'Pengembalian pinjaman', seharusnya: 0, diterima: 0, belum: 0),
         (
           jenis: 'Total',
           seharusnya: 31764706,
@@ -290,15 +289,39 @@ void main() {
       expect(data.pinjamanDiberikan, 1150000);
       expect(data.pengembalianPinjaman, 650000);
       final pemasukan = uangMasukPdf(data);
-      expect(pemasukan.singleWhere((r) => r.jenis == 'Pengembalian pinjaman'), (
-        jenis: 'Pengembalian pinjaman',
-        seharusnya: 650000,
-        diterima: 650000,
-        belum: 0,
+      expect(pemasukan.last, (
+        jenis: 'Total',
+        seharusnya: 74514706,
+        diterima: 34375000,
+        belum: 40139706,
       ));
-      expect(pemasukan.last.diterima, 35025000);
       expect(
-        pemasukan.last.diterima - data.biaya - data.pinjamanDiberikan,
+        data.uangOrganisasiAwal +
+            pemasukan.last.seharusnya -
+            data.biaya -
+            data.piutangDihapus,
+        ringkasanSaldoPdf(data).saldoAkhir,
+      );
+      expect(
+        pemasukan.map((r) => r.jenis),
+        isNot(contains('Pengembalian pinjaman')),
+      );
+      expect(data.pinjamanPerOrang, [
+        (nama: 'Iman', awal: 0, dipinjam: 100000, kembali: 0, sisa: 100000),
+        (nama: 'Naufal', awal: 0, dipinjam: 400000, kembali: 400000, sisa: 0),
+        (
+          nama: 'Rafi',
+          awal: 0,
+          dipinjam: 650000,
+          kembali: 250000,
+          sisa: 400000,
+        ),
+      ]);
+      expect(
+        pemasukan.last.diterima +
+            data.pengembalianPinjaman -
+            data.biaya -
+            data.pinjamanDiberikan,
         data.ringkas.kas,
       );
       expect(ringkasanKasPdf(data), (diterima: 34375000, selisih: 0));
@@ -315,9 +338,24 @@ void main() {
       });
       final dana = rekapPerDanaPdf(data);
       expect(dana.last.sisa, 70264706);
+      expect(dana.last.dapat, 74514706);
+      expect(dana.last.dipakai, 3750000);
+      expect(dana.last.pinjaman, 500000);
+      expect(dana.last.pindah, 0);
+      expect(dana.last.belum, 40139706);
+      expect(dana.last.kas, 30125000);
+      final danaLain = dana.where((r) => r.dana != null);
+      expect(jumlah(danaLain.map((r) => r.kas)), dana.last.kas);
+      expect(jumlah(danaLain.map((r) => r.belum)), dana.last.belum);
+      expect(dana.singleWhere((r) => r.dana == danaKas).kas, 4575000);
       for (final r in dana) {
         expect(r.terpakai, greaterThan(0));
         expect(r.tersedia - r.terpakai, r.sisa);
+        expect(
+          r.lama + r.dapat - r.dipakai + r.pindah - r.pinjaman - r.dihapus,
+          r.sisa,
+        );
+        expect(r.sisa - r.belum, r.kas);
       }
       expect(data.ringkas.dana[danaSosial]!.masuk, 300000);
       expect(data.ringkas.dana[danaKas]!.keluar, 300000);
@@ -421,9 +459,18 @@ void main() {
           data.kasAwal +
               data.saldoAwal +
               uangMasukPdf(data).last.diterima -
-              diberikan,
+              diberikan +
+              data.pengembalianPinjaman,
           data.ringkas.kas,
         );
+        expect(data.pinjamanPerOrang.single, (
+          nama: 'Rina',
+          awal: 200000 - diberikan,
+          dipinjam: diberikan,
+          kembali: 75000,
+          sisa: 125000,
+        ));
+        expect(data.uangOrganisasiAwal, 500000);
         expect(data.rekapSaldoDana.last, (
           nama: 'Total',
           lama: 500000,
@@ -1021,6 +1068,7 @@ void main() {
       expect(resmi.pembayaran.map((r) => r.s('tanggal')), ['2026-10-07']);
       expect(resmi.kasAwal, 500000);
       expect(resmi.penerimaanLama, 400000);
+      expect(resmi.piutangDihapus, 100000);
       expect(resmi.biaya, 50000);
       expect(resmi.ringkas.kas, 850000);
       expect(resmi.ringkas.dana[danaKas]!.keluar, 30000);
@@ -1029,7 +1077,7 @@ void main() {
         100000,
       );
       expect(ringkasanKasPdf(resmi), (diterima: 0, selisih: 0));
-      expect(uangMasukPdf(resmi).last.diterima, 400000);
+      expect(uangMasukPdf(resmi).last.diterima, 0);
       final perDana = rekapPerDanaPdf(resmi);
       expect(perDana.singleWhere((r) => r.dana == danaKas).dipakai, 50000);
       expect(perDana.last.dapat, resmi.tercatat);

@@ -453,7 +453,7 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
       ('kegiatan', 'kegiatan'),
       ('dana', 'dana'),
     ]) ...[
-      pw.NewPage(freeSpace: 76),
+      pw.NewPage(freeSpace: subtotal(k).length <= 4 ? 130 : 76),
       _judul('Subtotal per $label'),
       _tabel(
         ['Nama', 'Nominal'],
@@ -489,28 +489,50 @@ typedef RekapDanaPdf = ({
   int sisa,
   int tersedia,
   int terpakai,
+  int pindah,
+  int pinjaman,
+  int dihapus,
+  int belum,
+  int kas,
 });
 
 @visibleForTesting
 List<RekapDanaPdf> rekapPerDanaPdf(DataLaporan data) {
-  RekapDanaPdf baris(String nama, int? dana, int poin, SaldoDana saldo) => (
-    nama: nama,
-    dana: dana,
-    poin: poin,
-    lama: saldo.awal,
-    dapat: saldo.alokasi,
-    dipakai: saldo.pengeluaran,
-    lainnya:
-        saldo.masuk +
-        saldo.pengembalian -
-        saldo.keluar -
-        saldo.pinjaman -
-        saldo.penghapusan,
-    sisa: saldo.saldo,
-    tersedia: saldo.awal + saldo.alokasi + saldo.masuk + saldo.pengembalian,
-    terpakai:
-        saldo.pengeluaran + saldo.keluar + saldo.pinjaman + saldo.penghapusan,
-  );
+  final totalBelum = data.ringkas.piutang - data.ringkas.piutangPinjaman;
+  final persen = {
+    for (final d in data.dana.where((d) => d.n('alokasi_aktif') == 1))
+      d.n('dana_id'): d.n('basis_poin'),
+  };
+  final bagianBelum = persen.isEmpty
+      ? const <int, int>{}
+      : alokasiDana(totalBelum, persen);
+  RekapDanaPdf baris(String nama, int? dana, int poin, SaldoDana saldo) {
+    final belum = dana == null ? totalBelum : bagianBelum[dana] ?? 0;
+    return (
+      nama: nama,
+      dana: dana,
+      poin: poin,
+      lama: saldo.awal,
+      dapat: saldo.alokasi,
+      dipakai: saldo.pengeluaran,
+      lainnya:
+          saldo.masuk +
+          saldo.pengembalian -
+          saldo.keluar -
+          saldo.pinjaman -
+          saldo.penghapusan,
+      sisa: saldo.saldo,
+      tersedia: saldo.awal + saldo.alokasi + saldo.masuk + saldo.pengembalian,
+      terpakai:
+          saldo.pengeluaran + saldo.keluar + saldo.pinjaman + saldo.penghapusan,
+      pindah: saldo.masuk - saldo.keluar,
+      pinjaman: saldo.pinjaman - saldo.pengembalian,
+      dihapus: saldo.penghapusan,
+      belum: belum,
+      kas: saldo.saldo - belum,
+    );
+  }
+
   return [
     for (final d in data.dana)
       baris(
@@ -529,27 +551,124 @@ List<RekapDanaPdf> rekapPerDanaPdf(DataLaporan data) {
   ];
 }
 
-pw.Widget _tabelPerDanaPdf(DataLaporan data) => _tabel(
-  ['Dana', 'Persen', 'Dapat', 'Dipakai', 'Sisa'],
-  [
-    for (final r in rekapPerDanaPdf(data))
-      [
-        r.nama,
-        '${(r.poin / 100).toStringAsFixed(r.poin % 100 == 0 ? 0 : 2).replaceAll('.', ',')}%',
-        _uang(r.tersedia),
-        _uang(r.terpakai),
-        _uang(r.sisa),
-      ],
-  ],
-  tebalAkhir: true,
-  kolomAngka: 1,
-);
-
-final _jenisPiutang = {
-  'denda': labelPiutang['denda']!,
-  'upah': 'Upah belum dibayar',
-  'pinjaman': 'Pinjaman belum kembali',
+String _mutasiDana(int nominal) => switch (nominal) {
+  > 0 => '+ ${_uang(nominal)}',
+  < 0 => '− ${_uang(-nominal)}',
+  _ => '—',
 };
+
+Iterable<pw.Widget> _pembagianDanaPdf(DataLaporan data) sync* {
+  final rekap = rekapPerDanaPdf(data);
+  final adaAwal = rekap.any((r) => r.lama != 0);
+  final adaPindah = rekap.any((r) => r.pindah != 0);
+  final adaPinjaman = rekap.any((r) => r.pinjaman != 0);
+  final adaHapus = rekap.any((r) => r.dihapus != 0);
+  yield _tabel(
+    [
+      'Dana',
+      'Persen',
+      if (adaAwal) 'Saldo awal',
+      'Dapat',
+      'Dipakai',
+      if (adaPindah) 'Pindah dana',
+      if (adaPinjaman) 'Pinjaman',
+      if (adaHapus) 'Dihapus',
+      'Sisa',
+    ],
+    [
+      for (final r in rekap)
+        [
+          r.nama,
+          '${(r.poin / 100).toStringAsFixed(r.poin % 100 == 0 ? 0 : 2).replaceAll('.', ',')}%',
+          if (adaAwal) _uang(r.lama),
+          _uang(r.dapat),
+          _mutasiDana(-r.dipakai),
+          if (adaPindah) _mutasiDana(r.pindah),
+          if (adaPinjaman) _mutasiDana(-r.pinjaman),
+          if (adaHapus) _mutasiDana(-r.dihapus),
+          _uang(r.sisa),
+        ],
+    ],
+    tebalAkhir: true,
+    kolomAngka: 1,
+  );
+  if (rekap.isEmpty) return;
+  if (adaPinjaman) {
+    yield _catatan(
+      'Pinjaman di sini adalah yang diberikan dikurangi yang sudah kembali.',
+    );
+  }
+  yield pw.NewPage(freeSpace: 92);
+  yield _judul('Uang kas per dana');
+  yield _tabel(
+    ['Dana', 'Sisa', 'Belum masuk', 'Sudah ada di kas'],
+    [
+      for (final r in rekap)
+        [r.nama, _uang(r.sisa), _uang(r.belum), _uang(r.kas)],
+    ],
+    tebalAkhir: true,
+    kolomAngka: 1,
+  );
+  yield _catatan(
+    'Sisa dikurangi bagian upah dan denda yang belum dibayar. Bagian tiap dana mengikuti persentase di atas.',
+  );
+}
+
+Iterable<pw.Widget> _belumMasukPdf(DataLaporan data, int total) sync* {
+  final jenis = {
+    'upah': 'Upah belum dibayar',
+    'denda': labelPiutang['denda']!,
+    'pinjaman': 'Pinjaman belum kembali',
+  };
+  final kelompok = <String, List<Baris>>{};
+  for (final p in data.piutang) {
+    (kelompok[p.s('jenis')] ??= []).add(p);
+  }
+  if (kelompok.isEmpty) {
+    yield pw.NewPage(freeSpace: 78);
+    yield _judul('Belum masuk');
+  }
+  var pertama = true;
+  for (final k in {...jenis.keys, ...kelompok.keys}) {
+    final baris = kelompok[k];
+    if (baris == null) continue;
+    final subtotal = jumlah(baris.map((p) => p.n('sisa')));
+    final isi = <pw.Widget>[
+      if (pertama) _judul('Belum masuk'),
+      _judul(jenis[k] ?? 'Piutang lain'),
+      _tabel(
+        ['Nama', 'Sisa'],
+        [
+          for (final p in baris) [p.s('pihak'), _uang(p.n('sisa'))],
+          ['Subtotal', _uang(subtotal)],
+        ],
+        tebalAkhir: true,
+        kolomAngka: 1,
+      ),
+    ];
+    final barisPerkiraan = jumlah(
+      baris.map((p) => 1 + p.s('pihak').length ~/ 40),
+    );
+    if (barisPerkiraan <= 24) {
+      yield pw.Inseparable(
+        child: pw.Column(
+          mainAxisSize: pw.MainAxisSize.min,
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: isi,
+        ),
+      );
+    } else {
+      yield pw.NewPage(freeSpace: pertama ? 104 : 76);
+      yield* isi;
+    }
+    pertama = false;
+  }
+  yield pw.NewPage(freeSpace: 28);
+  yield pw.Align(
+    alignment: pw.Alignment.centerRight,
+    child: _judul('Total belum masuk: ${_uang(total)}'),
+  );
+}
 
 @visibleForTesting
 ({int saldoAkhir, int piutang, int selisih}) ringkasanSaldoPdf(
@@ -605,26 +724,7 @@ List<BarisUangMasukPdf> uangMasukPdf(DataLaporan data) {
       diterima: data.lainnya,
       belum: 0,
     ),
-    (
-      jenis: 'Pengembalian pinjaman',
-      seharusnya: data.pengembalianPinjaman,
-      diterima: data.pengembalianPinjaman,
-      belum: 0,
-    ),
   ];
-  final pelunasanSebelumnya =
-      data.sudahDiterima +
-      data.penerimaanLama +
-      data.pengembalianPinjaman -
-      jumlah(baris.map((r) => r.diterima));
-  if (pelunasanSebelumnya > 0) {
-    baris.add((
-      jenis: 'Pelunasan piutang sebelumnya',
-      seharusnya: pelunasanSebelumnya,
-      diterima: pelunasanSebelumnya,
-      belum: 0,
-    ));
-  }
   return [
     ...baris,
     (
@@ -636,51 +736,141 @@ List<BarisUangMasukPdf> uangMasukPdf(DataLaporan data) {
   ];
 }
 
-pw.Widget _tigaAngka(({int kas, int belum, int total}) saldo) => pw.Row(
-  children: [
-    for (final (label, nilai) in [
-      ('Uang di kas', saldo.kas),
-      ('Belum masuk', saldo.belum),
-      ('Total', saldo.total),
-    ])
-      pw.Expanded(
-        child: pw.Container(
-          margin: const pw.EdgeInsets.only(right: 6),
-          padding: const pw.EdgeInsets.all(10),
-          color: PdfColors.blue50,
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Text(
-                label,
-                style: const pw.TextStyle(
-                  fontSize: 9,
-                  color: PdfColors.blue900,
-                ),
-              ),
-              pw.SizedBox(height: 2),
-              pw.FittedBox(
-                fit: pw.BoxFit.scaleDown,
-                alignment: pw.Alignment.centerLeft,
-                child: pw.Text(
-                  _uang(nilai),
-                  style: pw.TextStyle(
-                    fontSize: 16,
-                    fontWeight: pw.FontWeight.bold,
+pw.Widget _tigaAngka({
+  required DataLaporan data,
+  required int belum,
+  required int total,
+  required int pemasukan,
+  required int diterima,
+  required int keluar,
+  required int pelunasanSebelumnya,
+}) {
+  final kasAwal = data.kasAwal + data.saldoAwal;
+  final terhitung =
+      data.uangOrganisasiAwal + pemasukan - data.biaya - data.piutangDihapus;
+  final sisa = data.sisaMenurutJenis;
+  final ringkasan = [
+    (
+      'Uang di kas',
+      data.ringkas.kas,
+      [
+        '${_uang(diterima)} sudah diterima',
+        if (kasAwal != 0) '+ ${_uang(kasAwal)} kas awal',
+        if (pelunasanSebelumnya != 0)
+          '${_mutasiDana(pelunasanSebelumnya)} pelunasan sebelumnya',
+        '+ ${_uang(data.pengembalianPinjaman)} pinjaman kembali',
+        '− ${_uang(keluar)} uang keluar',
+      ].join('\n'),
+    ),
+    (
+      'Belum masuk',
+      belum,
+      [
+        '${_uang(sisa['upah'] ?? 0)} upah',
+        '+ ${_uang(sisa['denda'] ?? 0)} denda',
+        '+ ${_uang(sisa['pinjaman'] ?? 0)} pinjaman belum kembali',
+      ].join('\n'),
+    ),
+    (
+      'Total uang organisasi',
+      total,
+      terhitung == total
+          ? [
+              'kas + belum masuk',
+              if (data.uangOrganisasiAwal != 0)
+                '${_uang(data.uangOrganisasiAwal)} saldo awal +',
+              '${_uang(pemasukan)} total pemasukan',
+              '− ${_uang(data.biaya)} pengeluaran',
+              if (data.piutangDihapus != 0)
+                '− ${_uang(data.piutangDihapus)} piutang dihapus',
+            ].join('\n')
+          : 'kas + belum masuk\n${_uang(data.ringkas.kas)} di kas\n+ ${_uang(belum)} belum masuk',
+    ),
+  ];
+  final baris = ringkasan
+      .map((r) => r.$3.split('\n').length)
+      .reduce((a, b) => a > b ? a : b);
+  return pw.Row(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: [
+      for (final (label, nilai, hitungan) in ringkasan)
+        pw.Expanded(
+          child: pw.Container(
+            margin: const pw.EdgeInsets.only(right: 6),
+            padding: const pw.EdgeInsets.all(10),
+            color: PdfColors.blue50,
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  label,
+                  style: const pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.blue900,
                   ),
                 ),
-              ),
-            ],
+                pw.SizedBox(height: 2),
+                pw.FittedBox(
+                  fit: pw.BoxFit.scaleDown,
+                  alignment: pw.Alignment.centerLeft,
+                  child: pw.Text(
+                    _uang(nilai),
+                    style: pw.TextStyle(
+                      fontSize: 16,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                ),
+                pw.SizedBox(height: 2),
+                pw.SizedBox(
+                  height: 12.0 * baris,
+                  child: pw.Text(
+                    hitungan,
+                    style: const pw.TextStyle(fontSize: 8),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-  ],
-);
+    ],
+  );
+}
 
 pw.Widget _catatan(String teks) => pw.Padding(
   padding: const pw.EdgeInsets.only(top: 4),
   child: pw.Text(teks, style: const pw.TextStyle(fontSize: 8)),
 );
+
+Iterable<pw.Widget> _pinjamanPerOrangPdf(DataLaporan data) sync* {
+  final pinjaman = data.pinjamanPerOrang;
+  final adaAwal = pinjaman.any((p) => p.awal != 0);
+  yield pw.NewPage(freeSpace: 76);
+  yield _judul('Pinjaman per orang');
+  yield _tabel(
+    ['Nama', if (adaAwal) 'Sisa awal', 'Dipinjam', 'Sudah kembali', 'Sisa'],
+    [
+      for (final p in pinjaman)
+        [
+          p.nama,
+          if (adaAwal) _uang(p.awal),
+          _uang(p.dipinjam),
+          _uang(p.kembali),
+          _uang(p.sisa),
+        ],
+      [
+        'Total',
+        if (adaAwal) _uang(jumlah(pinjaman.map((p) => p.awal))),
+        _uang(data.pinjamanDiberikan),
+        _uang(data.pengembalianPinjaman),
+        _uang(jumlah(pinjaman.map((p) => p.sisa))),
+      ],
+    ],
+    kategori: WarnaKeuangan.pengeluaran,
+    tebalAkhir: true,
+    kolomAngka: 1,
+  );
+}
 
 Future<BerkasPdf> buatPdfGlobal(
   DataLaporan data,
@@ -699,9 +889,33 @@ Future<BerkasPdf> buatPdfGlobal(
     final dana = data.totalDana.saldo;
     final pinjaman = data.ringkas.piutangPinjaman;
     final kasAwal = data.kasAwal + data.saldoAwal;
+    final pelunasanSebelumnya =
+        data.sudahDiterima + data.penerimaanLama - totalMasuk.diterima;
+    final keluar = data.biaya + data.pinjamanDiberikan;
+    final kasTerhitung =
+        kasAwal +
+        totalMasuk.diterima +
+        pelunasanSebelumnya +
+        data.pengembalianPinjaman -
+        keluar;
+    final anggotaDenda = data.anggota.where((a) {
+      final denda = data.rekapDendaAnggota(a.n('id'));
+      return denda.awal != 0 ||
+          denda.dibebankan != 0 ||
+          denda.dibayar != 0 ||
+          denda.dihapus != 0;
+    }).toList();
     isi.addAll([
       _judul('Ringkasan'),
-      _tigaAngka((kas: r.kas, belum: saldo.piutang, total: saldo.saldoAkhir)),
+      _tigaAngka(
+        data: data,
+        belum: saldo.piutang,
+        total: saldo.saldoAkhir,
+        pemasukan: totalMasuk.seharusnya,
+        diterima: totalMasuk.diterima,
+        keluar: keluar,
+        pelunasanSebelumnya: pelunasanSebelumnya,
+      ),
       if (saldo.selisih != 0)
         _catatan(
           'Selisih saldo akhir dengan kas dan piutang: ${_uang(saldo.selisih)}.',
@@ -725,42 +939,24 @@ Future<BerkasPdf> buatPdfGlobal(
         [
           ['Pengeluaran', _uang(data.biaya)],
           ['Pinjaman diberikan', _uang(data.pinjamanDiberikan)],
-          ['Total', _uang(data.biaya + data.pinjamanDiberikan)],
+          ['Total', _uang(keluar)],
         ],
         kategori: WarnaKeuangan.pengeluaran,
         tebalAkhir: true,
         kolomAngka: 1,
       ),
-      if (kasAwal != 0) _catatan('Saldo kas awal: ${_uang(kasAwal)}.'),
+      if (kasTerhitung != r.kas)
+        _catatan('Selisih dengan uang di kas: ${_uang(r.kas - kasTerhitung)}.'),
+      if (data.pinjamanPerOrang.isNotEmpty) ..._pinjamanPerOrangPdf(data),
+      pw.NewPage(freeSpace: 100),
       _judul('Pembagian dana'),
       if (!berkala) _catatan('Mengikuti buku terakhir di akhir rentang.'),
-      _tabelPerDanaPdf(data),
-      if (data.dana.isNotEmpty) ...[
+      ..._pembagianDanaPdf(data),
+      if (data.dana.isNotEmpty && pinjaman != 0)
         _catatan(
-          'Dapat termasuk saldo awal, pindah dana masuk, dan pengembalian pinjaman. Dipakai termasuk pindah dana keluar, pinjaman diberikan, dan piutang yang dihapus.',
+          '${_uang(dana)} sisa dana + ${_uang(pinjaman)} pinjaman belum kembali = ${_uang(saldo.saldoAkhir)} total uang organisasi.',
         ),
-        _catatan(
-          pinjaman == 0
-              ? 'Total Sisa dana = Total Ringkasan, termasuk upah dan denda yang belum masuk.'
-              : 'Total Sisa dana ${_uang(dana)} + pinjaman belum kembali ${_uang(pinjaman)} = Total Ringkasan ${_uang(saldo.saldoAkhir)}. Sisa dana sudah mencakup upah dan denda yang belum masuk.',
-        ),
-      ],
-      pw.NewPage(freeSpace: 92),
-      _judul('Belum masuk'),
-      _tabel(
-        ['Nama', 'Jenis', 'Sisa'],
-        [
-          for (final p in data.piutang)
-            [
-              p.s('pihak'),
-              _jenisPiutang[p.s('jenis')] ?? 'Piutang lain',
-              _uang(p.n('sisa')),
-            ],
-          ['Total', '', _uang(saldo.piutang)],
-        ],
-        tebalAkhir: true,
-        kolomAngka: 2,
-      ),
+      ..._belumMasukPdf(data, saldo.piutang),
       pw.NewPage(freeSpace: 120),
       _judul('Rincian transaksi'),
       if (data.penerimaanLama != 0) ...[
@@ -810,7 +1006,10 @@ Future<BerkasPdf> buatPdfGlobal(
           'Sisa akhir',
           'Status',
         ],
-        [for (final a in data.anggota) _rekapAnggota(data, a)],
+        [for (final a in anggotaDenda) _rekapAnggota(data, a)],
+      ),
+      _catatan(
+        '${data.anggota.length - anggotaDenda.length} anggota lain tanpa denda.',
       ),
     ]);
   } else if (jenis == JenisLaporan.pekerjaan) {
