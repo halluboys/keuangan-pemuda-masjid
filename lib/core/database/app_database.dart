@@ -1090,22 +1090,29 @@ class AppDatabase extends ChangeNotifier {
     [if (id != null) id],
   );
 
-  Future<({int diberikan, int kembali})> mutasiPinjaman(
+  Future<List<Baris>> mutasiPinjaman(
     String dari,
     String sampai, {
     int? periode,
-  }) async {
-    final db = await _db;
-    Future<int> total(String tabel) => _sum(
-      db,
-      "SELECT COALESCE(SUM(nominal),0) FROM $tabel WHERE tanggal BETWEEN ? AND ? AND status='aktif'${periode == null ? '' : ' AND periode_id=?'}",
-      [dari, sampai, if (periode != null) periode],
-    );
-    return (
-      diberikan: await total('pinjaman'),
-      kembali: await total('pengembalian_pinjaman'),
-    );
-  }
+  }) => baca(
+    '''
+    WITH batas(awal, akhir, buku) AS (VALUES (?, ?, ?))
+    SELECT p.id,p.anggota_id,p.nama,
+      CASE WHEN p.tanggal>=b.awal AND (b.buku IS NULL OR p.periode_id=b.buku)
+        THEN p.nominal ELSE 0 END diberikan,
+      COALESCE((
+        SELECT SUM(x.nominal) FROM pengembalian_pinjaman x
+        WHERE x.pinjaman_id=p.id AND x.status='aktif'
+          AND x.tanggal BETWEEN b.awal AND b.akhir
+          AND (b.buku IS NULL OR x.periode_id=b.buku)
+      ),0) kembali
+    FROM pinjaman p CROSS JOIN batas b
+    WHERE p.status='aktif' AND p.tanggal<=b.akhir
+      AND (b.buku IS NULL OR p.periode_id<=b.buku)
+    ORDER BY p.nama COLLATE NOCASE,p.id
+    ''',
+    [dari, sampai, periode],
+  );
 
   Future<int> simpanKategori(String nama, int dana) => _ubah(
     (db) async => db.insert('kategori_pengeluaran', {
@@ -1256,8 +1263,10 @@ class AppDatabase extends ChangeNotifier {
     if (resmi && periode != null) {
       return db.rawQuery(
         '''
-        SELECT s.*,COALESCE(d.tanggal,p.tanggal) tanggal,
+        SELECT s.*,COALESCE(k.periode_id,d.periode_id) sumber_periode_id,
+          COALESCE(d.tanggal,p.tanggal) tanggal,
           COALESCE(d.nominal,p.nominal) nominal,$_rincianHariDenda FROM piutang_tutup_buku s
+        LEFT JOIN pekerjaan k ON s.jenis='upah' AND k.id=s.sumber_id
         LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
         LEFT JOIN pinjaman p ON s.jenis='pinjaman' AND p.id=s.sumber_id
         WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
@@ -1304,6 +1313,7 @@ class AppDatabase extends ChangeNotifier {
           hasil.add({
             'jenis': jenis,
             'sumber_id': id,
+            'sumber_periode_id': sumber.n('periode_id'),
             'pihak': sumber.s('pihak'),
             'nama': sumber.s('nama'),
             'nominal': sumber.n('nominal'),
