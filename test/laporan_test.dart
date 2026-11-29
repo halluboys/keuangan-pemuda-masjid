@@ -360,6 +360,26 @@ void main() {
         'denda': 3139706,
         'pinjaman': 500000,
       });
+      final dendaBelumLunas = data.piutang.where(
+        (p) => p.s('jenis') == 'denda',
+      );
+      expect(
+        dendaBelumLunas.map((p) => p.s('pihak')),
+        unorderedEquals(['Agung', 'Arif', 'Bima', 'Dimas', 'Farhan', 'Fikri']),
+      );
+      expect(dendaBelumLunas.every((p) => p.n('sisa') > 0), isTrue);
+      final rekapAnggota = rekapAnggotaPdf(data);
+      expect(rekapAnggota.map((r) => r[1]), unorderedEquals(anggota.keys));
+      expect(rekapAnggota.singleWhere((r) => r[1] == 'Ahmad').skip(2), [
+        'Rp 0',
+        'Rp 0',
+        'Rp 0',
+        'Rp 0',
+        'Rp 0',
+        'Tidak ada denda',
+      ]);
+      expect(rekapAnggota.singleWhere((r) => r[1] == 'Aldi').last, 'Lunas');
+      expect(rekapAnggota.singleWhere((r) => r[1] == 'Agung').last, 'Belum');
       final dana = rekapPerDanaPdf(data);
       expect(dana.last.sisa, 70264706);
       expect(dana.last.dapat, 74514706);
