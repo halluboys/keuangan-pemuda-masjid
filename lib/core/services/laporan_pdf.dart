@@ -605,7 +605,26 @@ List<BarisUangMasukPdf> uangMasukPdf(DataLaporan data) {
       diterima: data.lainnya,
       belum: 0,
     ),
+    (
+      jenis: 'Pengembalian pinjaman',
+      seharusnya: data.pengembalianPinjaman,
+      diterima: data.pengembalianPinjaman,
+      belum: 0,
+    ),
   ];
+  final pelunasanSebelumnya =
+      data.sudahDiterima +
+      data.penerimaanLama +
+      data.pengembalianPinjaman -
+      jumlah(baris.map((r) => r.diterima));
+  if (pelunasanSebelumnya > 0) {
+    baris.add((
+      jenis: 'Pelunasan piutang sebelumnya',
+      seharusnya: pelunasanSebelumnya,
+      diterima: pelunasanSebelumnya,
+      belum: 0,
+    ));
+  }
   return [
     ...baris,
     (
@@ -679,6 +698,7 @@ Future<BerkasPdf> buatPdfGlobal(
         totalMasuk.seharusnya - totalMasuk.diterima - totalMasuk.belum;
     final dana = data.totalDana.saldo;
     final pinjaman = data.ringkas.piutangPinjaman;
+    final kasAwal = data.kasAwal + data.saldoAwal;
     isi.addAll([
       _judul('Ringkasan'),
       _tigaAngka((kas: r.kas, belum: saldo.piutang, total: saldo.saldoAkhir)),
@@ -711,6 +731,7 @@ Future<BerkasPdf> buatPdfGlobal(
         tebalAkhir: true,
         kolomAngka: 1,
       ),
+      if (kasAwal != 0) _catatan('Saldo kas awal: ${_uang(kasAwal)}.'),
       _judul('Pembagian dana'),
       if (!berkala) _catatan('Mengikuti buku terakhir di akhir rentang.'),
       _tabelPerDanaPdf(data),
@@ -742,15 +763,12 @@ Future<BerkasPdf> buatPdfGlobal(
       ),
       pw.NewPage(freeSpace: 120),
       _judul('Rincian transaksi'),
-      if (data.penerimaanLama != 0 || data.pengembalianPinjaman != 0) ...[
+      if (data.penerimaanLama != 0) ...[
         _judul('Uang lain yang sudah masuk kas'),
         _tabel(
           ['Jenis', 'Jumlah'],
           [
-            if (data.penerimaanLama != 0)
-              ['Pelunasan piutang buku lama', _uang(data.penerimaanLama)],
-            if (data.pengembalianPinjaman != 0)
-              ['Pengembalian pinjaman', _uang(data.pengembalianPinjaman)],
+            ['Pelunasan piutang buku lama', _uang(data.penerimaanLama)],
           ],
           kategori: WarnaKeuangan.pemasukan,
           kolomAngka: 1,
