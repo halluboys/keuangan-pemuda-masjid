@@ -357,6 +357,7 @@ Future<BerkasPdf> buatPdfAnggota(
 }
 
 Iterable<pw.Widget> _pekerjaan(DataLaporan d, {bool paletRingkas = false}) => [
+  if (paletRingkas) pw.NewPage(freeSpace: 76),
   _judul('Rekap pekerjaan'),
   _tabel(
     [
@@ -380,6 +381,7 @@ Iterable<pw.Widget> _pekerjaan(DataLaporan d, {bool paletRingkas = false}) => [
     ],
     kategori: paletRingkas ? WarnaKeuangan.pemasukan : WarnaKeuangan.upah,
   ),
+  if (paletRingkas) pw.NewPage(freeSpace: 76),
   _judul('Kehadiran dan denda per hari kerja'),
   _tabel(
     [
@@ -429,6 +431,7 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
   }
 
   return [
+    pw.NewPage(freeSpace: 76),
     _judul('Rekap pengeluaran'),
     _tabel(
       ['Tanggal', 'Nama', 'Kategori', 'Kegiatan', 'Dana', 'Nominal'],
@@ -450,6 +453,7 @@ Iterable<pw.Widget> _pengeluaran(DataLaporan d) {
       ('kegiatan', 'kegiatan'),
       ('dana', 'dana'),
     ]) ...[
+      pw.NewPage(freeSpace: 76),
       _judul('Subtotal per $label'),
       _tabel(
         ['Nama', 'Nominal'],
@@ -736,7 +740,7 @@ Future<BerkasPdf> buatPdfGlobal(
         tebalAkhir: true,
         kolomAngka: 2,
       ),
-      pw.NewPage(),
+      pw.NewPage(freeSpace: 120),
       _judul('Rincian transaksi'),
       if (data.penerimaanLama != 0 || data.pengembalianPinjaman != 0) ...[
         _judul('Uang lain yang sudah masuk kas'),
@@ -753,6 +757,7 @@ Future<BerkasPdf> buatPdfGlobal(
         ),
       ],
       if (data.pemasukan.isNotEmpty) ...[
+        pw.NewPage(freeSpace: 76),
         _judul('Pemasukan lain'),
         _tabel(
           ['Tanggal', 'Nama', 'Jenis', 'Jumlah'],
@@ -771,6 +776,7 @@ Future<BerkasPdf> buatPdfGlobal(
       ],
       ..._pekerjaan(data, paletRingkas: true),
       ..._pengeluaran(data),
+      pw.NewPage(freeSpace: 92),
       _judul('Rekap anggota'),
       pw.Text(
         '${data.anggota.where((a) => a.n('aktif') == 1).length} aktif • ${data.anggota.where((a) => a.n('aktif') == 0).length} nonaktif',

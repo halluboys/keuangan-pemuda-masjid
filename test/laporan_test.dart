@@ -101,17 +101,18 @@ void main() {
       catatan: 'Talangan anggota',
     );
     final buku = (await store.bukuAktif())!;
+    Future<DataLaporan> laporan(Baris? periode) => muatLaporan(store, (
+      buku: periode,
+      dari: '2026-01-01',
+      sampai: '2026-11-29',
+      label: 'Januari - Desember',
+      pekerjaan: null,
+      kategori: null,
+      dana: null,
+      kegiatan: null,
+    ));
     for (final periode in [buku, null]) {
-      final data = await muatLaporan(store, (
-        buku: periode,
-        dari: '2026-01-01',
-        sampai: '2026-11-29',
-        label: 'Januari - Desember',
-        pekerjaan: null,
-        kategori: null,
-        dana: null,
-        kegiatan: null,
-      ));
+      final data = await laporan(periode);
       expect(uangMasukPdf(data), [
         (
           jenis: 'Upah borongan',
@@ -139,6 +140,174 @@ void main() {
       for (final r in dana) {
         expect(r.tersedia - r.terpakai, r.sisa);
       }
+      final pdf = await buatPdfGlobal(
+        data,
+        JenisLaporan.global,
+        hariIni: hariIni,
+      );
+      expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
+    }
+
+    for (final (nama, pemberi, upah, bayar, mulai, alpa, izin, sakit) in [
+      (
+        'Macul kebun singkong',
+        'Bu Rina',
+        8000000,
+        8000000,
+        3,
+        'Aldi',
+        'Arif',
+        'Bagas',
+      ),
+      (
+        'Macul lahan sayur',
+        'Pak Joko',
+        12000000,
+        6000000,
+        7,
+        'Bima',
+        'Dimas',
+        'Fahri',
+      ),
+      (
+        'Macul kebun jagung',
+        'Bu Sari',
+        16000000,
+        0,
+        10,
+        'Farhan',
+        'Fikri',
+        'Hasan',
+      ),
+    ]) {
+      final kerja = await store.simpanPekerjaan(
+        {'nama': nama, 'pemberi': pemberi, 'nominal': upah},
+        {
+          for (var hari = mulai; hari <= mulai + 1; hari++)
+            '2026-11-${hari.toString().padLeft(2, '0')}': {
+              for (final e in anggota.entries)
+                e.value: switch (e.key) {
+                  _ when e.key == sakit => Kehadiran.sakit,
+                  _ when e.key == alpa && hari == mulai => Kehadiran.tidakHadir,
+                  _ when e.key == izin && hari != mulai => Kehadiran.izin,
+                  _ => Kehadiran.hadir,
+                },
+            },
+        },
+        finalkan: true,
+      );
+      if (bayar > 0) await store.terima('upah', kerja, '2026-11-19', bayar);
+      final tagihan = (await store.baca(
+        'SELECT id, nominal FROM denda WHERE pekerjaan_id=? AND anggota_id=?',
+        [kerja, anggota[alpa]],
+      )).single;
+      if (pemberi == 'Bu Rina' || pemberi == 'Pak Joko') {
+        await store.terima(
+          'denda',
+          tagihan.n('id'),
+          '2026-11-20',
+          pemberi == 'Bu Rina' ? tagihan.n('nominal') : 125000,
+        );
+      }
+    }
+    for (final (nama, jenis, nominal) in [
+      ('Donasi warga', 'Sumbangan', 2500000),
+      ('Hasil bazar makanan', 'Usaha', 1250000),
+      ('Iuran agenda pemuda', 'Iuran', 750000),
+    ]) {
+      await store.catatKas('pemasukan_lain', {
+        'nama': nama,
+        'jenis': jenis,
+        'tanggal': '2026-11-21',
+        'nominal': nominal,
+      });
+    }
+    final duplikat = await store.catatKas('pemasukan_lain', {
+      'nama': 'Duplikat donasi warga',
+      'jenis': 'Sumbangan',
+      'tanggal': '2026-11-21',
+      'nominal': 2500000,
+    });
+    await store.batalkan(
+      'pemasukan_lain',
+      duplikat,
+      'Donasi tercatat dua kali',
+    );
+
+    final danaMasjid = (await store.danaPeriode(
+      periode,
+    )).singleWhere((d) => d.s('nama') == 'Masjid').n('id');
+    for (final (nama, namaKategori, kegiatan, dana, nominal) in [
+      ('Sewa tenda dan kursi', 'Sewa', 'Bazar pemuda', danaKegiatan, 1200000),
+      ('Paket sembako warga', 'Sembako', 'Jumat berbagi', danaSosial, 600000),
+      (
+        'Perbaikan lampu teras',
+        'Perawatan',
+        'Kerja bakti masjid',
+        danaMasjid,
+        450000,
+      ),
+    ]) {
+      await store.catatKas('pengeluaran', {
+        'nama': nama,
+        'kategori_id': await store.simpanKategori(namaKategori, dana),
+        'dana_id': dana,
+        'kegiatan': kegiatan,
+        'tanggal': '2026-11-22',
+        'nominal': nominal,
+      });
+    }
+    await store.catatKas('pemindahan_dana', {
+      'dari': danaKas,
+      'ke': danaSosial,
+      'alasan': 'Tambahan dana Jumat berbagi',
+      'tanggal': '2026-11-23',
+      'nominal': 300000,
+    });
+    for (final (nama, nominal, kembali) in [
+      ('Naufal', 400000, 400000),
+      ('Rafi', 650000, 250000),
+    ]) {
+      final pinjaman = await store.catatPinjaman(
+        periode: periode,
+        nama: '',
+        anggota: anggota[nama],
+        dana: danaKas,
+        tanggal: '2026-11-24',
+        nominal: nominal,
+        catatan: 'Talangan anggota',
+      );
+      await store.cicilPinjaman(pinjaman, '2026-11-26', kembali);
+    }
+
+    for (final periode in [buku, null]) {
+      final data = await laporan(periode);
+      expect(data.pekerjaan.map((r) => r.n('hari')), [2, 2, 2, 1]);
+      expect(data.denda.length, 7);
+      expect(data.pemasukan.length, 3);
+      expect(data.pengeluaran.length, 4);
+      expect(data.pinjamanDiberikan, 1150000);
+      expect(data.pengembalianPinjaman, 650000);
+      expect(ringkasanKasPdf(data), (diterima: 34375000, selisih: 0));
+      expect(ringkasanSaldoPdf(data), (
+        saldoAkhir: 70764706,
+        piutang: 40639706,
+        selisih: 0,
+      ));
+      expect(data.ringkas.kas, 30125000);
+      expect(data.sisaMenurutJenis, {
+        'upah': 37000000,
+        'denda': 3139706,
+        'pinjaman': 500000,
+      });
+      final dana = rekapPerDanaPdf(data);
+      expect(dana.last.sisa, 70264706);
+      for (final r in dana) {
+        expect(r.terpakai, greaterThan(0));
+        expect(r.tersedia - r.terpakai, r.sisa);
+      }
+      expect(data.ringkas.dana[danaSosial]!.masuk, 300000);
+      expect(data.ringkas.dana[danaKas]!.keluar, 300000);
       final pdf = await buatPdfGlobal(
         data,
         JenisLaporan.global,
