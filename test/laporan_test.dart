@@ -990,6 +990,77 @@ void main() {
     },
   );
 
+  test('kas per dana memakai persentase buku asal piutang', () async {
+    final store = AppDatabase(
+      factory: databaseFactoryFfi,
+      path: inMemoryDatabasePath,
+      sekarang: () => DateTime(2026, 10, 10),
+    );
+    addTearDown(() async {
+      await store.close();
+      store.dispose();
+    });
+    final lama = await store.bukaBuku('Lama', '2026-10-01', {
+      danaKegiatan: 2000,
+      danaSosial: 2000,
+      danaKas: 6000,
+    }, namaDanaBawaan);
+    Future<int> anggota(String nama) => store.simpanAnggota({
+      'nama': nama,
+      'aktif': 1,
+      'tanggal': '2026-10-01',
+    });
+    final ali = await anggota('Ali');
+    final budi = await anggota('Budi');
+    Future<int> catatPekerjaan(String tanggal, int upah) =>
+        store.simpanPekerjaan(
+          {'nama': 'Macul', 'nominal': upah},
+          {
+            tanggal: {ali: Kehadiran.hadir, budi: Kehadiran.tidakHadir},
+          },
+          finalkan: true,
+        );
+
+    final kerjaLama = await catatPekerjaan('2026-10-02', 1000);
+    await store.terima('upah', kerjaLama, '2026-10-03', 500);
+    await store.tutupBuku(lama, '2026-10-04');
+    final baru = await store.bukaBuku('Baru', '2026-10-05', {
+      danaSosial: 8000,
+      danaKas: 2000,
+    }, namaDanaBawaan);
+    await store.terima('upah', kerjaLama, '2026-10-07', 200);
+    await catatPekerjaan('2026-10-07', 500);
+    await store.tutupBuku(baru, '2026-10-09');
+    final terakhir = (await store.baca(
+      'SELECT * FROM periode_buku WHERE id=?',
+      [baru],
+    )).single;
+
+    for (final buku in [terakhir, null]) {
+      final data = await muatLaporan(store, (
+        buku: buku,
+        dari: '2026-10-01',
+        sampai: '2026-10-09',
+        label: 'Oktober',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      final dana = rekapPerDanaPdf(data).where((d) => d.dana != null).toList();
+      expect(
+        {for (final d in dana) d.dana: (d.belum, d.kas)},
+        {
+          danaKegiatan: (260, 140),
+          danaSosial: (1060, 140),
+          danaKas: (980, 420),
+        },
+      );
+      expect(jumlah(dana.map((d) => d.kas)), data.ringkas.kas);
+      expect(rekapPerDanaPdf(data).last.kas, 700);
+    }
+  });
+
   test(
     'rekap denda memisahkan saldo awal, beban, pembayaran, dan penghapusan',
     () async {

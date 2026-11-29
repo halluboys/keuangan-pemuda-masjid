@@ -1263,8 +1263,10 @@ class AppDatabase extends ChangeNotifier {
     if (resmi && periode != null) {
       return db.rawQuery(
         '''
-        SELECT s.*,COALESCE(d.tanggal,p.tanggal) tanggal,
+        SELECT s.*,COALESCE(k.periode_id,d.periode_id) sumber_periode_id,
+          COALESCE(d.tanggal,p.tanggal) tanggal,
           COALESCE(d.nominal,p.nominal) nominal,$_rincianHariDenda FROM piutang_tutup_buku s
+        LEFT JOIN pekerjaan k ON s.jenis='upah' AND k.id=s.sumber_id
         LEFT JOIN denda d ON s.jenis='denda' AND d.id=s.sumber_id
         LEFT JOIN pinjaman p ON s.jenis='pinjaman' AND p.id=s.sumber_id
         WHERE s.periode_id=? ORDER BY s.pihak,s.nama,d.tanggal
@@ -1311,6 +1313,7 @@ class AppDatabase extends ChangeNotifier {
           hasil.add({
             'jenis': jenis,
             'sumber_id': id,
+            'sumber_periode_id': sumber.n('periode_id'),
             'pihak': sumber.s('pihak'),
             'nama': sumber.s('nama'),
             'nominal': sumber.n('nominal'),

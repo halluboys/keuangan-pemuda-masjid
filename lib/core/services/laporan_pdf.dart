@@ -494,15 +494,8 @@ typedef RekapDanaPdf = ({
 @visibleForTesting
 List<RekapDanaPdf> rekapPerDanaPdf(DataLaporan data) {
   final totalBelum = data.ringkas.piutang - data.ringkas.piutangPinjaman;
-  final persen = {
-    for (final d in data.dana.where((d) => d.n('alokasi_aktif') == 1))
-      d.n('dana_id'): d.n('basis_poin'),
-  };
-  final bagianBelum = persen.isEmpty
-      ? const <int, int>{}
-      : alokasiDana(totalBelum, persen);
   RekapDanaPdf baris(String nama, int? dana, int poin, SaldoDana saldo) {
-    final belum = dana == null ? totalBelum : bagianBelum[dana] ?? 0;
+    final belum = dana == null ? totalBelum : data.piutangPerDana[dana] ?? 0;
     return (
       nama: nama,
       dana: dana,
@@ -605,7 +598,7 @@ Iterable<pw.Widget> _pembagianDanaPdf(DataLaporan data) sync* {
     kolomAngka: 1,
   );
   yield _catatan(
-    'Sisa dikurangi bagian upah dan denda yang belum dibayar. Bagian tiap dana mengikuti persentase di atas.',
+    'Sisa dikurangi bagian upah dan denda yang belum dibayar, sesuai persentase dana pada buku asalnya.',
   );
 }
 

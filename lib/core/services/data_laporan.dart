@@ -93,6 +93,7 @@ class DataLaporan {
     required this.denda,
     required this.pembayaran,
     required this.piutang,
+    required this.piutangPerDana,
     required Map<int, RekapDenda> rekapDenda,
     required this.sudahDiterima,
     required this.penerimaanLama,
@@ -108,6 +109,7 @@ class DataLaporan {
   final int uangOrganisasiAwal, piutangDihapus;
   final SaldoBawaanLaporan? saldoBawaan;
   final List<PinjamanOrangLaporan> pinjamanPerOrang;
+  final Map<int, int> piutangPerDana;
   int get pinjamanDiberikan => jumlah(pinjamanPerOrang.map((p) => p.dipinjam));
   int get pengembalianPinjaman =>
       jumlah(pinjamanPerOrang.map((p) => p.kembali));
@@ -416,6 +418,29 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
   final piutang = id == null
       ? await store.piutangPada(f.sampai)
       : await store.piutang(periode: id, resmi: resmi);
+  final piutangPerBuku = <int, int>{};
+  for (final p in piutang.where((p) => p.s('jenis') != 'pinjaman')) {
+    piutangPerBuku.update(
+      p.n('sumber_periode_id'),
+      (sisa) => sisa + p.n('sisa'),
+      ifAbsent: () => p.n('sisa'),
+    );
+  }
+  final piutangPerDana = <int, int>{};
+  for (final e in piutangPerBuku.entries) {
+    final danaAsal = await store.danaPeriode(e.key);
+    final bagian = alokasiDana(e.value, {
+      for (final d in danaAsal.where((d) => d.n('alokasi_aktif') == 1))
+        d.n('dana_id'): d.n('basis_poin'),
+    });
+    for (final d in bagian.entries) {
+      piutangPerDana.update(
+        d.key,
+        (sisa) => sisa + d.value,
+        ifAbsent: () => d.value,
+      );
+    }
+  }
   final sisaPinjaman = {
     for (final p in piutang.where((p) => p.s('jenis') == 'pinjaman'))
       p.n('sumber_id'): p.n('sisa'),
@@ -505,6 +530,7 @@ Future<DataLaporan> muatLaporan(AppDatabase store, FilterLaporan f) async {
     denda: denda,
     pembayaran: pembayaran,
     piutang: piutang,
+    piutangPerDana: piutangPerDana,
     rekapDenda: await _muatRekapDenda(store, f),
     sudahDiterima: sudahDiterima,
     penerimaanLama: penerimaanLama,
