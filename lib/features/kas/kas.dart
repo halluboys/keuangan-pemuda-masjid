@@ -265,8 +265,9 @@ class DaftarPiutang extends StatelessWidget {
             children: [
               KartuBaris(
                 aksen: WarnaKartu.piutang,
+                ringkasan: true,
                 title: const Text('Total belum masuk kas'),
-                trailing: Text(
+                trailing: TeksNominal(
                   formatRupiah(jumlah(data.map((r) => r.n('sisa')))),
                 ),
               ),
@@ -389,7 +390,7 @@ class _DaftarDendaState extends State<DaftarDenda> {
                       ..._rincianSisa(r, 'denda', dibayar: r.n('dibayar')),
                   ]),
                   trailing: r.s('status') == 'batal'
-                      ? Text(formatRupiah(r.n('nominal')))
+                      ? TeksNominal(formatRupiah(r.n('nominal')))
                       : null,
                   onTap: () => bukaHalaman(
                     context,
@@ -468,7 +469,7 @@ class DetailPiutang extends StatelessWidget {
               (r['periode_id'] == null || r.n('periode_id') == buku?.n('id'));
           return KartuBaris(
             aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
-            title: Text(formatRupiah(r.n('nominal'))),
+            title: TeksNominal(formatRupiah(r.n('nominal')), utama: true),
             subtitle: KeteranganBaris([
               tanggalTeks(r.s('tanggal')),
               if (r.s('alasan').isNotEmpty) r.s('alasan'),
@@ -497,13 +498,14 @@ class DetailPiutang extends StatelessWidget {
             children: [
               KartuBaris(
                 aksen: upah ? WarnaKartu.upah : WarnaKartu.denda,
+                ringkasan: true,
                 title: const Text('Sisa piutang'),
                 subtitle: Text(
                   p.s('status') == 'batal'
                       ? 'Dibatalkan'
                       : statusBayar(p.n('nominal'), diterima, dihapus),
                 ),
-                trailing: Text(formatRupiah(sisa)),
+                trailing: TeksNominal(formatRupiah(sisa)),
               ),
               BagianForm(p.s('nama'), [
                 if (pihak.isNotEmpty)
@@ -826,11 +828,7 @@ class _DaftarArusState extends State<DaftarArus> {
                   ],
                 ),
               ),
-            if (hasil.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Belum ada transaksi yang sesuai.'),
-              ),
+            if (hasil.isEmpty) daftarKosong('Belum ada transaksi yang sesuai.'),
             for (final r in hasil)
               KartuBaris(
                 aksen: warnaArus(pemasukan ? r.s('tabel') : t),
@@ -861,7 +859,7 @@ class _DaftarArusState extends State<DaftarArus> {
                     ]),
                   ],
                 ),
-                trailing: Text(formatRupiah(r.n('nominal'))),
+                trailing: nilaiDenganPanah(formatRupiah(r.n('nominal'))),
                 onTap: () => bukaHalaman(
                   context,
                   DetailArus(
@@ -1016,13 +1014,11 @@ class DetailArus extends StatelessWidget {
           children: [
             KartuBaris(
               aksen: warnaArus(tabel),
+              ringkasan: true,
               title: Text(nama),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  formatRupiah(r.n('nominal')),
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
+                child: TeksNominal(formatRupiah(r.n('nominal')), utama: true),
               ),
             ),
             BagianForm('Rincian transaksi', [
@@ -1458,7 +1454,7 @@ class DaftarKegiatan extends StatelessWidget {
                   ikon: Icons.event_note_rounded,
                   title: Text(k.s('nama')),
                   subtitle: Text(k.s('buku')),
-                  trailing: Text(formatRupiah(k.n('total'))),
+                  trailing: TeksNominal(formatRupiah(k.n('total'))),
                   onTap: () => bukaHalaman(
                     context,
                     Scaffold(

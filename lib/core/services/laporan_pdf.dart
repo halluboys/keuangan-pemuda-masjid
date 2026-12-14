@@ -20,6 +20,17 @@ import 'data_laporan.dart';
 typedef BerkasPdf = ({String nama, Uint8List bytes});
 
 String _uang(int nominal) => formatRupiah(nominal);
+
+pw.Text _dendaBelum(int nominal, {bool tebal = false}) => pw.Text(
+  _uang(nominal),
+  textAlign: pw.TextAlign.right,
+  style: pw.TextStyle(
+    fontSize: 8,
+    fontWeight: tebal ? pw.FontWeight.bold : pw.FontWeight.normal,
+    color: nominal > 0 ? PdfColor.fromInt(WarnaKeuangan.pengeluaran) : null,
+  ),
+);
+
 String _tanggal(String teks) {
   final waktu = DateTime.tryParse(teks);
   return waktu == null ? '—' : formatTanggalPendek(waktu);
@@ -248,7 +259,13 @@ Future<BerkasPdf> buatPdfAnggota(
         _tabel(
           ['Ringkasan', 'Jumlah'],
           [
-            for (final e in rekap.rincian.entries) [e.key, _uang(e.value)],
+            for (final e in rekap.rincian.entries)
+              [
+                e.key,
+                e.key == 'Belum masuk'
+                    ? _dendaBelum(e.value, tebal: true)
+                    : _uang(e.value),
+              ],
           ],
           kategori: WarnaKeuangan.denda,
           tebalAkhir: true,
@@ -321,7 +338,7 @@ Future<BerkasPdf> buatPdfAnggota(
                 _uang(d.n('nominal')),
                 _uang(d.n('dibayar')),
                 if (adaPenghapusan) _uang(d.n('dihapus')),
-                _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
+                _dendaBelum(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
               ],
           ],
           kategori: WarnaKeuangan.denda,

@@ -472,34 +472,38 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   KartuBaris(
                     title: const Text('Saldo lama'),
                     subtitle: const Text('Kas dari luar aplikasi'),
-                    trailing: Text(formatRupiah(data.saldoAwal)),
+                    trailing: TeksNominal(formatRupiah(data.saldoAwal)),
                   ),
                 KartuBaris(
                   title: const Text('Pemasukan tercatat'),
-                  trailing: Text(formatRupiah(data.tercatat)),
+                  trailing: TeksNominal(formatRupiah(data.tercatat)),
                 ),
                 KartuBaris(
+                  aksen: WarnaKartu.kas,
+                  ringkasan: true,
                   title: const Text('Uang kas nyata'),
-                  trailing: Text(formatRupiah(data.ringkas.kas)),
+                  trailing: TeksNominal(formatRupiah(data.ringkas.kas)),
                 ),
                 if (data.pinjamanDiberikan > 0)
                   KartuBaris(
                     aksen: WarnaKartu.pinjaman,
                     title: const Text('Pinjaman diberikan'),
-                    trailing: Text('− ${formatRupiah(data.pinjamanDiberikan)}'),
+                    trailing: TeksNominal(
+                      '− ${formatRupiah(data.pinjamanDiberikan)}',
+                    ),
                   ),
                 if (data.pengembalianPinjaman > 0)
                   KartuBaris(
                     aksen: WarnaKartu.pinjaman,
                     title: const Text('Pengembalian pinjaman'),
-                    trailing: Text(
+                    trailing: TeksNominal(
                       '+ ${formatRupiah(data.pengembalianPinjaman)}',
                     ),
                   ),
                 for (final e in data.sisaMenurutJenis.entries)
                   KartuBaris(
                     title: Text(labelPiutang[e.key]!),
-                    trailing: Text(formatRupiah(e.value)),
+                    trailing: TeksNominal(formatRupiah(e.value)),
                   ),
                 BagianForm('Rekap saldo dana', [
                   const Text(
@@ -515,18 +519,18 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   KartuBaris(
                     title: Text(r.s('pihak')),
                     subtitle: Text(r.s('nama')),
-                    trailing: Text(formatRupiah(r.n('sisa'))),
+                    trailing: TeksNominal(formatRupiah(r.n('sisa'))),
                   ),
               ],
               if (global)
                 KartuBaris(
                   title: Text('${data.pekerjaan.length} pekerjaan'),
-                  trailing: Text(formatRupiah(data.upah)),
+                  trailing: TeksNominal(formatRupiah(data.upah)),
                 ),
               if (global)
                 KartuBaris(
                   title: Text('${data.pengeluaran.length} pengeluaran'),
-                  trailing: Text(formatRupiah(data.biaya)),
+                  trailing: TeksNominal(formatRupiah(data.biaya)),
                 ),
               if (kerja)
                 BagianForm('Uang masuk', [
@@ -550,20 +554,20 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                       'Hadir: ${p.n('hadir')}, Alpa: ${p.n('absen')}',
                       'Izin: ${p.n('izin')}, Sakit: ${p.n('sakit')}',
                     ]),
-                    trailing: Text(formatRupiah(p.n('denda'))),
+                    trailing: TeksNominal(formatRupiah(p.n('denda'))),
                   ),
               if (jenis == JenisLaporan.pengeluaran) ...[
                 KartuBaris(
                   aksen: WarnaKartu.pengeluaran,
                   title: const Text('Uang keluar'),
                   subtitle: Text('${data.pengeluaran.length} pengeluaran'),
-                  trailing: Text(formatRupiah(data.biaya)),
+                  trailing: TeksNominal(formatRupiah(data.biaya)),
                 ),
                 for (final e in data.pengeluaran)
                   KartuBaris(
                     title: Text(e.s('nama')),
                     subtitle: Text(e.s('kegiatan')),
-                    trailing: Text(formatRupiah(e.n('nominal'))),
+                    trailing: TeksNominal(formatRupiah(e.n('nominal'))),
                   ),
               ],
               if (orang != null && rekapDenda != null) ...[
@@ -578,7 +582,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                     for (final e in rekapDenda.rincian.entries)
                       KartuBaris(
                         title: Text(e.key),
-                        trailing: Text(formatRupiah(e.value)),
+                        trailing: TeksNominal(formatRupiah(e.value)),
                       )
                   else
                     const Text('Tidak ada denda sampai akhir periode.'),
@@ -589,7 +593,7 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                   KartuBaris(
                     title: Text(d.s('nama')),
                     subtitle: Text(tanggalTeks(d.s('tanggal'))),
-                    trailing: Text(formatRupiah(d.n('nominal'))),
+                    trailing: TeksNominal(formatRupiah(d.n('nominal'))),
                   ),
               ],
               if (semua)
@@ -633,9 +637,14 @@ class _PratinjauLaporanState extends State<PratinjauLaporan> {
                 final isi = Text(
                   teks,
                   textAlign: i == 0 ? TextAlign.start : TextAlign.end,
-                  style: tema.textTheme.bodySmall?.copyWith(
-                    fontWeight: tebal ? FontWeight.w700 : null,
-                  ),
+                  style:
+                      (i == 0 || judul
+                              ? tema.textTheme.bodySmall!
+                              : gayaNominal(
+                                  context,
+                                  dasar: tema.textTheme.bodySmall,
+                                ))
+                          .copyWith(fontWeight: tebal ? FontWeight.w700 : null),
                 );
                 return i == 0 || judul
                     ? isi

@@ -51,11 +51,9 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: BagianForm('Pilih buku', [
-              pilih('Periode buku', id, {
-                for (final b in widget.buku) b.n('id'): b.s('nama'),
-              }, (v) => setState(() => periode = v)),
-            ]),
+            child: pilih('Periode buku', id, {
+              for (final b in widget.buku) b.n('id'): b.s('nama'),
+            }, (v) => setState(() => periode = v)),
           ),
           Expanded(
             child: DataView(
@@ -92,7 +90,7 @@ class _DaftarPekerjaanState extends State<DaftarPekerjaan> {
                           ),
                       ]),
                       isThreeLine: true,
-                      trailing: Text(formatRupiah(p.n('nominal'))),
+                      trailing: nilaiDenganPanah(formatRupiah(p.n('nominal'))),
                       onTap: () => bukaHalaman(
                         context,
                         DetailPekerjaan(
@@ -935,7 +933,7 @@ class DetailPekerjaan extends StatelessWidget {
                           ),
                           trailing: a['denda_id'] == null
                               ? null
-                              : Text(formatRupiah(a.n('nominal'))),
+                              : TeksNominal(formatRupiah(a.n('nominal'))),
                           onTap: a['denda_id'] == null
                               ? null
                               : () => bukaHalaman(

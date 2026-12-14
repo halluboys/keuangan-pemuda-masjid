@@ -95,7 +95,7 @@ class _DaftarAnggotaState extends State<DaftarAnggota> {
                           subtitle: KeteranganBaris([
                             a.n('aktif') == 1 ? 'Aktif' : 'Nonaktif',
                           ]),
-                          trailing: Text(
+                          trailing: TeksNominal(
                             formatRupiah(a.n('sisa')),
                             semanticsLabel:
                                 'Sisa denda ${formatRupiah(a.n('sisa'))}',
@@ -255,7 +255,7 @@ class ProfilAnggota extends StatelessWidget {
                 tanggalTeks(p.s('tanggal')),
                 'Denda awal: ${formatRupiah(p.n('nominal'))}',
               ]),
-              trailing: Text(
+              trailing: TeksNominal(
                 formatRupiah(p.n('nominal') - p.n('dibayar') - p.n('dihapus')),
               ),
             ),
@@ -265,7 +265,7 @@ class ProfilAnggota extends StatelessWidget {
             KartuBaris(
               title: Text(p.s('nama')),
               subtitle: Text(tanggalTeks(p.s('tanggal'))),
-              trailing: Text(formatRupiah(p.n('nominal'))),
+              trailing: TeksNominal(formatRupiah(p.n('nominal'))),
             ),
         ],
       ];

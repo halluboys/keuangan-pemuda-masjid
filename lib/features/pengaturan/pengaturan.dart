@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/skema.dart';
@@ -454,7 +455,7 @@ class _IsiBukuState extends State<_IsiBuku> {
               KartuBaris(
                 title: Text(d.s('nama')),
                 subtitle: const Text('Saldo lama — tanpa alokasi baru'),
-                trailing: Text(
+                trailing: TeksNominal(
                   formatRupiah(widget.saldoBawaan[d.n('dana_id')] ?? 0),
                 ),
               ),
@@ -584,6 +585,7 @@ class Pengaturan extends StatelessWidget {
       builder: (context, data) => ListView(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         children: [
+          const _JudulPengaturan('Organisasi dan tampilan'),
           KartuBaris(
             leading: const Icon(Icons.mosque_rounded),
             title: const Text('Profil organisasi'),
@@ -616,6 +618,7 @@ class Pengaturan extends StatelessWidget {
               if (pilihan != null) await store.simpanTema(pilihan.name);
             },
           ),
+          const _JudulPengaturan('Pembukuan'),
           KartuBaris(
             leading: const Icon(Icons.menu_book_rounded),
             title: const Text('Periode buku, dana dan persentase'),
@@ -632,6 +635,7 @@ class Pengaturan extends StatelessWidget {
             title: const Text('Riwayat perubahan'),
             onTap: () => bukaHalaman(context, Audit(store: store)),
           ),
+          const _JudulPengaturan('Data dan aplikasi'),
           if (pin case final p?)
             KartuBaris(
               leading: const Icon(Icons.lock_rounded),
@@ -647,20 +651,39 @@ class Pengaturan extends StatelessWidget {
           KartuBaris(
             leading: const Icon(Icons.info_rounded),
             title: const Text('Tentang aplikasi'),
-            onTap: () => showAboutDialog(
-              context: context,
-              applicationName: 'KasKita',
-              applicationVersion: '1.0.0',
-              applicationIcon: const Icon(Icons.engineering_rounded),
-              children: [
-                const Text(
-                  'Pembukuan organisasi. Data tersimpan di perangkat ini.',
-                ),
-              ],
-            ),
+            onTap: () async {
+              final info = await PackageInfo.fromPlatform();
+              if (!context.mounted) return;
+              showAboutDialog(
+                context: context,
+                applicationName: 'KasKita',
+                applicationVersion: info.version,
+                applicationIcon: const Icon(Icons.engineering_rounded),
+                children: [
+                  const Text(
+                    'Pembukuan organisasi. Data tersimpan di perangkat ini.',
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
+    ),
+  );
+}
+
+class _JudulPengaturan extends StatelessWidget {
+  const _JudulPengaturan(this.judul);
+
+  final String judul;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
+    child: Semantics(
+      header: true,
+      child: Text(judul, style: Theme.of(context).textTheme.titleMedium),
     ),
   );
 }
@@ -789,19 +812,21 @@ class HasilBuku extends StatelessWidget {
                   'Alokasi: ${formatRupiah(r.dana[d.n('dana_id')]!.alokasi)}',
                   'Pengeluaran: ${formatRupiah(r.dana[d.n('dana_id')]!.pengeluaran)}',
                 ]),
-                trailing: Text(formatRupiah(r.dana[d.n('dana_id')]!.saldo)),
+                trailing: TeksNominal(
+                  formatRupiah(r.dana[d.n('dana_id')]!.saldo),
+                ),
               ),
             KartuBaris(
               title: const Text('Pemasukan tercatat'),
-              trailing: Text(formatRupiah(r.tercatat)),
+              trailing: TeksNominal(formatRupiah(r.tercatat)),
             ),
             KartuBaris(
               title: const Text('Uang kas nyata'),
-              trailing: Text(formatRupiah(r.kas)),
+              trailing: TeksNominal(formatRupiah(r.kas)),
             ),
             if (saldoAwal != null || (!tutup && b.n('buku_pertama') == 1))
               BagianForm('Saldo lama', [
-                Text(formatRupiah(saldoAwal?.n('nominal') ?? 0)),
+                TeksNominal(formatRupiah(saldoAwal?.n('nominal') ?? 0)),
                 for (final d in dana)
                   if (saldoAwalDana.containsKey(d.n('dana_id')))
                     Text(
@@ -837,7 +862,7 @@ class HasilBuku extends StatelessWidget {
             for (final e in rekapPiutang(piutang).entries)
               KartuBaris(
                 title: Text(labelPiutang[e.key]!),
-                trailing: Text(formatRupiah(e.value)),
+                trailing: TeksNominal(formatRupiah(e.value)),
               ),
             for (final p in piutang)
               KartuBaris(
@@ -847,7 +872,7 @@ class HasilBuku extends StatelessWidget {
                       ? 'Pinjaman'
                       : '${p.s('jenis') == 'upah' ? 'Upah' : 'Denda'}: ${p.s('nama')}',
                 ),
-                trailing: Text(formatRupiah(p.n('sisa'))),
+                trailing: TeksNominal(formatRupiah(p.n('sisa'))),
               ),
             if (tutup)
               FilledButton.icon(
