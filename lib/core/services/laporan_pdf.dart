@@ -250,6 +250,7 @@ Future<BerkasPdf> buatPdfAnggota(
           [
             for (final e in rekap.rincian.entries) [e.key, _uang(e.value)],
           ],
+          kategori: WarnaKeuangan.denda,
           tebalAkhir: true,
           kolomAngka: 1,
         ),
@@ -261,6 +262,7 @@ Future<BerkasPdf> buatPdfAnggota(
             if (rekap.dihapus != 0) '− ${_uang(rekap.dihapus)} dihapus',
             '= ${_uang(rekap.sisa)} belum masuk.',
           ].join(' '),
+          warna: rekap.sisa > 0 ? WarnaKeuangan.pengeluaran : null,
         ),
       ] else
         _catatan('Tidak ada denda sampai akhir periode.'),
@@ -322,6 +324,7 @@ Future<BerkasPdf> buatPdfAnggota(
                 _uang(d.n('nominal') - d.n('dibayar') - d.n('dihapus')),
               ],
           ],
+          kategori: WarnaKeuangan.denda,
           kolomAngka: 2,
         ),
         pw.NewPage(freeSpace: 76),
@@ -820,9 +823,15 @@ pw.Widget _tigaAngka({
   );
 }
 
-pw.Widget _catatan(String teks) => pw.Padding(
+pw.Widget _catatan(String teks, {int? warna}) => pw.Padding(
   padding: const pw.EdgeInsets.only(top: 4),
-  child: pw.Text(teks, style: const pw.TextStyle(fontSize: 8)),
+  child: pw.Text(
+    teks,
+    style: pw.TextStyle(
+      fontSize: 8,
+      color: warna == null ? null : PdfColor.fromInt(warna),
+    ),
+  ),
 );
 
 Iterable<pw.Widget> _pinjamanPerOrangPdf(DataLaporan data) sync* {

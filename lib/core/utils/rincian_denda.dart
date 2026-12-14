@@ -23,7 +23,7 @@ String caraHitungDenda(Baris denda) {
   if (upah <= 0 ||
       hari <= 0 ||
       hadir <= 0 ||
-      dasarDenda(upah, hari * hadir) != nominal) {
+      dendaPerAnggota(upah, hari, hadir) != nominal) {
     return 'Nominal sesuai catatan: ${formatRupiah(nominal)}.';
   }
   return '${formatRupiah(upah)} ÷ $hari hari ÷ $hadir hadir = ${formatRupiah(nominal)}';

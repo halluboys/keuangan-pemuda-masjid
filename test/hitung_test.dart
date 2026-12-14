@@ -21,6 +21,7 @@ void main() {
     'denda harian membagi total upah merata lalu membagi dengan jumlah hadir',
     () {
       expect(hitungDendaHarian(2000000, [15, 19]), [66667, 52632]);
+      expect(hitungDendaHarian(3000000, [19, 18, 16]), [52632, 55556, 62500]);
       expect(hitungDendaHarian(2000000, [19]), [105263]);
       expect(hitungDendaHarian(2000000, [1]), [2000000]);
       expect(hitungDendaHarian(2000000, [2]), [1000000]);
@@ -28,6 +29,17 @@ void main() {
       expect(hitungDendaHarian(1, [1, 1]), [1, 1]);
       expect(hitungDendaHarian(5, [3, 1]), [1, 3]);
       expect(() => hitungDendaHarian(2000000, [15, 0]), throwsStateError);
+      expect(
+        hitungDendaPesertaHarian(1, [
+          {
+            1: Kehadiran.hadir,
+            2: Kehadiran.hadir,
+            3: Kehadiran.hadir,
+            4: Kehadiran.izin,
+          },
+        ]),
+        [<int, int>{}],
+      );
       expect(
         hitungDendaPesertaHarian(1200000, [
           {

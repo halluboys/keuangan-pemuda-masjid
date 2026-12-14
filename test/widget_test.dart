@@ -1113,6 +1113,42 @@ void main() {
     );
   }
 
+  testWidgets('hari tanpa anggota hadir mencegah pekerjaan diselesaikan', (
+    tester,
+  ) async {
+    final (buku, id) = (await tester.runAsync(() async {
+      final idBuku = await store.bukaBuku(
+        'Buku',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final id = await store.simpanPekerjaan(
+        {'nama': 'Macul', 'nominal': 3000000},
+        {store.hariIni: {}},
+      );
+      return (
+        (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+          idBuku,
+        ])).single,
+        id,
+      );
+    }))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DetailPekerjaan(store: store, buku: buku, id: id),
+      ),
+    );
+    final selesai = find.widgetWithText(FilledButton, 'Tandai selesai');
+    await tunggu(tester, () => selesai.evaluate().isNotEmpty);
+    expect(
+      find.textContaining('Hari 1 belum memiliki anggota Hadir'),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(selesai).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('tambah hari tetap membuka kalender jika buku dibuka hari ini', (
     tester,
   ) async {

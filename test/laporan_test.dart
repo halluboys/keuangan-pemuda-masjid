@@ -902,6 +902,148 @@ void main() {
   );
 
   test(
+    'borongan Rp3 juta: denda terkunci per hari dan cocok di laporan',
+    () async {
+      final store = AppDatabase(
+        factory: databaseFactoryFfi,
+        path: inMemoryDatabasePath,
+        sekarang: () => DateTime(2026, 10, 10),
+      );
+      addTearDown(() async {
+        await store.close();
+        store.dispose();
+      });
+      final buku = await store.bukaBuku(
+        'Oktober',
+        '2026-10-01',
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      final anggota = [
+        for (var i = 1; i <= 20; i++)
+          await store.simpanAnggota({
+            'nama': 'Anggota $i',
+            'tanggal': '2026-10-01',
+            'aktif': 1,
+          }),
+      ];
+      Map<int, Kehadiran> kehadiran(int hadir) => {
+        for (final (i, id) in anggota.indexed)
+          id: i < hadir ? Kehadiran.hadir : Kehadiran.tidakHadir,
+      };
+      const borongan = {
+        'nama': 'Macul',
+        'nominal': 3000000,
+        'pemberi': 'Pak Kon',
+      };
+      const pertama = '2026-10-02', kedua = '2026-10-03', ketiga = '2026-10-04';
+      final hari2 = {...kehadiran(18), anggota[18]: Kehadiran.izin};
+      final hari3 = {
+        ...kehadiran(16),
+        anggota[16]: Kehadiran.sakit,
+        anggota[17]: Kehadiran.izin,
+      };
+      final pekerjaan = await store.simpanPekerjaan(borongan, {
+        pertama: kehadiran(19),
+      });
+      await store.simpanHariDraf(pekerjaan, kedua, hari2);
+      await store.simpanHariDraf(pekerjaan, ketiga, kehadiran(0));
+      await expectLater(store.selesaikanDraf(pekerjaan), throwsStateError);
+      expect(await store.baca('SELECT id FROM denda'), isEmpty);
+      expect(await store.piutang(), isEmpty);
+      await store.simpanHariDraf(pekerjaan, ketiga, hari3, tanggalAwal: ketiga);
+      await store.selesaikanDraf(pekerjaan);
+      await expectLater(store.selesaikanDraf(pekerjaan), throwsStateError);
+      await expectLater(
+        store.simpanHariDraf(
+          pekerjaan,
+          ketiga,
+          kehadiran(17),
+          tanggalAwal: ketiga,
+        ),
+        throwsStateError,
+      );
+      await expectLater(
+        store.simpanPekerjaan(
+          borongan,
+          {pertama: kehadiran(19)},
+          id: pekerjaan,
+          alasan: 'Buka ulang',
+        ),
+        throwsStateError,
+      );
+      final denda = await store.baca(
+        'SELECT * FROM denda ORDER BY tanggal, anggota_id',
+      );
+      expect(
+        denda.map((r) => (r.s('tanggal'), r.n('anggota_id'), r.n('nominal'))),
+        [
+          (pertama, anggota[19], 52632),
+          (kedua, anggota[18], 55556),
+          (kedua, anggota[19], 55556),
+          (ketiga, anggota[17], 62500),
+          (ketiga, anggota[18], 62500),
+          (ketiga, anggota[19], 62500),
+        ],
+      );
+      expect(rekapPiutang(await store.piutang()), {
+        'upah': 3000000,
+        'denda': 351244,
+      });
+      await store.terima('denda', denda.last.n('id'), ketiga, 50000);
+      expect(rekapPiutang(await store.piutang()), {
+        'upah': 3000000,
+        'denda': 301244,
+      });
+      await store.tutupBuku(buku, '2026-10-05');
+      final data = await muatLaporan(store, (
+        buku: (await store.baca('SELECT * FROM periode_buku WHERE id=?', [
+          buku,
+        ])).single,
+        dari: '2026-10-01',
+        sampai: '2026-10-05',
+        label: 'Oktober',
+        pekerjaan: null,
+        kategori: null,
+        dana: null,
+        kegiatan: null,
+      ));
+      expect(data.upah, 3000000);
+      expect(data.totalDenda, 351244);
+      expect(data.hariKerja.map((r) => (r.n('hadir'), r.n('denda'))), [
+        (19, 52632),
+        (18, 111112),
+        (16, 187500),
+      ]);
+      expect(data.sisaMenurutJenis, {'upah': 3000000, 'denda': 301244});
+      expect(data.ringkas.piutang, 3301244);
+      expect(data.totalDana.alokasi, 3351244);
+      expect(data.rekapDendaAnggota(anggota.last).rincian.values, [
+        0,
+        170688,
+        50000,
+        0,
+        120688,
+      ]);
+      expect(
+        riwayatAnggota(
+          store,
+          anggota.last,
+          data.filter,
+        ).then((rows) => rows.map((r) => r.n('denda')).toList()),
+        completion([52632, 55556, 62500]),
+      );
+      final pdf = await buatPdfAnggota(
+        store,
+        data,
+        data.anggota.singleWhere((r) => r.n('id') == anggota.last),
+      );
+      expect(pdf.nama, 'Laporan Anggota 20 Oktober.pdf');
+      expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
+    },
+  );
+
+  test(
     'PDF resmi dan PDF anggota tetap melaporkan piutang pada saat buku ditutup',
     () async {
       final store = AppDatabase(
