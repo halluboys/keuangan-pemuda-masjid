@@ -631,6 +631,10 @@ Widget pilih<T>(
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
     itemHeight: rincian.isEmpty ? kMinInteractiveDimension : null,
+    selectedItemBuilder: (_) => [
+      for (final nama in opsi.values)
+        Text(nama, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ],
     decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(

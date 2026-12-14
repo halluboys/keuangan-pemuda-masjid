@@ -209,6 +209,65 @@ void main() {
     store.dispose();
   });
 
+  testWidgets('pemilih laporan anggota tidak meluap pada lebar 360 dp', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const nama = 'Muhammad Ahmad Fauzi Pratama Al Ikhlas';
+    await tester.runAsync(() async {
+      await store.simpanOrganisasi('Pemuda Masjid', '', null);
+      await store.bukaBuku(
+        'Buku aktif',
+        store.hariIni,
+        danaBawaan,
+        namaDanaBawaan,
+      );
+      for (final hp in ['08123', '08456']) {
+        await store.simpanAnggota({
+          'nama': nama,
+          'no_hp': hp,
+          'aktif': 1,
+          'tanggal': store.hariIni,
+        });
+      }
+    });
+    await tester.pumpWidget(PemudaMasjidApp(store: store));
+    final laporan = find.widgetWithText(NavigationDestination, 'Laporan');
+    await tunggu(tester, () => laporan.evaluate().isNotEmpty);
+    await tester.tap(laporan);
+    Finder dropdown(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((w) => w is DropdownButtonFormField),
+    );
+    final jenis = dropdown('Jenis laporan');
+    await tunggu(tester, () => jenis.evaluate().isNotEmpty);
+    await tester.tap(jenis);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Laporan anggota').last);
+    final anggota = dropdown('Anggota');
+    await tunggu(tester, () => anggota.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(anggota);
+    await tester.tap(anggota);
+    await tester.pumpAndSettle();
+    expect(find.text('08123').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('08456').hitTestable());
+    await tunggu(tester, () => anggota.evaluate().isNotEmpty);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final namaTerpilih = find.descendant(
+      of: anggota,
+      matching: find.text(nama),
+    );
+    final teks = tester.widget<Text>(namaTerpilih);
+    expect(teks.maxLines, 1);
+    expect(teks.overflow, TextOverflow.ellipsis);
+    expect(find.text('08456').hitTestable(), findsNothing);
+  });
+
   testWidgets('pratinjau mengenali anggota senama di luar rentang laporan', (
     tester,
   ) async {
