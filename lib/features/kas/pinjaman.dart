@@ -212,11 +212,9 @@ class DetailPinjaman extends StatelessWidget {
           children: [
             KartuBaris(
               aksen: WarnaKartu.pinjaman,
+              ringkasan: true,
               title: Text(p.s('nama')),
-              subtitle: Text(
-                formatRupiah(p.n('nominal')),
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+              subtitle: TeksNominal(formatRupiah(p.n('nominal')), utama: true),
               trailing: TandaStatus(_statusPinjaman(p)),
             ),
             BagianForm('Rincian pinjaman', [

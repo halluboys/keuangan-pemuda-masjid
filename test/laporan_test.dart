@@ -9,7 +9,9 @@ import 'package:pemudamasjid/core/database/skema.dart';
 import 'package:pemudamasjid/core/keuangan/hitung.dart';
 import 'package:pemudamasjid/core/services/data_laporan.dart';
 import 'package:pemudamasjid/core/services/laporan_pdf.dart';
+import 'package:pemudamasjid/core/theme/warna_keuangan.dart';
 import 'package:pemudamasjid/core/utils/rincian_denda.dart';
+import 'package:pdf/pdf.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -1040,6 +1042,25 @@ void main() {
       );
       expect(pdf.nama, 'Laporan Anggota 20 Oktober.pdf');
       expect(ascii.decode(pdf.bytes.take(4).toList()), '%PDF');
+      final merah = PdfColor.fromInt(WarnaKeuangan.pengeluaran);
+      final rgb = [
+        merah.red,
+        merah.green,
+        merah.blue,
+      ].map((nilai) => nilai.toStringAsFixed(5)).join(' ');
+      final stream = RegExp(
+        r'/Filter\s*/FlateDecode\s*/Length\s+(\d+)\s*>>\s*stream\n',
+      );
+      final isiPdf = latin1.decode(pdf.bytes);
+      final operatorMerah = stream.allMatches(isiPdf).expand((m) {
+        final panjang = int.parse(m.group(1)!);
+        final isi = latin1.decode(
+          zlib.decode(pdf.bytes.sublist(m.end, m.end + panjang)),
+        );
+        return '$rgb rg'.allMatches(isi);
+      });
+      // Satu angka ringkasan, tiga angka rincian harian, dan catatan.
+      expect(operatorMerah.length, 5);
     },
   );
 

@@ -31,6 +31,8 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
           outlineVariant: const Color(0xFF383838),
           primary: const Color(0xFF75B5FA),
           onPrimary: const Color(0xFF102C4A),
+          primaryContainer: const Color(0xFF263D55),
+          onPrimaryContainer: const Color(0xFFDBECFF),
         )
       : dasar.copyWith(
           primary: const Color(0xFF2966A5),
@@ -48,11 +50,16 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     scaffoldBackgroundColor: latar,
     fontFamily: 'Plus Jakarta Sans',
     textTheme: const TextTheme(
-      bodyLarge: TextStyle(fontSize: 17, height: 1.45),
-      bodyMedium: TextStyle(fontSize: 15, height: 1.45),
-      bodySmall: TextStyle(fontSize: 13, height: 1.4),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.5),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.5),
+      bodySmall: TextStyle(fontSize: 13, height: 1.45),
+      headlineSmall: TextStyle(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 1.25,
+      ),
       titleLarge: TextStyle(
-        fontSize: 22,
+        fontSize: 20,
         fontWeight: FontWeight.w700,
         height: 1.25,
       ),
@@ -88,6 +95,7 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       minVerticalPadding: 8,
       subtitleTextStyle: TextStyle(
+        fontFamily: 'Plus Jakarta Sans',
         color: colors.onSurfaceVariant,
         fontSize: 13,
         height: 1.4,
@@ -107,10 +115,31 @@ ThemeData temaPemuda({Brightness brightness = Brightness.light}) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: gelap ? null : const Color(0xFF8DC3F7),
-        foregroundColor: gelap ? null : const Color(0xFF102C4A),
+        backgroundColor: gelap
+            ? const Color(0xFFA8D1FF)
+            : const Color(0xFF8DC3F7),
+        foregroundColor: const Color(0xFF102C4A),
+        textStyle: const TextStyle(
+          fontFamily: 'Plus Jakarta Sans',
+          fontWeight: FontWeight.w700,
+        ),
         minimumSize: const Size(0, 50),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.primaryContainer
+              : colors.surface,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.onPrimaryContainer
+              : colors.onSurface,
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: colors.outlineVariant)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(

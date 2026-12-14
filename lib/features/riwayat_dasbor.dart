@@ -43,7 +43,7 @@ class DaftarPemasukanTercatat extends StatelessWidget {
                       _ => 'Pemasukan lain',
                     },
                   ]),
-                  trailing: Text(formatRupiah(r.n('nominal'))),
+                  trailing: nilaiDenganPanah(formatRupiah(r.n('nominal'))),
                   onTap: () => bukaHalaman(context, switch (r.s('jenis')) {
                     'pekerjaan' => DetailPekerjaan(
                       store: store,
@@ -101,22 +101,12 @@ class RiwayatKas extends StatelessWidget {
             '${r.s('nama')}\n${tanggalTeks(r.s('tanggal'))}'
             '${saldoBaris == null ? '' : '\nSaldo: ${formatRupiah(saldoBaris)}'}',
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  '${r.n('perubahan') == 0
-                      ? ''
-                      : r.n('perubahan') < 0
-                      ? '−'
-                      : '+'}${formatRupiah(r.n('nominal'))}',
-                  textAlign: TextAlign.end,
-                ),
-              ),
-              const SizedBox(width: 4),
-              const Icon(Icons.chevron_right_rounded, size: 19),
-            ],
+          trailing: nilaiDenganPanah(
+            '${r.n('perubahan') == 0
+                ? ''
+                : r.n('perubahan') < 0
+                ? '−'
+                : '+'}${formatRupiah(r.n('nominal'))}',
           ),
           onTap: () => bukaHalaman(
             context,
@@ -131,7 +121,11 @@ class RiwayatKas extends StatelessWidget {
             KartuBaris(
               aksen: WarnaKartu.kas,
               title: const Text('Saldo kas awal'),
-              trailing: Text(formatRupiah(awal)),
+              trailing: Text(
+                formatRupiah(awal),
+                textAlign: TextAlign.end,
+                style: gayaNominal(context),
+              ),
             ),
             if (sebelumBuka.isNotEmpty)
               ExpansionTile(
@@ -141,8 +135,13 @@ class RiwayatKas extends StatelessWidget {
               ),
             KartuBaris(
               aksen: WarnaKartu.kas,
+              ringkasan: true,
               title: const Text('Saldo kas akhir'),
-              trailing: Text(formatRupiah(saldo)),
+              trailing: Text(
+                formatRupiah(saldo),
+                textAlign: TextAlign.end,
+                style: gayaNominal(context),
+              ),
             ),
             const Divider(),
             if (baris.isEmpty && sebelumBuka.isEmpty)
@@ -214,7 +213,7 @@ class RiwayatDana extends StatelessWidget {
             ])
               KartuBaris(
                 title: Text(judul),
-                trailing: Text(formatRupiah(nilai)),
+                trailing: TeksNominal(formatRupiah(nilai)),
               ),
             const Divider(),
             Text(
@@ -228,7 +227,7 @@ class RiwayatDana extends StatelessWidget {
                 aksen: warnaArus(r.s('tabel')),
                 title: Text(r.s('nama')),
                 subtitle: Text(tanggalTeks(r.s('tanggal'))),
-                trailing: Text(
+                trailing: nilaiDenganPanah(
                   '${r.n('nominal') < 0 ? '−' : '+'}${formatRupiah(r.n('nominal').abs())}',
                 ),
                 onTap: () => bukaHalaman(

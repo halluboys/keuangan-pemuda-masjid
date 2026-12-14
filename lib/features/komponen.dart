@@ -341,10 +341,53 @@ WarnaKartu warnaPiutang(String jenis) => switch (jenis) {
   _ => WarnaKartu.pinjaman,
 };
 
+TextStyle gayaNominal(
+  BuildContext context, {
+  bool utama = false,
+  TextStyle? dasar,
+}) {
+  final teks = Theme.of(context).textTheme;
+  return (dasar ?? (utama ? teks.headlineSmall! : teks.bodyMedium!)).copyWith(
+    fontWeight: utama ? FontWeight.w700 : FontWeight.w600,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+}
+
+class TeksNominal extends StatelessWidget {
+  const TeksNominal(
+    this.nilai, {
+    super.key,
+    this.utama = false,
+    this.semanticsLabel,
+  });
+
+  final String nilai;
+  final bool utama;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    nilai,
+    semanticsLabel: semanticsLabel,
+    textAlign: utama ? TextAlign.start : TextAlign.end,
+    style: gayaNominal(context, utama: utama),
+  );
+}
+
+Color latarRingkasan(BuildContext context, WarnaKartu aksen) {
+  final tema = Theme.of(context);
+  return Color.alphaBlend(
+    aksen.warna.withValues(
+      alpha: tema.brightness == Brightness.dark ? 0.23 : 0.08,
+    ),
+    tema.cardTheme.color ?? tema.colorScheme.surface,
+  );
+}
+
 Widget nilaiDenganPanah(String nilai) => Row(
   mainAxisSize: MainAxisSize.min,
   children: [
-    Flexible(child: Text(nilai, textAlign: TextAlign.end)),
+    Flexible(child: TeksNominal(nilai)),
     const SizedBox(width: 4),
     const Icon(Icons.chevron_right_rounded, size: 19),
   ],
@@ -362,6 +405,7 @@ class KartuBaris extends StatelessWidget {
     this.onTap,
     this.enabled = true,
     this.isThreeLine = false,
+    this.ringkasan = false,
     this.aksen,
     this.ikon,
   });
@@ -369,7 +413,7 @@ class KartuBaris extends StatelessWidget {
   final Widget title;
   final Widget? subtitle, leading, trailing;
   final VoidCallback? onTap;
-  final bool enabled, isThreeLine;
+  final bool enabled, isThreeLine, ringkasan;
   final WarnaKartu? aksen;
   final IconData? ikon;
 
@@ -377,7 +421,15 @@ class KartuBaris extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final warna = aksen?.warna;
+    final akhir =
+        trailing ??
+        (onTap != null
+            ? const Icon(Icons.chevron_right_rounded, size: 19)
+            : null);
     return Card(
+      color: ringkasan && aksen != null
+          ? latarRingkasan(context, aksen!)
+          : null,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
@@ -426,7 +478,7 @@ class KartuBaris extends StatelessWidget {
                           ),
                         ),
                       )),
-            trailing: susun ? null : trailing,
+            trailing: susun ? null : akhir,
             enabled: enabled,
             isThreeLine: isThreeLine && !susun,
             onTap: onTap,
@@ -579,6 +631,10 @@ Widget pilih<T>(
     initialValue: opsi.containsKey(nilai) ? nilai : null,
     isExpanded: true,
     itemHeight: rincian.isEmpty ? kMinInteractiveDimension : null,
+    selectedItemBuilder: (_) => [
+      for (final nama in opsi.values)
+        Text(nama, maxLines: 1, overflow: TextOverflow.ellipsis),
+    ],
     decoration: InputDecoration(labelText: label),
     items: opsi.entries
         .map(
@@ -690,16 +746,33 @@ Future<void> batalkan(
   );
 }
 
-Widget daftarKosong(String pesan) => Center(
-  child: Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.inbox_outlined, size: 32),
-        const SizedBox(height: 12),
-        Text(pesan, textAlign: TextAlign.center),
-      ],
-    ),
-  ),
+Widget daftarKosong(String pesan) => Builder(
+  builder: (context) {
+    final tema = Theme.of(context);
+    final warna = tema.colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: warna.primaryContainer,
+              foregroundColor: warna.onPrimaryContainer,
+              child: const Icon(Icons.inbox_outlined, size: 24),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              pesan,
+              textAlign: TextAlign.center,
+              style: tema.textTheme.bodyMedium?.copyWith(
+                color: warna.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  },
 );

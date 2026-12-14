@@ -249,7 +249,7 @@ class Dasbor extends StatelessWidget {
                   children: [
                     Text(
                       organisasi.s('nama'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: Theme.of(context).textTheme.titleLarge,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -266,14 +266,19 @@ class Dasbor extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TandaStatus(resmi ? 'Buku ditutup' : 'Buku terbuka'),
-              Text(resmi ? 'Angka resmi' : 'Alokasi sementara'),
+              Text(
+                resmi ? 'Angka resmi' : 'Alokasi sementara',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: warna.onSurfaceVariant),
+              ),
             ],
           ),
           if (resmi)
@@ -282,12 +287,12 @@ class Dasbor extends StatelessWidget {
               label: const Text('Buka buku baru'),
               onPressed: () => bukaHalaman(context, FormBuku(store: store)),
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           Text(
             'Ringkasan keuangan',
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           _GridRingkasan(ringkasan),
           if (!r.seimbang)
             const KartuBaris(
@@ -393,12 +398,13 @@ class _GridRingkasan extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, batas) {
       final tema = Theme.of(context);
-      final label = tema.textTheme.labelLarge!.copyWith(height: 1.2);
-      final angka = tema.textTheme.titleMedium!.copyWith(
-        fontWeight: FontWeight.bold,
+      final label = tema.textTheme.labelLarge!.copyWith(
+        height: 1.2,
+        color: tema.colorScheme.onSurfaceVariant,
       );
-      const jarak = 8.0;
-      const isi = 10.0;
+      final angka = gayaNominal(context, utama: true).copyWith(fontSize: 20);
+      const jarak = 10.0;
+      const isi = 12.0;
       final lebar = (batas.maxWidth - jarak) / 2;
       final ukuranTeks = MediaQuery.textScalerOf(context);
       final arah = Directionality.of(context);
@@ -420,6 +426,7 @@ class _GridRingkasan extends StatelessWidget {
       Widget kartu((String, String, WarnaKartu, VoidCallback) ringkasan) {
         final (judul, nilai, aksen, aksi) = ringkasan;
         return Card(
+          color: latarRingkasan(context, aksen),
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -434,14 +441,18 @@ class _GridRingkasan extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Ink(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
                           color: aksen.warna,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(aksen.ikon, size: 16, color: Colors.white),
                       ),
-                      const Icon(Icons.chevron_right_rounded, size: 16),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: tema.colorScheme.onSurfaceVariant,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -449,7 +460,7 @@ class _GridRingkasan extends StatelessWidget {
                     height: tinggiLabel,
                     child: Text(judul, style: label),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   SizedBox(
                     height: tinggiAngka,
                     child: FittedBox(
