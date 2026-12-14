@@ -677,9 +677,14 @@ class AppDatabase extends ChangeNotifier {
       throw StateError('Pekerjaan sudah dibatalkan.');
     }
     if (lama?.s('status') == 'final') {
+      if (!finalkan) {
+        throw StateError(
+          'Pekerjaan yang sudah selesai tidak bisa dibuka kembali.',
+        );
+      }
       _isi(alasan, 'Alasan koreksi');
       final terselesaikan = await _diselesaikan(db, 'upah', id!);
-      if ((!finalkan && terselesaikan > 0) || terselesaikan > upah) {
+      if (terselesaikan > upah) {
         throw StateError(
           'Batalkan penerimaan atau penghapusan terkait terlebih dahulu.',
         );

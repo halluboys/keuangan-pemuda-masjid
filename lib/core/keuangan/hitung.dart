@@ -26,11 +26,18 @@ int dasarDenda(int upah, int hadir) {
   return upah ~/ hadir + (sisa >= (hadir + 1) ~/ 2 ? 1 : 0);
 }
 
-List<int> hitungDendaHarian(int upah, List<int> hadir) {
-  if (hadir.isEmpty || hadir.any((n) => n <= 0)) {
+int dendaPerAnggota(int upah, int jumlahHari, int hadir) {
+  if (jumlahHari <= 0 || hadir <= 0) {
     throw StateError('Setiap hari kerja harus memiliki anggota yang hadir.');
   }
-  return [for (final n in hadir) dasarDenda(upah, hadir.length * n)];
+  return dasarDenda(upah, jumlahHari * hadir);
+}
+
+List<int> hitungDendaHarian(int upah, List<int> hadir) {
+  if (hadir.isEmpty) {
+    throw StateError('Setiap hari kerja harus memiliki anggota yang hadir.');
+  }
+  return [for (final n in hadir) dendaPerAnggota(upah, hadir.length, n)];
 }
 
 List<Map<int, int>> hitungDendaPesertaHarian(
@@ -46,7 +53,8 @@ List<Map<int, int>> hitungDendaPesertaHarian(
     for (final (i, peserta) in hari.indexed)
       {
         for (final e in peserta.entries)
-          if (dikenaiDenda(e.value, dendaIzin: dendaIzin)) e.key: dasar[i],
+          if (dasar[i] > 0 && dikenaiDenda(e.value, dendaIzin: dendaIzin))
+            e.key: dasar[i],
       },
   ];
 }

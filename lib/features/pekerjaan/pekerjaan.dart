@@ -291,9 +291,9 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
     final absen = peserta.values.where((p) => p == Kehadiran.tidakHadir).length;
     final izin = peserta.values.where((p) => p == Kehadiran.izin).length;
     final sakit = peserta.length - hadir - absen - izin;
-    final dasar = !semuaHadir.contains(0) && nilai.n('nominal') > 0
-        ? hitungDendaHarian(nilai.n('nominal'), semuaHadir)[hariAktif]
-        : 0;
+    final dasar = hadir > 0 && nilai.n('nominal') > 0
+        ? dendaPerAnggota(nilai.n('nominal'), hariKerja.length, hadir)
+        : null;
     final hari = hariKerja[hariAktif];
     final rincian = rincianPemilihAnggota(widget.anggota);
     final koreksi = widget.awal?.s('status') == 'final';
@@ -402,8 +402,14 @@ class _IsiPekerjaanState extends State<_IsiPekerjaan> {
           BagianForm('Peserta pada hari ini', [
             Text('${peserta.length} peserta'),
             _JumlahKehadiran(hadir, absen, izin, sakit),
-            Text(
-              'Perkiraan denda: ${formatRupiah(dasar)} per anggota yang dikenai denda. Total: ${formatRupiah(dasar * (absen + (dendaIzin ? izin : 0)))}.',
+            if (hadir == 0)
+              const Text('Denda belum bisa dihitung: belum ada anggota Hadir.')
+            else if (dasar != null)
+              Text(
+                'Perkiraan denda: ${formatRupiah(dasar)} per anggota yang dikenai denda. Total: ${formatRupiah(dasar * (absen + (dendaIzin ? izin : 0)))}.',
+              ),
+            const Text(
+              'Tetap pilih peserta yang tidak berangkat, lalu tandai Alpa, Izin, atau Sakit sesuai kehadirannya.',
             ),
             _LegendaKehadiran(dendaIzin: dendaIzin),
           ]),
@@ -754,10 +760,7 @@ class DetailPekerjaan extends StatelessWidget {
         for (final daftar in daftarHari)
           daftar.where((a) => a.s('hadir') == Kehadiran.hadir.name).length,
       ];
-      final perkiraan =
-          draf && hadirHarian.isNotEmpty && !hadirHarian.contains(0)
-          ? hitungDendaHarian(p.n('nominal'), hadirHarian)
-          : null;
+      final tanpaHadir = hadirHarian.indexOf(0);
       return Scaffold(
         appBar: AppBar(
           title: const Text('Rincian pekerjaan'),
@@ -803,6 +806,13 @@ class DetailPekerjaan extends StatelessWidget {
                   'Tambah hari kerja selama pekerjaan masih berjalan. Ketuk Tandai selesai bila sudah rampung.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (tanpaHadir >= 0)
+                  Text(
+                    'Hari ${tanpaHadir + 1} belum memiliki anggota Hadir. Periksa kehadiran sebelum menyelesaikan pekerjaan.',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ]),
             if (dapatUbahHari) ...[
@@ -833,20 +843,22 @@ class DetailPekerjaan extends StatelessWidget {
               FilledButton.icon(
                 icon: const Icon(Icons.done_rounded),
                 label: const Text('Tandai selesai'),
-                onPressed: () async {
-                  final setuju = await konfirmasi(
-                    context,
-                    'Selesaikan pekerjaan?',
-                    'Denda dibukukan dari hari kerja yang tercatat. Setelah selesai, gunakan koreksi pekerjaan untuk mengubahnya.',
-                    tombol: 'Tandai selesai',
-                  );
-                  if (!setuju || !context.mounted) return;
-                  try {
-                    await store.selesaikanDraf(id);
-                  } catch (e) {
-                    if (context.mounted) kabar(context, pesanError(e));
-                  }
-                },
+                onPressed: tanpaHadir >= 0
+                    ? null
+                    : () async {
+                        final setuju = await konfirmasi(
+                          context,
+                          'Selesaikan pekerjaan?',
+                          'Denda dibukukan dari hari kerja yang tercatat. Setelah selesai, gunakan koreksi pekerjaan untuk mengubahnya.',
+                          tombol: 'Tandai selesai',
+                        );
+                        if (!setuju || !context.mounted) return;
+                        try {
+                          await store.selesaikanDraf(id);
+                        } catch (e) {
+                          if (context.mounted) kabar(context, pesanError(e));
+                        }
+                      },
               ),
             ],
             if (p.s('status') == 'final') ...[
@@ -882,7 +894,13 @@ class DetailPekerjaan extends StatelessWidget {
                 tanggal: hari.s('tanggal'),
                 peserta: daftarHari[index],
                 finalkan: p.s('status') == 'final',
-                perkiraan: perkiraan?[index],
+                perkiraan: draf && hadirHarian[index] > 0
+                    ? dendaPerAnggota(
+                        p.n('nominal'),
+                        hariKerja.length,
+                        hadirHarian[index],
+                      )
+                    : null,
                 edit: dapatUbahHari
                     ? () => bukaHalaman(
                         context,
